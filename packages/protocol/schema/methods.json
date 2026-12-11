@@ -1,7 +1,47 @@
 {
   "$comment": "Every helper RPC method. role: minimum role (public | viewer | admin). destructive: needs re-authentication within the last 5 minutes.",
   "methods": {
-    "system.ping": { "params": "SystemPingParams", "result": "SystemPingResult", "role": "public", "destructive": false },
-    "system.info": { "params": "SystemInfoParams", "result": "SystemInfoResult", "role": "viewer", "destructive": false }
+    "system.ping": {
+      "params": "SystemPingParams",
+      "result": "SystemPingResult",
+      "role": "public",
+      "destructive": false
+    },
+    "system.info": {
+      "params": "SystemInfoParams",
+      "result": "SystemInfoResult",
+      "role": "viewer",
+      "destructive": false
+    },
+    "auth.status": {
+      "params": "AuthStatusParams",
+      "result": "AuthStatusResult",
+      "role": "public",
+      "destructive": false
+    },
+    "auth.login": {
+      "params": "AuthLoginParams",
+      "result": "AuthLoginResult",
+      "role": "public",
+      "destructive": false
+    },
+    "auth.logout": {
+      "params": "AuthLogoutParams",
+      "result": "AuthLogoutResult",
+      "role": "viewer",
+      "destructive": false
+    },
+    "auth.reauth": {
+      "params": "AuthReauthParams",
+      "result": "AuthReauthResult",
+      "role": "viewer",
+      "destructive": false
+    },
+    "auth.session": {
+      "params": "AuthSessionParams",
+      "result": "AuthSessionResult",
+      "role": "viewer",
+      "destructive": false
+    }
   }
 }

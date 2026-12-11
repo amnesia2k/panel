@@ -15,8 +15,8 @@ import (
 	"panel/helper/internal/rpc"
 )
 
-// Params for methods that take no arguments.
-type NoParams struct{}
+// NoParams is kept as a local name for readability.
+type NoParams = rpc.NoParams
 
 // Service holds state for the system methods.
 type Service struct {

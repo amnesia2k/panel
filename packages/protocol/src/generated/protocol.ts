@@ -11,7 +11,16 @@ export interface RpcRequest {
 }
 
 export interface RpcError {
-  code: "bad_request" | "unknown_method" | "unauthenticated" | "forbidden" | "reauth_required" | "timeout" | "internal";
+  code:
+    | "bad_request"
+    | "unknown_method"
+    | "unauthenticated"
+    | "forbidden"
+    | "reauth_required"
+    | "claim_required"
+    | "rate_limited"
+    | "timeout"
+    | "internal";
   message: string;
 }
 
@@ -47,11 +56,80 @@ export interface SystemInfoResult {
   virtualization: string;
 }
 
+/**
+ * admin: member of a configured admin group (sudo, admin, wheel) or root. viewer: any other system user.
+ */
+export type AuthRole = "viewer" | "admin";
+
+export interface AuthLoginParams {
+  username: string;
+  password: string;
+  /**
+   * The browser's IP as seen by the API; passed to PAM as PAM_RHOST and written to the audit log.
+   */
+  remoteIp: string;
+  /**
+   * One-time token printed by the installer. Required until the panel has been claimed.
+   */
+  claimToken?: string;
+}
+
+export interface AuthLoginResult {
+  /**
+   * Opaque privilege ticket. Sent with every non-public call.
+   */
+  ticket: string;
+  user: string;
+  role: AuthRole;
+  /**
+   * Absolute expiry. The ticket also expires after 30 minutes without use.
+   */
+  expiresAt: string;
+}
+
+export interface AuthLogoutParams {}
+
+export interface AuthLogoutResult {}
+
+export interface AuthReauthParams {
+  password: string;
+}
+
+export interface AuthReauthResult {
+  reauthenticatedAt: string;
+}
+
+export interface AuthSessionParams {}
+
+export interface AuthSessionResult {
+  user: string;
+  role: AuthRole;
+  expiresAt: string;
+  /**
+   * Last password check. Destructive methods need this within 5 minutes.
+   */
+  lastAuthAt: string;
+}
+
+export interface AuthStatusParams {}
+
+export interface AuthStatusResult {
+  /**
+   * False until the first successful login with the claim token.
+   */
+  claimed: boolean;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
   "system.ping": { params: SystemPingParams; result: SystemPingResult };
   "system.info": { params: SystemInfoParams; result: SystemInfoResult };
+  "auth.status": { params: AuthStatusParams; result: AuthStatusResult };
+  "auth.login": { params: AuthLoginParams; result: AuthLoginResult };
+  "auth.logout": { params: AuthLogoutParams; result: AuthLogoutResult };
+  "auth.reauth": { params: AuthReauthParams; result: AuthReauthResult };
+  "auth.session": { params: AuthSessionParams; result: AuthSessionResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -59,4 +137,9 @@ export type RpcMethodName = keyof RpcMethods;
 export const METHODS = {
   "system.ping": { role: "public", destructive: false },
   "system.info": { role: "viewer", destructive: false },
+  "auth.status": { role: "public", destructive: false },
+  "auth.login": { role: "public", destructive: false },
+  "auth.logout": { role: "viewer", destructive: false },
+  "auth.reauth": { role: "viewer", destructive: false },
+  "auth.session": { role: "viewer", destructive: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean }>;

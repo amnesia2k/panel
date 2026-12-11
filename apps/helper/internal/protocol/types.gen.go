@@ -2,6 +2,72 @@
 
 package protocol
 
+import "time"
+
+type AuthLoginParams struct {
+	// One-time token printed by the installer. Required until the panel has been
+	// claimed.
+	ClaimToken *string `json:"claimToken,omitempty"`
+
+	// Password corresponds to the JSON schema field "password".
+	Password string `json:"password"`
+
+	// The browser's IP as seen by the API; passed to PAM as PAM_RHOST and written to
+	// the audit log.
+	RemoteIp string `json:"remoteIp"`
+
+	// Username corresponds to the JSON schema field "username".
+	Username string `json:"username"`
+}
+
+type AuthLoginResult struct {
+	// Absolute expiry. The ticket also expires after 30 minutes without use.
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Role corresponds to the JSON schema field "role".
+	Role AuthRole `json:"role"`
+
+	// Opaque privilege ticket. Sent with every non-public call.
+	Ticket string `json:"ticket"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type AuthReauthParams struct {
+	// Password corresponds to the JSON schema field "password".
+	Password string `json:"password"`
+}
+
+type AuthReauthResult struct {
+	// ReauthenticatedAt corresponds to the JSON schema field "reauthenticatedAt".
+	ReauthenticatedAt time.Time `json:"reauthenticatedAt"`
+}
+
+type AuthRole string
+
+const AuthRoleAdmin AuthRole = "admin"
+const AuthRoleViewer AuthRole = "viewer"
+
+type AuthSessionResult struct {
+	// ExpiresAt corresponds to the JSON schema field "expiresAt".
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Last password check. Destructive methods need this within 5 minutes.
+	LastAuthAt time.Time `json:"lastAuthAt"`
+
+	// Role corresponds to the JSON schema field "role".
+	Role AuthRole `json:"role"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type AuthStatusResult struct {
+	// False until the first successful login with the claim token.
+	Claimed bool `json:"claimed"`
+}
+
 type RpcError struct {
 	// Code corresponds to the JSON schema field "code".
 	Code RpcErrorCode `json:"code"`
@@ -13,8 +79,10 @@ type RpcError struct {
 type RpcErrorCode string
 
 const RpcErrorCodeBadRequest RpcErrorCode = "bad_request"
+const RpcErrorCodeClaimRequired RpcErrorCode = "claim_required"
 const RpcErrorCodeForbidden RpcErrorCode = "forbidden"
 const RpcErrorCodeInternal RpcErrorCode = "internal"
+const RpcErrorCodeRateLimited RpcErrorCode = "rate_limited"
 const RpcErrorCodeReauthRequired RpcErrorCode = "reauth_required"
 const RpcErrorCodeTimeout RpcErrorCode = "timeout"
 const RpcErrorCodeUnauthenticated RpcErrorCode = "unauthenticated"

@@ -25,6 +25,9 @@ const (
 	MaxMessageBytes = 1 << 20
 	// DefaultCallTimeout bounds each handler call.
 	DefaultCallTimeout = 30 * time.Second
+	// ReauthWindow is how recently the caller must have typed their password
+	// to run a destructive method, so a stolen idle session can't wipe a site.
+	ReauthWindow = 5 * time.Minute
 )
 
 // Error is returned by handlers to send a typed error code to the caller.
@@ -44,6 +47,19 @@ func Errorf(code protocol.RpcErrorCode, format string, args ...any) *Error {
 type Caller struct {
 	User string
 	Role protocol.Role
+	// Ticket is the raw ticket the call carried (empty for public calls), so
+	// auth.logout can revoke exactly this session.
+	Ticket string
+	// LastAuthAt is when this session last passed a password check.
+	LastAuthAt time.Time
+}
+
+// CallRecord is what the server reports about each non-public call, for the
+// audit log.
+type CallRecord struct {
+	Method string
+	Caller Caller
+	Err    error
 }
 
 // Authorizer turns a ticket into a Caller. It returns an *Error with code
@@ -52,14 +68,21 @@ type Authorizer interface {
 	Authorize(ctx context.Context, ticket string) (Caller, error)
 }
 
-// NoTickets rejects every ticket. It is used until auth.login exists
-// (Phase 1), so only public methods can be called.
+// NoTickets rejects every ticket: a server that only serves public methods.
+// Used in tests.
 type NoTickets struct{}
 
 // Authorize implements Authorizer.
 func (NoTickets) Authorize(context.Context, string) (Caller, error) {
 	return Caller{}, Errorf(protocol.RpcErrorCodeUnauthenticated, "not logged in")
 }
+
+// NoParams is the params type for methods that take no arguments. The
+// schema generator emits no type for an empty object, so this stands in.
+type NoParams struct{}
+
+// Empty is the result type for methods that return nothing.
+type Empty struct{}
 
 type handlerFunc func(ctx context.Context, caller Caller, params json.RawMessage) (any, error)
 
@@ -72,13 +95,18 @@ type Server struct {
 	// PeerCheck, if set, runs once per accepted connection before any
 	// request is read (for example an SO_PEERCRED uid check).
 	PeerCheck func(net.Conn) error
+	// OnCall, if set, is told about every admin or destructive call once it
+	// finishes, so the helper (not the API) writes the audit trail.
+	OnCall func(CallRecord)
+	// now is the clock, swappable in tests.
+	now func() time.Time
 
 	wg sync.WaitGroup
 }
 
 // NewServer creates a server with no handlers.
 func NewServer(auth Authorizer, log *slog.Logger) *Server {
-	return &Server{handlers: map[string]handlerFunc{}, auth: auth, log: log, callTimeout: DefaultCallTimeout}
+	return &Server{handlers: map[string]handlerFunc{}, auth: auth, log: log, callTimeout: DefaultCallTimeout, now: time.Now}
 }
 
 // Register adds a typed handler for a method. Params are decoded strictly:
@@ -209,6 +237,9 @@ func (s *Server) handle(ctx context.Context, line []byte) response {
 		if !roleAllows(c.Role, meta.Role) {
 			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeForbidden, "requires role %s", meta.Role))
 		}
+		if meta.Destructive && s.now().Sub(c.LastAuthAt) > ReauthWindow {
+			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeReauthRequired, "confirm your password to continue"))
+		}
 		caller = c
 	}
 
@@ -218,12 +249,20 @@ func (s *Server) handle(ctx context.Context, line []byte) response {
 	result, err := h(callCtx, caller, req.Params)
 	s.log.Debug("rpc call", "method", req.Method, "user", caller.User, "ms", time.Since(start).Milliseconds(), "ok", err == nil)
 	if err != nil {
+		s.record(req.Method, meta, caller, err)
 		if errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeTimeout, "call timed out"))
 		}
 		return errorResponse(req.ID, err)
 	}
+	s.record(req.Method, meta, caller, nil)
 	return response{ID: req.ID, Result: result}
+}
+
+func (s *Server) record(method string, meta protocol.MethodMeta, caller Caller, err error) {
+	if s.OnCall != nil && (meta.Role == protocol.RoleAdmin || meta.Destructive) {
+		s.OnCall(CallRecord{Method: method, Caller: caller, Err: err})
+	}
 }
 
 func roleAllows(have, need protocol.Role) bool {

@@ -54,7 +54,7 @@ Other commands:
 
 | Command | Does |
 |---|---|
-| `bun run build` | Builds every package, plus the helper for linux/amd64 and linux/arm64 |
+| `bun run build` | Builds every package. On Linux (with `libpam0g-dev`) it also builds the helper for the host architecture; elsewhere it only compile-checks the helper |
 | `bun run test` | API (Jest), web (Vitest) and helper (`go test`) tests |
 | `bun run type-check` | TypeScript checks and `go vet` |
 | `bun run lint` | ESLint for the API and web; `go vet` + gofmt for the helper |

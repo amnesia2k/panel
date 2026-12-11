@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: apps/helper/go.mod
+      - name: PAM headers (the helper links libpam through cgo)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpam0g-dev
       - run: bun install --frozen-lockfile
       - name: Generated protocol code is up to date
         run: |
@@ -35,7 +37,12 @@ jobs:
       - run: bun run test
 
   helper:
-    runs-on: ubuntu-24.04
+    # One native build per architecture (cgo can't cross-compile libpam
+    # cheaply), on 22.04 so the binary links the oldest supported glibc.
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: apps/helper
@@ -47,6 +54,8 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: apps/helper/go.mod
+      - name: PAM headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpam0g-dev
       - run: go test -race ./...
       - name: Fuzz the RPC parser
         run: go test ./internal/rpc -run '^$' -fuzz FuzzHandle -fuzztime 60s
@@ -54,11 +63,11 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
       - name: gosec
         run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.4 ./...
-      - name: Build linux/amd64 and linux/arm64
+      - name: Build for this runner's architecture
         run: bun scripts/build.mjs ci-${{ github.sha }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: panel-helper
+          name: panel-helper-${{ matrix.runner }}
           path: apps/helper/bin/
 
   dev-container:

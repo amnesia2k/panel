@@ -4,8 +4,13 @@ package protocol
 
 // Method names.
 const (
-	MethodSystemPing = "system.ping"
-	MethodSystemInfo = "system.info"
+	MethodSystemPing  = "system.ping"
+	MethodSystemInfo  = "system.info"
+	MethodAuthStatus  = "auth.status"
+	MethodAuthLogin   = "auth.login"
+	MethodAuthLogout  = "auth.logout"
+	MethodAuthReauth  = "auth.reauth"
+	MethodAuthSession = "auth.session"
 )
 
 // Role is the minimum role needed to call a method.
@@ -25,6 +30,11 @@ type MethodMeta struct {
 
 // Methods lists every method the helper may serve. Anything not listed is rejected.
 var Methods = map[string]MethodMeta{
-	MethodSystemPing: {Role: RolePublic, Destructive: false},
-	MethodSystemInfo: {Role: RoleViewer, Destructive: false},
+	MethodSystemPing:  {Role: RolePublic, Destructive: false},
+	MethodSystemInfo:  {Role: RoleViewer, Destructive: false},
+	MethodAuthStatus:  {Role: RolePublic, Destructive: false},
+	MethodAuthLogin:   {Role: RolePublic, Destructive: false},
+	MethodAuthLogout:  {Role: RoleViewer, Destructive: false},
+	MethodAuthReauth:  {Role: RoleViewer, Destructive: false},
+	MethodAuthSession: {Role: RoleViewer, Destructive: false},
 }

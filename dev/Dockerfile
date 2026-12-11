@@ -7,11 +7,13 @@
 #   docker buildx imagetools inspect <image:tag> --format '{{json .Manifest.Digest}}'
 
 FROM golang:1.25-bookworm@sha256:3b4a11519ad929d1e1d261a12cff056f0c85b735253d7d861346b9c6f8b36437 AS helper
+# libpam0g-dev: the helper checks passwords through PAM (cgo).
+RUN apt-get update && apt-get install -y --no-install-recommends libpam0g-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/apps/helper
-COPY apps/helper/go.mod ./
+COPY apps/helper/go.mod apps/helper/go.sum ./
 RUN go mod download
 COPY apps/helper/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=dev-container" -o /out/panel-helper ./cmd/panel-helper
+RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=dev-container" -o /out/panel-helper ./cmd/panel-helper
 
 # bun installs and builds; the API itself runs on Node (see below).
 FROM oven/bun:1.3.12-debian@sha256:1b709c9dd883fc1af38c210f7ea5222c552a8d470ea73efbd4b8fcfee798a64b AS web
@@ -43,6 +45,8 @@ COPY --from=web /src/packages/protocol /opt/panel/current/workspace/packages/pro
 COPY --from=web /src/apps/api /opt/panel/current/workspace/apps/api
 COPY --from=web /src/apps/web/dist /opt/panel/current/web
 COPY dev/config.container.toml /etc/panel/config.toml
+# The same PAM service file the installer writes on a real server.
+COPY installer/files/pam.d-panel /etc/pam.d/panel
 COPY dev/entrypoint.sh /entrypoint.sh
 EXPOSE 8443
 ENTRYPOINT ["/bin/sh", "/entrypoint.sh"]

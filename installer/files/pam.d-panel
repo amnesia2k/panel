@@ -1,0 +1,5 @@
+# PAM service for Panel's web login, written by the Panel installer.
+# It reuses the server's own password and account rules, so whatever SSH and
+# console logins enforce (faillock, expiry, LDAP) applies here too.
+@include common-auth
+@include common-account

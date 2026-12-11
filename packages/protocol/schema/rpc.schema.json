@@ -7,18 +7,39 @@
     "RpcRequest": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "method", "params"],
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "method": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "params": { "type": "object" },
-        "ticket": { "type": "string", "maxLength": 128, "description": "Privilege ticket issued by auth.login. Required for every method except those marked public." }
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "params": {
+          "type": "object"
+        },
+        "ticket": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Privilege ticket issued by auth.login. Required for every method except those marked public."
+        }
       }
     },
     "RpcError": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["code", "message"],
+      "required": [
+        "code",
+        "message"
+      ],
       "properties": {
         "code": {
           "type": "string",
@@ -28,21 +49,31 @@
             "unauthenticated",
             "forbidden",
             "reauth_required",
+            "claim_required",
+            "rate_limited",
             "timeout",
             "internal"
           ]
         },
-        "message": { "type": "string" }
+        "message": {
+          "type": "string"
+        }
       }
     },
     "RpcResponse": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id"],
+      "required": [
+        "id"
+      ],
       "properties": {
-        "id": { "type": "string" },
+        "id": {
+          "type": "string"
+        },
         "result": {},
-        "error": { "$ref": "#/$defs/RpcError" }
+        "error": {
+          "$ref": "#/$defs/RpcError"
+        }
       }
     },
     "SystemPingParams": {
@@ -53,10 +84,19 @@
     "SystemPingResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["version", "uptimeSeconds"],
+      "required": [
+        "version",
+        "uptimeSeconds"
+      ],
       "properties": {
-        "version": { "type": "string" },
-        "uptimeSeconds": { "type": "integer", "minimum": 0, "description": "How long the helper process has been running." }
+        "version": {
+          "type": "string"
+        },
+        "uptimeSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How long the helper process has been running."
+        }
       }
     },
     "SystemInfoParams": {
@@ -67,13 +107,184 @@
     "SystemInfoResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["hostname", "os", "kernel", "arch", "virtualization"],
+      "required": [
+        "hostname",
+        "os",
+        "kernel",
+        "arch",
+        "virtualization"
+      ],
       "properties": {
-        "hostname": { "type": "string" },
-        "os": { "type": "string", "description": "PRETTY_NAME from /etc/os-release" },
-        "kernel": { "type": "string" },
-        "arch": { "type": "string" },
-        "virtualization": { "type": "string", "description": "Output of systemd-detect-virt, or \"none\"." }
+        "hostname": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string",
+          "description": "PRETTY_NAME from /etc/os-release"
+        },
+        "kernel": {
+          "type": "string"
+        },
+        "arch": {
+          "type": "string"
+        },
+        "virtualization": {
+          "type": "string",
+          "description": "Output of systemd-detect-virt, or \"none\"."
+        }
+      }
+    },
+    "AuthRole": {
+      "type": "string",
+      "enum": [
+        "viewer",
+        "admin"
+      ],
+      "description": "admin: member of a configured admin group (sudo, admin, wheel) or root. viewer: any other system user."
+    },
+    "AuthLoginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "username",
+        "password",
+        "remoteIp"
+      ],
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "remoteIp": {
+          "type": "string",
+          "maxLength": 45,
+          "description": "The browser's IP as seen by the API; passed to PAM as PAM_RHOST and written to the audit log."
+        },
+        "claimToken": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "One-time token printed by the installer. Required until the panel has been claimed."
+        }
+      }
+    },
+    "AuthLoginResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket",
+        "user",
+        "role",
+        "expiresAt"
+      ],
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "description": "Opaque privilege ticket. Sent with every non-public call."
+        },
+        "user": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/AuthRole"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Absolute expiry. The ticket also expires after 30 minutes without use."
+        }
+      }
+    },
+    "AuthLogoutParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "AuthLogoutResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "AuthReauthParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "password"
+      ],
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    },
+    "AuthReauthResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reauthenticatedAt"
+      ],
+      "properties": {
+        "reauthenticatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "AuthSessionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "AuthSessionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "role",
+        "expiresAt",
+        "lastAuthAt"
+      ],
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/AuthRole"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastAuthAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last password check. Destructive methods need this within 5 minutes."
+        }
+      }
+    },
+    "AuthStatusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "AuthStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claimed"
+      ],
+      "properties": {
+        "claimed": {
+          "type": "boolean",
+          "description": "False until the first successful login with the claim token."
+        }
       }
     }
   }

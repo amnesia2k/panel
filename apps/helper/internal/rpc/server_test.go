@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"panel/helper/internal/protocol"
 )
@@ -166,4 +167,39 @@ func FuzzHandle(f *testing.F) {
 			t.Fatalf("response has neither result nor error for %q", line)
 		}
 	})
+}
+
+func TestDestructiveNeedsRecentReauth(t *testing.T) {
+	const method = "test.destroy"
+	protocol.Methods[method] = protocol.MethodMeta{Role: protocol.RoleAdmin, Destructive: true}
+	t.Cleanup(func() { delete(protocol.Methods, method) })
+
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	auth := lastAuthAuth{at: now.Add(-ReauthWindow - time.Second)}
+	s := NewServer(&auth, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.now = func() time.Time { return now }
+	var records []CallRecord
+	s.OnCall = func(r CallRecord) { records = append(records, r) }
+	Register(s, method, func(context.Context, Caller, NoParams) (Empty, error) { return Empty{}, nil })
+
+	req := `{"id":"1","method":"test.destroy","params":{},"ticket":"good"}`
+	if resp := call(t, s, req)[0]; resp.Error == nil || resp.Error.Code != protocol.RpcErrorCodeReauthRequired {
+		t.Fatalf("stale auth: want reauth_required, got %+v", resp)
+	}
+	auth.at = now.Add(-time.Minute)
+	if resp := call(t, s, req)[0]; resp.Error != nil {
+		t.Fatalf("fresh auth: %+v", resp.Error)
+	}
+	if len(records) != 1 || records[0].Method != method || records[0].Caller.User != "alice" {
+		t.Fatalf("audit hook: %+v", records)
+	}
+}
+
+type lastAuthAuth struct{ at time.Time }
+
+func (a *lastAuthAuth) Authorize(_ context.Context, ticket string) (Caller, error) {
+	if ticket != "good" {
+		return Caller{}, Errorf(protocol.RpcErrorCodeUnauthenticated, "not logged in")
+	}
+	return Caller{User: "alice", Role: protocol.RoleAdmin, LastAuthAt: a.at}, nil
 }

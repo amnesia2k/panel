@@ -16,7 +16,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
+	"panel/helper/internal/audit"
+	"panel/helper/internal/auth"
+	"panel/helper/internal/config"
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/rpc"
 )
@@ -34,6 +38,9 @@ func main() {
 func run() error {
 	socketPath := flag.String("socket", "/run/panel/helper.sock", "Unix socket path")
 	clientUser := flag.String("client-user", "panel", "the only user allowed to connect (the panel-api user)")
+	configPath := flag.String("config", "/etc/panel/config.toml", "panel config file (the helper reads only [auth])")
+	stateDir := flag.String("state-dir", "/var/lib/panel", "root-owned state: claim token, claimed marker, audit log")
+	pamService := flag.String("pam-service", "panel", "PAM service name (/etc/pam.d/<name>)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	debug := flag.Bool("debug", false, "verbose logging")
 	flag.Parse()
@@ -67,17 +74,46 @@ func run() error {
 		return err
 	}
 
-	srv := rpc.NewServer(rpc.NoTickets{}, log)
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	// #nosec G301 -- the API must traverse it to reach its own data dir; the
+	// secrets inside (claim token, audit log) are 0600.
+	if err := os.MkdirAll(*stateDir, 0o755); err != nil {
+		return err
+	}
+	auditLog, err := audit.Open(filepath.Join(*stateDir, "audit.log"), log)
+	if err != nil {
+		return fmt.Errorf("open audit log: %w", err)
+	}
+	defer func() { _ = auditLog.Close() }()
+
+	tickets := auth.NewTickets(time.Now)
+	srv := rpc.NewServer(tickets, log)
 	// root (uid 0) may also connect, so panelctl can talk to the helper.
 	srv.PeerCheck = rpc.RequirePeerUID(uint32(uid), 0)
+	srv.OnCall = auth.AuditCalls(auditLog)
 	system.New(version).Register(srv)
+	authService := &auth.Service{
+		Passwords:   &auth.PAM{Service: *pamService},
+		Tickets:     tickets,
+		Limiter:     auth.NewLimiter(time.Now),
+		Claim:       auth.Claim{StateDir: *stateDir},
+		Groups:      auth.SystemGroups,
+		Audit:       auditLog,
+		AllowRoot:   cfg.Auth.AllowRoot,
+		AdminGroups: cfg.Auth.AdminGroups,
+		IsRoot:      auth.IsRootUser,
+	}
+	authService.Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser)
+	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed())
 	err = srv.Serve(ctx, ln)
 	_ = os.Remove(*socketPath)
 	log.Info("panel-helper stopped")

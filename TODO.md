@@ -25,20 +25,23 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ## Phase 1: Foundation (install → login → uninstall)
 
 ### Helper core (H)(S)
-- [ ] Unix socket at `/run/panel/helper.sock`, mode 0660, group `panel`
-- [ ] Check `SO_PEERCRED` and reject any peer whose uid is not `panel`
-- [ ] JSON-RPC framing (newline-delimited JSON or length-prefixed), with a maximum message size and per-call timeout
-- [ ] Method registry plus schema validation. Unknown method means reject. Unknown fields mean reject
-- [ ] `exec` wrapper: absolute paths only, no shell, capped stdout/stderr, timeout, clean environment
-- [ ] Fuzz test for the request parser (`go test -fuzz`)
+- [x] Unix socket at `/run/panel/helper.sock`, mode 0660, group `panel`
+- [x] Check `SO_PEERCRED` and reject any peer whose uid is not `panel`
+- [x] JSON-RPC framing (newline-delimited JSON or length-prefixed), with a maximum message size and per-call timeout
+- [x] Method registry plus schema validation. Unknown method means reject. Unknown fields mean reject
+- [x] `exec` wrapper: absolute paths only, no shell, capped stdout/stderr, timeout, clean environment
+- [x] Fuzz test for the request parser (`go test -fuzz`)
 
 ### Authentication (H)(S)
-- [ ] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
-- [ ] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
-- [ ] Root policy: deny unless `allow_root = true`
-- [ ] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, with a TTL, kept in memory
-- [ ] `auth.logout(ticket)`, `auth.reauth(ticket, password)` (refreshes `lastAuthAt`)
-- [ ] Audit writer (H): append-only `/var/lib/panel/audit.log` owned by root, plus journald
+- [x] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
+- [x] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
+- [x] Root policy: deny unless `allow_root = true`
+- [x] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, 30 min idle / 12 h absolute, kept in memory by hash, bounded
+- [x] Claim token checked **in the helper** (`/var/lib/panel/claim-token`, deleted on first successful login; `/var/lib/panel/claimed` marker), so a compromised API can't skip it. Root may claim a fresh server; after that the root policy applies
+- [x] Helper-side backstop limiter: 10 failures per user per 15 min, shared budget for claim-token guesses
+- [x] Destructive methods need a password check within the last 5 min (`reauth_required`)
+- [x] `auth.logout(ticket)`, `auth.reauth(ticket, password)` (refreshes `lastAuthAt`)
+- [x] Audit writer (H): append-only `/var/lib/panel/audit.log` owned by root, plus journald (fail2ban-friendly `audit` lines); every admin or destructive call is audited by the RPC server itself
 
 ### API auth layer (S)
 - [ ] Login endpoint that requires the claim token while `/var/lib/panel/claimed` does not exist

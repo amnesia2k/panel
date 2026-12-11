@@ -1,0 +1,52 @@
+// Package config reads the helper's settings from the shared panel config
+// file. Only the [auth] table belongs to the helper; the rest is the API's.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+
+	"github.com/BurntSushi/toml"
+)
+
+// DefaultAdminGroups are the groups whose members get the admin role:
+// Debian/Ubuntu use sudo (and older admin), RHEL-likes use wheel.
+var DefaultAdminGroups = []string{"sudo", "admin", "wheel"}
+
+var groupName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+
+// Auth is the [auth] table.
+type Auth struct {
+	// AllowRoot lets root log in after the panel is claimed. Off by default:
+	// a root password guessed over the web would own the server.
+	AllowRoot   bool     `toml:"allow_root"`
+	AdminGroups []string `toml:"admin_groups"`
+}
+
+// Config is what the helper reads.
+type Config struct {
+	Auth Auth `toml:"auth"`
+}
+
+// Load reads path. A missing file gives the defaults, so the helper still
+// starts in development without a config.
+func Load(path string) (Config, error) {
+	cfg := Config{Auth: Auth{AdminGroups: DefaultAdminGroups}}
+	if _, err := toml.DecodeFile(path, &cfg); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return cfg, nil
+		}
+		return Config{}, fmt.Errorf("read %s: %w", path, err)
+	}
+	if len(cfg.Auth.AdminGroups) == 0 {
+		return Config{}, errors.New("auth.admin_groups must list at least one group")
+	}
+	for _, g := range cfg.Auth.AdminGroups {
+		if !groupName.MatchString(g) {
+			return Config{}, fmt.Errorf("auth.admin_groups: %q is not a valid group name", g)
+		}
+	}
+	return cfg, nil
+}
