@@ -44,13 +44,13 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Audit writer (H): append-only `/var/lib/panel/audit.log` owned by root, plus journald (fail2ban-friendly `audit` lines); every admin or destructive call is audited by the RPC server itself
 
 ### API auth layer (S)
-- [ ] Login endpoint that requires the claim token while `/var/lib/panel/claimed` does not exist
-- [ ] Rate limiting per IP and per username (sliding window), lockout with backoff, fail2ban-friendly log lines
-- [ ] Session table in SQLite with an opaque ID cookie (`HttpOnly; Secure; SameSite=Strict`), 30 min idle and 12 h absolute
-- [ ] CSRF double-submit token on every mutating route
-- [ ] Security headers middleware (HSTS, CSP without inline scripts, XFO, Referrer-Policy, nosniff)
-- [ ] Optional IP allowlist enforced before routing
-- [ ] Serve the SPA from the API under the configured random base path
+- [x] Login endpoint; the claim token is enforced by the helper while `/var/lib/panel/claimed` does not exist
+- [x] Rate limiting per IP and per username with exponential backoff (in memory), fail2ban-friendly `panel login failed user= ip=` lines
+- [x] Session table in SQLite (`node:sqlite`, hashed ids) with an opaque `HttpOnly; Secure; SameSite=Strict` `__Host-` cookie, 30 min idle and 12 h absolute, kept in step with the helper ticket
+- [x] CSRF: per-session token in `X-CSRF-Token` on every mutating route, plus an Origin check (also on login)
+- [x] Security headers (HSTS, CSP without inline scripts, XFO deny, Referrer-Policy, nosniff) via helmet
+- [x] Optional IP allowlist enforced before routing (validated CIDRs)
+- [x] Serve the SPA from the API under the configured random base path
 
 ### Web shell
 - [ ] Login page (with a claim-token field on the first run)

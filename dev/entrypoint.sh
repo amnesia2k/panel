@@ -13,8 +13,11 @@ echo 'alice:alice-dev-password' | chpasswd
 echo 'bob:bob-dev-password' | chpasswd
 echo 'root:root-dev-password' | chpasswd
 
+# The API's own data folder (SQLite), owned by the unprivileged user.
+install -d -o panel -g panel -m 0700 /var/lib/panel/api
+
 # A fresh claim token on every start until someone claims the panel.
-mkdir -p /var/lib/panel
+install -d -m 0755 /var/lib/panel
 if [ ! -e /var/lib/panel/claimed ]; then
   (umask 077 && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /var/lib/panel/claim-token)
   echo "panel dev: claim token $(cat /var/lib/panel/claim-token)"
@@ -28,4 +31,4 @@ while [ ! -S /run/panel/helper.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1
 trap 'kill $helper 2>/dev/null' INT TERM EXIT
 cd /opt/panel/current/workspace/apps/api
 exec setpriv --reuid=panel --regid=panel --init-groups --no-new-privs \
-  env PANEL_CONFIG=/etc/panel/config.toml node dist/main.js
+  env PANEL_CONFIG=/etc/panel/config.toml node --disable-warning=ExperimentalWarning dist/main.js

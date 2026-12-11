@@ -1,9 +1,11 @@
 import { Module, type DynamicModule } from '@nestjs/common';
+import { AuthModule } from './app/auth/auth.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
 import { PanelConfigModule } from './config/panel-config.module';
 import type { PanelConfig } from './config/panel-config.validation';
+import { DbModule } from './db/db.module';
 
 /** Root module. The config is loaded in main.ts before Nest starts. */
 @Module({})
@@ -11,7 +13,12 @@ export class AppModule {
   static forRoot(config: PanelConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [PanelConfigModule.forRoot(config), HelperModule],
+      imports: [
+        PanelConfigModule.forRoot(config),
+        HelperModule,
+        DbModule,
+        AuthModule,
+      ],
       controllers: [AppController],
       providers: [AppService],
     };

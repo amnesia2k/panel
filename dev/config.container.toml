@@ -11,5 +11,8 @@ insecure_http = true
 [helper]
 socket = "/run/panel/helper.sock"
 
+[storage]
+data_dir = "/var/lib/panel/api"
+
 [web]
 static_dir = "/opt/panel/current/web"

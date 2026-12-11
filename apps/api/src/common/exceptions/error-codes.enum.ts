@@ -13,6 +13,16 @@ export enum ErrorCodes {
   INVALID_CREDENTIALS = 1002,
   SESSION_REVOKED = 1003,
   INSUFFICIENT_PERMISSIONS = 1004,
+  /** The panel isn't claimed yet: show the claim-token field and retry. */
+  CLAIM_REQUIRED = 1005,
+  /** Destructive action: ask for the password (POST /auth/reauth), then retry. */
+  REAUTH_REQUIRED = 1006,
+  /** This account may not use the panel (root while allow_root is off). */
+  LOGIN_NOT_ALLOWED = 1007,
+  /** Missing or wrong X-CSRF-Token, or a cross-site Origin: reload the session. */
+  CSRF_REJECTED = 1008,
+  /** The client IP is not in access.ip_allowlist. */
+  IP_NOT_ALLOWED = 1009,
 
   // ─── 2xxx Validation ─────────────────────────────────────
   VALIDATION_ERROR = 2001,

@@ -19,10 +19,10 @@ the guide for the stack you are touching.
   `apps/web`: React + Vite + TanStack Router/Query + Tailwind v4.
   `apps/helper`: Go root helper reached over a Unix socket (JSON-RPC).
   `packages/protocol`: JSON Schema → generated TS and Go types.
-- **Database / queue / hosting:** SQLite on the server (from Phase 1;
-  Drizzle per [stacks/postgres-drizzle.md](stacks/postgres-drizzle.md),
-  adapted to SQLite). No queue service: jobs run in-process. Hosted by the
-  user on their own VPS under systemd.
+- **Database / queue / hosting:** SQLite on the server through Node's
+  built-in `node:sqlite` (`apps/api/src/db`), behind repository interfaces.
+  No queue service: jobs run in-process. Hosted by the user on their own VPS
+  under systemd.
 - **Run:** `bun install`, `bun run dev`, `bun run lint`, `bun run build`,
   `bun run test` (Jest for the API, Vitest for the web, `go test` for the
   helper), `bun run gen` after editing the protocol schema. Full stack with
@@ -38,6 +38,17 @@ the guide for the stack you are touching.
   - Go files follow Go naming (`peercred_linux.go`, `*_test.go`), not
     kebab-case: the Go toolchain gives those suffixes meaning.
   - No Swagger yet; ENDPOINTS.md is the reference until the API grows.
+  - No ORM: repositories use parameterized SQL on `node:sqlite`, with
+    hand-numbered migrations in `apps/api/src/db/migrations.ts`. Drizzle's
+    stable line needs `better-sqlite3` (a native module compiled or
+    downloaded on install), which this project must never do on a user's
+    server. Revisit when Drizzle ships `node:sqlite` in a stable release.
+  - No Redis-backed throttler: one API process per server, so login
+    backoff lives in memory (`app/auth/services/login-throttle.service.ts`).
+  - Auth guards (`SessionGuard`, `CsrfGuard`, `RolesGuard`) live in
+    `app/auth/guards/` because they need the sessions repository; the
+    decorators (`@Public()`, `@MinRole()`, `@CurrentSession()`) are in
+    `common/decorators/`.
 
 ## Read next
 

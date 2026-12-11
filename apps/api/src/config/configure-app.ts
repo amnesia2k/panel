@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -5,6 +6,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
 import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
+import { registerIpAllowlist } from './ip-allowlist';
 import type { PanelConfig } from './panel-config.validation';
 import { serveWebApp } from './serve-web-app';
 
@@ -20,6 +22,9 @@ export async function configureApp(
   config: PanelConfig,
 ): Promise<void> {
   const isHttps = !config.tls.insecure_http;
+
+  // Before anything else, so a blocked IP never reaches a route.
+  registerIpAllowlist(app, config.access.ip_allowlist);
 
   // Prefix + URI versioning → {base}/api/v1/...
   app.setGlobalPrefix(`${config.server.base_path}/api`);
@@ -50,6 +55,9 @@ export async function configureApp(
     frameguard: { action: 'deny' },
     referrerPolicy: { policy: 'no-referrer' },
   });
+
+  // Unsigned: the session cookie is a random id looked up server-side.
+  await app.register(cookie);
 
   // XSS inspection first, then strict validation.
   app.useGlobalPipes(

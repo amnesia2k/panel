@@ -1,8 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { AppService, type PanelHealth } from './app.service';
+import { Public } from './common/decorators/auth.decorators';
 import { SkipResponseEnvelope } from './common/interceptors/response.interceptor';
 
 /** Health and liveness probes. Unwrapped, so monitors read them directly. */
+@Public()
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}

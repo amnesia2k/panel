@@ -8,7 +8,7 @@ base_path = "/panel"
 insecure_http = true
 
 [helper]
-# On Windows/macOS the helper is not running locally; /healthz reports
+# On Windows/macOS the helper is not running locally; /api/v1/health reports
 # "degraded" until you use the Linux dev container (see dev/README.md).
 socket = "/run/panel/helper.sock"
 timeout_ms = 3000

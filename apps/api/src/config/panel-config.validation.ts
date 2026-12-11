@@ -3,6 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { parse } from 'smol-toml';
 import { z } from 'zod';
 import { DEFAULT_CONFIG_PATH } from './app.constants';
+import { buildAllowlist } from './ip-allowlist';
 
 /**
  * The panel is configured by /etc/panel/config.toml rather than env vars:
@@ -50,9 +51,15 @@ const panelConfigSchema = z
       .strict()
       .default({ socket: '/run/panel/helper.sock', timeout_ms: 30_000 }),
     storage: z
-      .object({ data_dir: z.string().default('/var/lib/panel') })
+      .object({
+        /**
+         * The API's own folder (SQLite). Owned by the panel user; the parent
+         * /var/lib/panel belongs to the root helper.
+         */
+        data_dir: z.string().default('/var/lib/panel/api'),
+      })
       .strict()
-      .default({ data_dir: '/var/lib/panel' }),
+      .default({ data_dir: '/var/lib/panel/api' }),
     auth: z
       .object({
         allow_root: z.boolean().default(false),
@@ -61,7 +68,23 @@ const panelConfigSchema = z
       .strict()
       .default({ allow_root: false, admin_groups: ['sudo', 'admin', 'wheel'] }),
     access: z
-      .object({ ip_allowlist: z.array(z.string()).default([]) })
+      .object({
+        /** IPs or CIDRs allowed to reach the panel at all. Empty: everyone. */
+        ip_allowlist: z
+          .array(z.string())
+          .default([])
+          .superRefine((entries, ctx) => {
+            try {
+              buildAllowlist(entries);
+            } catch (error: unknown) {
+              ctx.addIssue({
+                code: 'custom',
+                message:
+                  error instanceof Error ? error.message : 'invalid entry',
+              });
+            }
+          }),
+      })
       .strict()
       .default({ ip_allowlist: [] }),
     web: z
