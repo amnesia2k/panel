@@ -53,9 +53,9 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Serve the SPA from the API under the configured random base path
 
 ### Web shell
-- [ ] Login page (with a claim-token field on the first run)
-- [ ] App layout: sidebar, top bar with server name, user, role, and logout
-- [ ] Empty dashboard route plus a route guard
+- [x] Login page (with a claim-token field on the first run, or when the API answers 1005)
+- [x] App layout: sidebar, top bar with user, role, and logout (server name arrives with monitoring in Phase 2)
+- [x] Dashboard route plus a route guard (`_app` redirects to `/login?next=` with a same-app-only `next`; any 1001 from the API clears the cache and returns to login)
 
 ### Installer (S)
 - [ ] `install.sh` pre-flight: OS and version, architecture, systemd, root, disk space, port check (`ss -ltn`) with suggestion of the next free port

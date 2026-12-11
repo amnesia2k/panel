@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { BUTTON_SIZES, BUTTON_VARIANTS } from "@/components/ui/button-variants";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { TextField } from "@/components/ui/text-field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { STATUS_TONES, type StatusTone } from "@/components/ui/status-tones";
 import { COLOUR_TOKENS } from "../design-tokens";
@@ -142,6 +143,15 @@ export function DesignSystemGallery() {
               </Button>
             </div>
           ))}
+        </div>
+      </GallerySection>
+
+      <GallerySection id="fields" title="Text fields" intro="Label, hint and error are linked to the input for screen readers.">
+        <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+          <TextField label="Username" defaultValue="deploy" autoComplete="off" />
+          <TextField label="Claim token" className="font-mono" hint="Printed by the installer." autoComplete="off" />
+          <TextField label="Domain" defaultValue="app.example" error="Enter a full domain, for example app.example.com." />
+          <TextField label="Port" defaultValue="3000" disabled />
         </div>
       </GallerySection>
 
