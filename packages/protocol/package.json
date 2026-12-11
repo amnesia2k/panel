@@ -1,0 +1,25 @@
+{
+  "name": "@panel/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "scripts": {
+    "gen": "bun scripts/gen.mjs",
+    "build": "bun scripts/build.mjs",
+    "type-check": "tsc -p tsconfig.esm.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "5.9.3"
+  }
+}

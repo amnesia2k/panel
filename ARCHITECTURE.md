@@ -1,0 +1,242 @@
+# ARCHITECTURE.md
+
+How a system is put together: one API, many clients. This is the shape every
+new product starts from. Stack-specific detail lives in `stacks/`.
+
+```
+ ┌─────────────┐  ┌─────────────┐  ┌──────────────┐  ┌──────────────┐
+ │ Next.js app │  │ Admin (Next)│  │ Expo app(s)  │  │ Telegram bot │
+ │  + BFF proxy│  │  + BFF proxy│  │              │  │ (inside API) │
+ └──────┬──────┘  └──────┬──────┘  └──────┬───────┘  └──────┬───────┘
+        │ /api/v1/* same-origin           │ HTTPS + Bearer   │ webhook
+        └────────────────┬────────────────┴──────────────────┘
+                 ┌───────▼────────┐        ┌──────────────┐
+                 │  NestJS API    │◄──────►│ Redis        │ cache, queues,
+                 │  /api/v1/...   │        │ (BullMQ)     │ rate limits, locks
+                 └───┬────────┬───┘        └──────────────┘
+                     │        │ adapters (swappable)
+          ┌──────────▼──┐  ┌──▼─────────────────────────────────────┐
+          │ Postgres     │  │ Mail · SMS · Payments · Storage · AI ·  │
+          │ (Drizzle) or │  │ Push · KYC · Speech ...                 │
+          │ MongoDB      │  └─────────────────────────────────────────┘
+          └──────────────┘
+```
+
+## 1. The backend: layers
+
+A request travels through these layers in this order. Each layer only talks to
+the one below it.
+
+| Layer | Nest | Express (OOP) | Does | Never does |
+|---|---|---|---|---|
+| Edge | `main.ts` / `configure-app.ts` | `app.ts` (App class) | trust proxy, helmet, CORS, body limits, compression, prefix | business logic |
+| Input guard | `XssSanitizationPipe` (global, first) | `xss.middleware.ts` | reject markup / prototype keys | mutate input |
+| Validation | `ValidationPipe` + `*.dto.ts` | zod schema middleware | shape + types, reject unknown fields | DB lookups |
+| Auth | global `JwtAuthGuard` + `RolesGuard` | `auth.middleware.ts` | who is calling, may they | business rules |
+| Controller | `*.controller.ts` | `*.controller.ts` (class) | map request → one service call, declare message | logic, `res.json()` |
+| Service | `*.service.ts` | `*.service.ts` (class) | orchestrate: rules, transactions, events | SQL strings, vendor SDK calls |
+| Domain | `domain/*.ts` (pure functions) | same | decisions, calculations, state machines | IO of any kind |
+| Repository | `*.repository.ts` | same | queries, transactions, row types | HTTP concerns |
+| Adapter | `providers/*.provider.ts`, `common/http/<vendor>/` | same | talk to one vendor, map its errors | leak vendor types or errors |
+| Output | `ResponseInterceptor` + `AppExceptionFilter` | `respond()` + error middleware | one success shape, one error shape | leak stack traces |
+
+### Response contract (all backends, all clients)
+
+```jsonc
+// success
+{ "status": "success", "message": "Payment request created successfully",
+  "data": { ... },
+  "_links": {
+    "self":   { "href": "/api/v1/payment-requests/01J…", "method": "GET" },
+    "cancel": { "href": "/api/v1/payment-requests/01J…/cancel", "method": "POST", "title": "Cancel request" },
+    "payments": { "href": "/api/v1/payment-requests/01J…/payments", "method": "GET" }
+  } }
+// error
+{ "status": "error", "message": "Email is already registered",
+  "data": { "statusCode": 409, "code": 3002, "timestamp": "…", "path": "/api/v1/…",
+            "details": { "reason": "EMAIL_TAKEN" } } }
+```
+
+- `message` is a short, user-safe sentence. Clients may show it.
+- `_links` (HATEOAS, kept on purpose) sits beside `data`, never inside it.
+  It lists related endpoints and the actions **this caller may take now**:
+  a rel is present only when allowed (no `cancel` once paid), so clients can
+  show or hide buttons from the links instead of re-implementing the rules.
+  Lists get `next`/`prev`/`first`/`last`. Hrefs are relative paths (never
+  built from the Host header). Declared per handler with `@Links(...)`;
+  see templates/nestjs/common/interceptors/response.interceptor.ts.
+- `code` is numeric and grouped: 1xxx auth, 2xxx validation, 3xxx resource
+  (31xx/32xx… per feature), 4xxx provider, 8xxx idempotency, 9xxx system.
+  **Clients branch on `code` (and `details.reason`), never on message text.**
+- Validation failures: `message: "Validation failed"`,
+  `details.validationErrors: string[]` (capped).
+- Provider failures are **503**, not 502 (Cloudflare swallows 502 bodies).
+- Lists: cursor pagination `{ items, nextCursor }` by default; numbered pages
+  `{ items, page, pageSize, total, totalPages }` only where a UI needs page
+  numbers.
+
+### Routes
+
+- Everything under `/api/v1/...` (global prefix `api` + URI versioning).
+- Resources are kebab-case plurals: `/payment-requests`, `/resume-imports`.
+- Nesting for ownership: `/interviews/:interviewId/media-grants`.
+- Actions that aren't CRUD are verb sub-paths: `POST /transfers/initiate`,
+  `POST /auth/token/refresh`.
+- Audience prefixes: `/admin/...`, `/merchant/...`, `/public/...`,
+  `/webhooks/<vendor>`.
+- Health: `GET /api/v1/health` (DB + Redis), `GET /api/v1/health/ready`,
+  `GET /api/v1/liveness` (fails only when the process is truly wedged).
+
+## 2. Swappable services (the core idea)
+
+> "Everything is a service that can be re-used anywhere and swapped out later."
+
+Every external capability is split into three pieces:
+
+```
+app/mail/
+  mail-provider.interface.ts   MAIL_PROVIDER = Symbol(...), interface MailProvider
+  providers/
+    usesend-mail.provider.ts   class UseSendMailProvider implements MailProvider
+    resend-mail.provider.ts    class ResendMailProvider  implements MailProvider
+  services/mail.service.ts     MailService: the facade every feature injects
+  mail.module.ts               the ONE place that picks the adapter
+```
+
+1. **Interface + Symbol token.** Describes what the app needs in its own words
+   (`send(input): Promise<SentMail>`), not the vendor's API.
+2. **Adapters.** One class per vendor. Built by a module factory from a frozen
+   config object. Maps every vendor error into `ProviderException` (never
+   rethrows SDK errors: they can carry keys and token URLs). Never logs bodies.
+3. **Facade service.** What the rest of the app injects (`MailService`). Owns
+   queuing, retries, templates. Callers never know which vendor runs.
+
+Swapping vendors = add an adapter, change one `case` (or one env value) in the
+module. Nothing else changes. Full working example:
+templates/nestjs/app/mail/.
+
+The same shape applies to: SMS/OTP (Termii, WhatsApp, Twilio), payments
+(Paystack, SafeHaven, Bachs), storage (S3, Cloudinary), push (Expo, FCM,
+Web Push), AI (Groq via the Vercel AI SDK `LanguageModel`), speech (Deepgram),
+KYC (Dojah, Didit), maps (Google), bot protection (Turnstile).
+
+Rules for adapters:
+
+- A missing optional key **degrades the feature**, it doesn't crash boot (log
+  a warning listing missing keys in `onModuleInit`). Required keys fail env
+  validation at startup.
+- Pass deadlines down (`AbortSignal.timeout`, `remainingMs`). Disable SDK
+  retries when a queue already retries.
+- Narrow vendor SDK types with `Pick<>` (`type BachsClient = Pick<Bachs, 'payments' | ...>`)
+  so tests can pass a fake.
+- One adapter is "the single choke point" for a vendor: every call goes
+  through it.
+
+## 3. Data
+
+**MongoDB is the default** (cheap or free to host); Postgres when the client
+pays for it or the data is strongly relational. Either way, services depend
+on repository **interfaces** and domain types, so the database can be swapped
+(Mongo ⇄ Postgres ⇄ MySQL) by rewriting only the repositories: see
+[stacks/data-layer.md](stacks/data-layer.md). Engine guides:
+stacks/mongodb.md and
+[stacks/postgres-drizzle.md](stacks/postgres-drizzle.md).
+
+| | MongoDB + Mongoose (default) | Postgres + Drizzle |
+|---|---|---|
+| Schemas | `app/<feature>/schemas/<entity>.schema.ts` | `src/db/schemas/<table>.schema.ts` + `index.ts` barrel |
+| Access | `repositories/*.repository.ts` (inject the model there, not in services) | `repositories/*.repository.ts` only |
+| Tables / collections | snake_case plural | snake_case plural |
+| Columns / fields | snake_case (`created_at`, `amount_kobo`) | snake_case in DB, camelCase in TS (mapped in the repository) |
+| IDs | ObjectId; references are `Types.ObjectId` + `ref` | **same ObjectId format**: `char(24)` hex from `generateObjectId()` + CHECK (no serial, no ULID for new tables) |
+| Enums | string + `enum:` from an `as const` array | `varchar` + `.$type<Union>()` + `check()` from an `as const` array |
+| Relations | populate virtuals / one-level `populate` on detail views, `$lookup` in reports | explicit joins, no `relations()` |
+| Reports | typed aggregation pipelines with shared expression builders | select builder + `FILTER`, window functions, raw CTEs for big ones |
+| Transactions | replica set + `session.withTransaction`, `session` passed last; otherwise guarded claims + recovery jobs | `db.transaction(tx => …)` + `.for('update')` row locks |
+| Migrations | startup index/validator sync + numbered scripts | drizzle-kit generated SQL, named by hand, applied by a migrator script/Job |
+
+Shared data rules:
+
+- **One id format everywhere: MongoDB ObjectId** (24 lowercase hex chars),
+  in Mongo natively and in SQL as `char(24)`. APIs, DTOs (`@IsMongoId()`)
+  and clients treat ids as opaque strings. Business references:
+  `PREFIX-<OBJECTID>` (e.g. `BPT-DR-6756A1…`).
+- **Money is integer minor units** (`amount_kobo`, `bigint` where large). Convert
+  only through `money.util.ts` (`nairaToKobo`, `formatMoney`). Never `* 100` inline.
+- Every row has `created_at` / `updated_at`.
+- Slow network/AI calls happen **outside** transactions.
+- Concurrency: conditional updates on `status`/`version`, unique keys for
+  idempotency, row locks for read-modify-write.
+- No soft delete by default; retention jobs delete for real. Keep history rows
+  with `ON DELETE SET NULL` where audit matters.
+- Strip secrets on the way out (`select: false`, `toJSON` transforms, explicit
+  `select` lists).
+
+## 4. Background work
+
+| Need | Use |
+|---|---|
+| Side effect after a commit, inside one service | `EventEmitter2` domain event (`'domain.noun.verb'`), emitted **after** the commit, handled in `listeners/*.listener.ts` with `@OnEvent(..., { async: true })` |
+| Work that must survive a crash or retry | BullMQ queue: `MailService.sendMail()` enqueues, `*.processor.ts` (`WorkerHost`) does it. Payload carries ids, processor re-reads the DB |
+| Recurring job | BullMQ job scheduler (`upsertJobScheduler` with a fixed id, `tz: 'Africa/Lagos'`) in a `*.scheduler.ts`, so it runs **once across replicas**. Not `@Cron` on a service (that runs on every pod) |
+| Long-lived loop (bot dispatch, sync) | lifecycle service with `setTimeout` chain + DB lease with fencing token |
+
+Domain events are also how modules avoid circular imports: producers emit,
+consumers listen, nobody imports anybody. No `forwardRef`.
+
+Every batch job: cap the batch (`.limit(100)`), try/catch per item ("one bad
+record must not block the rest"), idempotent on re-run.
+
+## 5. Auth model (shared by web, mobile and API)
+
+- **Access token**: short-lived JWT (≈15 min), sent as `Authorization: Bearer`.
+  Web keeps it **in memory only**; mobile keeps it in SecureStore.
+- **Refresh token**: random, stored hashed server-side, rotated on every use,
+  reuse detection revokes the session. Sent as an **HttpOnly cookie** scoped to
+  the auth path (`path=/api/v1/auth`, `sameSite=lax`, `secure` in prod).
+- **Sessions** are server-side rows (`sid` in the JWT) so they can be revoked;
+  sockets for a revoked session are disconnected.
+- **Marker cookie** (`app_session=1`, non-secret) lets the Next.js proxy
+  redirect page loads without reading tokens.
+- Clients run **one in-flight refresh** shared by every concurrent 401, then
+  replay. Only a 401/403 from the refresh itself ends the session.
+- Auth is global (`APP_GUARD`) and opt-out (`@Public()`). Admin roles are read
+  from the DB on each request, never trusted from the JWT.
+- Money-moving and create-once endpoints require `X-Idempotency-Key`.
+
+## 6. Clients
+
+**Web (Next.js)**: the browser never calls the API origin. A same-origin BFF
+route `app/api/v1/[...path]/route.ts` forwards to server-only `API_BASE_URL`.
+Data flow:
+
+```
+page.tsx (server, metadata) → Feature component ("use client")
+  → <domain>-hooks.ts (TanStack Query) → <domain>-api.ts (axios + zod contract)
+  → lib/api/clients.ts (Bearer + single-flight refresh) → /api/v1/* BFF → API
+```
+
+**Mobile (Expo)**: same layering without the BFF:
+`screen → hooks/use<Domain>.ts → services/<domain>.ts → lib/axios.ts → API`.
+
+**Realtime**: one socket.io namespace (`/notifications`), push-only. Writes stay
+on REST; socket events only invalidate/patch the query cache. Clients fall
+back to polling when the socket is down.
+
+## 7. Deploy and runtime
+
+- Docker multi-stage: build with `oven/bun` (pinned by version **and digest**),
+  run on `node:22-*-slim` as non-root `USER node` with `dumb-init`/`init: true`.
+  `bun install --frozen-lockfile`. Copy only `dist`, prod `node_modules`,
+  migrations.
+- VPS: GitHub Actions builds the image, ships it (`docker save | gzip` + scp,
+  checksums), `deploy.sh` with `flock`, waits on the healthcheck, switches
+  `current`/`previous`, rolls back on failure. Container bound to `127.0.0.1`
+  behind host Nginx + TLS.
+- Kubernetes (larger apps): kustomize base + overlays, migration Job before
+  rollout, startup/readiness/liveness probes, secrets in a Secret, non-secret
+  config in a ConfigMap.
+- CI gates: install (frozen), lint, build, **tests**. Deploy only from the
+  release branch.
+- Redis is never shared between staging and production (staging once stole
+  production's notification jobs).

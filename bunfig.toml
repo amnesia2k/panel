@@ -1,0 +1,6 @@
+[install]
+# Supply-chain hygiene (CODEBASE.md §8): every added package is pinned to an
+# exact version, and nothing published in the last 3 days is installed, so a
+# freshly hijacked release has time to be caught and pulled first.
+exact = true
+minimumReleaseAge = 259200 # seconds = 3 days

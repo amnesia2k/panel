@@ -1,0 +1,78 @@
+# Panel
+
+A self-hosted control panel for a single Linux server. Install it with one command on a fresh VPS **or on a server that is already in production**, then set the server up, deploy apps, and monitor everything from the browser.
+
+> Status: early development (Phase 0 — skeleton). Not ready for real servers yet.
+
+- **Plan and design:** [PLAN.md](PLAN.md)
+- **Implementation checklist:** [TODO.md](TODO.md)
+- **Original concept:** [docs/original-design.md](docs/original-design.md)
+
+## Architecture in one picture
+
+```
+Browser ──HTTPS──▶ panel-api (NestJS on Node, user "panel", unprivileged)
+                      │ JSON-RPC over /run/panel/helper.sock
+                      │ (SO_PEERCRED: only the panel user may connect)
+                      ▼
+                  panel-helper (Go, root, small and audited)
+```
+
+The web layer never runs commands or touches root-owned files itself. Everything privileged goes through a fixed list of helper methods defined in [`packages/protocol/schema`](packages/protocol/schema).
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `apps/web` | React + Vite single-page app |
+| `apps/api` | NestJS (Fastify) API, serves the SPA and talks to the helper |
+| `apps/helper` | Go root helper: RPC server, exec wrapper, operations |
+| `packages/protocol` | RPC schema (source of truth) and generated TS + Go types |
+| `installer` | Install / uninstall scripts and systemd units (Phase 1) |
+| `dev` | Development config and a Linux dev container |
+| `docs` | Design documents |
+
+## Development
+
+Requirements: [bun](https://bun.sh) 1.3+, Node 22+ (the API runs on Node), Go 1.25+, Docker (for the Linux dev container).
+
+```bash
+bun install
+bun run dev       # web on http://localhost:5173/panel/, API on :8443
+```
+
+Code conventions: [AGENTS.md](AGENTS.md), then [CODEBASE.md](CODEBASE.md). Endpoints: [ENDPOINTS.md](ENDPOINTS.md).
+
+On Windows or macOS the helper cannot run locally (it needs Linux and root), so the dashboard shows it as "Not connected". To run the full stack, helper included, use the dev container:
+
+```bash
+docker compose -f dev/compose.yaml up --build
+# open http://127.0.0.1:8443/panel/
+```
+
+Other commands:
+
+| Command | Does |
+|---|---|
+| `bun run build` | Builds every package, plus the helper for linux/amd64 and linux/arm64 |
+| `bun run test` | API (Jest), web (Vitest) and helper (`go test`) tests |
+| `bun run type-check` | TypeScript checks and `go vet` |
+| `bun run lint` | ESLint for the API and web; `go vet` + gofmt for the helper |
+| `bun run gen` | Regenerates TS and Go types after editing `packages/protocol/schema` |
+
+The design system is at `/panel/dev/components` in development (never in a production build unless `VITE_SHOW_DEV_ROUTES=1`).
+
+## Adding a helper method
+
+1. Add the params/result types to `packages/protocol/schema/rpc.schema.json` and the method to `schema/methods.json` (with its role and whether it is destructive).
+2. Run `bun run gen`.
+3. Implement it in `apps/helper/internal/ops/...` and register it with `rpc.Register`. The helper refuses to start if a declared method has no handler.
+4. Call it from the API through the injected `HELPER_RPC` service (`helper.call("your.method", params)`), which is fully typed.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[AGPL-3.0-only](LICENSE).

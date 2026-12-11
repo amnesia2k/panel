@@ -1,0 +1,7 @@
+{
+  "$comment": "Every helper RPC method. role: minimum role (public | viewer | admin). destructive: needs re-authentication within the last 5 minutes.",
+  "methods": {
+    "system.ping": { "params": "SystemPingParams", "result": "SystemPingResult", "role": "public", "destructive": false },
+    "system.info": { "params": "SystemInfoParams", "result": "SystemInfoResult", "role": "viewer", "destructive": false }
+  }
+}

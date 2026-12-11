@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+/*
+ * Panel brand: a server rack at night. Ink surfaces, a "signal" teal for
+ * healthy/primary (the status LED), amber for attention and highlights.
+ * Every colour that carries text has a -strong variant with its contrast.
+ * The default Tailwind palette is wiped so only these tokens exist.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-transparent: transparent;
+
+  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
+  --color-signal-soft: var(--signal-soft);
+  --color-on-signal: var(--on-signal);
+  --color-amber: var(--amber);
+  --color-amber-strong: var(--amber-strong);
+  --color-amber-soft: var(--amber-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ink: var(--ink);
+}
+
+:root {
+  color-scheme: light;
+  --background: #f6f6f2; /* warm paper */
+  --foreground: #16181d; /* ink, 16.4:1 on background, 15.0:1 on muted */
+  --surface: #ffffff;
+  --muted: #ecece6;
+  --muted-foreground: #5c6068; /* 5.8:1 on background, 5.3:1 on muted */
+  --border: #dedfd8;
+  --signal: #13a58e;
+  --signal-strong: #0b6b5c; /* 6.4:1 on surface, 5.6:1 on signal-soft: use for text and button fills */
+  --signal-soft: #dff4ef;
+  --on-signal: #ffffff; /* 6.4:1 on signal-strong; only 3.1:1 on signal, so never put text on signal */
+  --amber: #f5b83d;
+  --amber-strong: #8a5a00; /* 5.9:1 on surface, 5.3:1 on amber-soft: use for text */
+  --amber-soft: #fdf1d8;
+  --danger: #b4232f; /* 6.5:1 on surface, 5.4:1 on danger-soft */
+  --danger-soft: #fbe5e6;
+  --ink: #16181d;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0d0f12;
+  --foreground: #eceee9; /* 16.4:1 on background, 14.0:1 on muted */
+  --surface: #14171b;
+  --muted: #1c2026;
+  --muted-foreground: #9ba1a9; /* 6.9:1 on surface, 6.3:1 on muted */
+  --border: #272c33;
+  --signal: #2dd4b0;
+  --signal-strong: #5fe3c6; /* 11.4:1 on surface, 9.0:1 on signal-soft */
+  --signal-soft: #10302a;
+  --on-signal: #06231d; /* 10.5:1 on signal-strong */
+  --amber: #f5b83d;
+  --amber-strong: #f7c868; /* 11.5:1 on surface, 9.3:1 on amber-soft */
+  --amber-soft: #33270e;
+  --danger: #ff7b83; /* 7.2:1 on surface, 6.4:1 on danger-soft */
+  --danger-soft: #3a1619;
+  --ink: #16181d;
+}
+
+/* ─── Base ─────────────────────────────────────────────── */
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--signal);
+  accent-color: var(--signal);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* ─── Brand kit (personalization.md §8) ────────────────── */
+
+/* Amber highlight with ink text: 10.0:1, readable on light and dark. */
+::selection {
+  background-color: var(--amber);
+  color: var(--ink);
+  text-shadow: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal-strong);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* Dark panels flip the ring to amber so it stays visible. */
+[data-tone="ink"] :focus-visible {
+  outline-color: var(--amber);
+}
+
+/* Tailwind 4 resets this; buttons should still feel clickable. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+a,
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Themed native scrollbars: a dark rail with a signal-teal thumb, like a
+   rack's status strip. Chromium ignores ::-webkit-scrollbar once
+   scrollbar-color is set, so the standard property only goes where the
+   webkit selector is unknown. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+::-webkit-scrollbar-thumb {
+  min-height: 48px;
+  border: 3px solid var(--muted);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--signal) 70%, var(--muted));
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--signal);
+}
+@supports not selector(::-webkit-scrollbar) {
+  :root {
+    scrollbar-color: color-mix(in srgb, var(--signal) 70%, var(--muted)) var(--muted);
+  }
+}
+
+/* Inner scroll areas (log viewers, menus): slim themed natives. */
+.scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--signal) 60%, transparent) transparent;
+}
+
+/* ─── Reduced motion kill switch: keep LAST ────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

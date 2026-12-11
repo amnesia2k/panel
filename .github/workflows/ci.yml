@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Actions are pinned to commit SHAs (tag in the comment) so a moved tag can't
+# run new code in CI. Bump them deliberately.
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: apps/helper/go.mod
+      - run: bun install --frozen-lockfile
+      - name: Generated protocol code is up to date
+        run: |
+          bun run gen
+          git diff --exit-code -- packages/protocol/src/generated apps/helper/internal/protocol
+      - name: Route tree is up to date
+        run: |
+          bun run build
+          git diff --exit-code -- apps/web/src/routeTree.gen.ts
+      - run: bun run lint
+      - run: bun run type-check
+      - run: bun run test
+
+  helper:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/helper
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: apps/helper/go.mod
+      - run: go test -race ./...
+      - name: Fuzz the RPC parser
+        run: go test ./internal/rpc -run '^$' -fuzz FuzzHandle -fuzztime 60s
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
+      - name: gosec
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.22.4 ./...
+      - name: Build linux/amd64 and linux/arm64
+        run: bun scripts/build.mjs ci-${{ github.sha }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: panel-helper
+          path: apps/helper/bin/
+
+  dev-container:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Build and start the dev container
+        run: docker compose -f dev/compose.yaml up -d --build
+      - name: Helper and API talk over the socket
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8443/panel/api/v1/health | tee /tmp/h.json | grep -q '"reachable":true'; then cat /tmp/h.json; exit 0; fi
+            sleep 1
+          done
+          docker compose -f dev/compose.yaml logs
+          exit 1

@@ -1,0 +1,72 @@
+import helmet from '@fastify/helmet';
+import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
+import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
+import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
+import type { PanelConfig } from './panel-config.validation';
+import { serveWebApp } from './serve-web-app';
+
+/** One year, the HSTS max-age browsers expect. */
+const HSTS_MAX_AGE_SECONDS = 31_536_000;
+
+/**
+ * Everything between NestFactory.create and listen, in the playbook's order.
+ * Shared by main.ts and the e2e tests so both run the same HTTP setup.
+ */
+export async function configureApp(
+  app: NestFastifyApplication,
+  config: PanelConfig,
+): Promise<void> {
+  const isHttps = !config.tls.insecure_http;
+
+  // Prefix + URI versioning → {base}/api/v1/...
+  app.setGlobalPrefix(`${config.server.base_path}/api`);
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  // No CORS: the web app is served from the same origin, so cross-origin
+  // requests are never legitimate here.
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        // Tailwind and React set inline style attributes.
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        fontSrc: ["'self'"],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        // Only meaningful over HTTPS; in development HTTP it would break loading.
+        upgradeInsecureRequests: isHttps ? [] : null,
+      },
+    },
+    hsts: isHttps
+      ? { maxAge: HSTS_MAX_AGE_SECONDS, includeSubDomains: true }
+      : false,
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
+  });
+
+  // XSS inspection first, then strict validation.
+  app.useGlobalPipes(
+    new XssSanitizationPipe(),
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      validationError: { target: false, value: false },
+    }),
+  );
+
+  // One error shape, one success shape.
+  app.useGlobalFilters(new AppExceptionFilter());
+  app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
+
+  app.enableShutdownHooks();
+
+  await serveWebApp(app, config);
+}

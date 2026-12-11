@@ -1,0 +1,19 @@
+import { Module, type DynamicModule } from '@nestjs/common';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { HelperModule } from './common/helper/helper.module';
+import { PanelConfigModule } from './config/panel-config.module';
+import type { PanelConfig } from './config/panel-config.validation';
+
+/** Root module. The config is loaded in main.ts before Nest starts. */
+@Module({})
+export class AppModule {
+  static forRoot(config: PanelConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [PanelConfigModule.forRoot(config), HelperModule],
+      controllers: [AppController],
+      providers: [AppService],
+    };
+  }
+}

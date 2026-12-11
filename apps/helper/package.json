@@ -1,0 +1,12 @@
+{
+  "name": "@panel/helper",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "build": "bun scripts/build.mjs",
+    "lint": "bun scripts/lint.mjs",
+    "type-check": "go vet ./...",
+    "test": "go test ./..."
+  }
+}

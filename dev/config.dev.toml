@@ -1,0 +1,17 @@
+# Development config. Never use on a real server.
+[server]
+host = "127.0.0.1"
+port = 8443
+base_path = "/panel"
+
+[tls]
+insecure_http = true
+
+[helper]
+# On Windows/macOS the helper is not running locally; /healthz reports
+# "degraded" until you use the Linux dev container (see dev/README.md).
+socket = "/run/panel/helper.sock"
+timeout_ms = 3000
+
+[storage]
+data_dir = "./data"

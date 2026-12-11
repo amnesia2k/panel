@@ -1,0 +1,15 @@
+# Config for the dev container. Plain HTTP is allowed here only because
+# NODE_ENV is not "production". Never copy this to a real server.
+[server]
+host = "0.0.0.0"
+port = 8443
+base_path = "/panel"
+
+[tls]
+insecure_http = true
+
+[helper]
+socket = "/run/panel/helper.sock"
+
+[web]
+static_dir = "/opt/panel/current/web"

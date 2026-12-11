@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.log
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+apps/helper/bin/
+dev/data/
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+dist-test/

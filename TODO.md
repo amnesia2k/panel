@@ -1,0 +1,253 @@
+# Panel: Implementation TODO
+
+Work through the list in order. Each phase ends with an exit check that must pass before the next phase begins. See `PLAN.md` for the reasoning behind each item.
+
+Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · **(S)** = security-critical
+
+---
+
+## Phase 0: Skeleton
+
+- [x] `git init`, add `.gitignore`, `README.md`, `SECURITY.md`
+- [x] `LICENSE`: AGPL-3.0-only (anyone who runs a modified panel as a service must share their changes)
+- [x] Set up the bun workspace and Turborepo with `apps/web`, `apps/api`, `apps/helper`, `packages/protocol`, and `installer/`
+  - `packages/ui` deferred: UI primitives live in `apps/web/src/components/ui` until a second app needs them
+- [x] `apps/web`: Vite + React + TS + Tailwind v4 + TanStack Router/Query, playbook layout (`features/<domain>/` slices, `lib/api` with zod-checked envelopes), brand kit (tokens with measured contrast, fonts, highlight, focus, scrollbars), light/dark theme, app shell with roadmap nav, dev-only `/dev/components`, base path via `<base href>` filled in by the API
+- [x] `apps/api`: NestJS on the Fastify adapter, strict TOML config loader (`/etc/panel/config.toml`, `PANEL_CONFIG` override, refuses to start without TLS outside dev), playbook conventions (response envelope, numeric error codes, XSS pipe + strict ValidationPipe, Winston, `/api/v1` URI versioning), helmet, validated trust-proxy, `/api/v1/health` and `/api/v1/liveness`, helper behind a `HELPER_RPC` token, serves the SPA
+- [x] `apps/helper`: Go module with `cmd/panel-helper`, `internal/rpc` (strict newline-JSON RPC, method registry, roles, 1 MiB cap, timeouts, SO_PEERCRED check), `internal/execx` (no-shell exec wrapper), `internal/ops/system` (`system.ping`, `system.info`), fuzz test
+- [x] `packages/protocol`: RPC methods in JSON Schema, generated TS types (json-schema-to-typescript) and Go structs (go-jsonschema) via `bun run gen`
+- [x] Dev environment: Docker dev container on Debian 12 instead of Multipass/Vagrant (Docker is what the dev machine has). It runs the helper as root and the API as `panel`, like production. Full systemd VMs come in Phase 1 for installer tests
+- [x] CI (GitHub Actions, bun, actions pinned by SHA): lint, type-check, tests, route-tree drift check, generated-code drift check, `go vet` + gofmt + `staticcheck` + `gosec`, 60 s fuzz, helper build for linux/amd64 and linux/arm64, dev-container end-to-end health check
+- [x] **Exit:** `bun run dev` shows the web shell, the API reports `/api/v1/health`, and the helper binary builds for both architectures. Also verified in the dev container: API ↔ helper over the socket, non-`panel` users rejected by SO_PEERCRED
+
+---
+
+## Phase 1: Foundation (install → login → uninstall)
+
+### Helper core (H)(S)
+- [ ] Unix socket at `/run/panel/helper.sock`, mode 0660, group `panel`
+- [ ] Check `SO_PEERCRED` and reject any peer whose uid is not `panel`
+- [ ] JSON-RPC framing (newline-delimited JSON or length-prefixed), with a maximum message size and per-call timeout
+- [ ] Method registry plus schema validation. Unknown method means reject. Unknown fields mean reject
+- [ ] `exec` wrapper: absolute paths only, no shell, capped stdout/stderr, timeout, clean environment
+- [ ] Fuzz test for the request parser (`go test -fuzz`)
+
+### Authentication (H)(S)
+- [ ] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
+- [ ] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
+- [ ] Root policy: deny unless `allow_root = true`
+- [ ] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, with a TTL, kept in memory
+- [ ] `auth.logout(ticket)`, `auth.reauth(ticket, password)` (refreshes `lastAuthAt`)
+- [ ] Audit writer (H): append-only `/var/lib/panel/audit.log` owned by root, plus journald
+
+### API auth layer (S)
+- [ ] Login endpoint that requires the claim token while `/var/lib/panel/claimed` does not exist
+- [ ] Rate limiting per IP and per username (sliding window), lockout with backoff, fail2ban-friendly log lines
+- [ ] Session table in SQLite with an opaque ID cookie (`HttpOnly; Secure; SameSite=Strict`), 30 min idle and 12 h absolute
+- [ ] CSRF double-submit token on every mutating route
+- [ ] Security headers middleware (HSTS, CSP without inline scripts, XFO, Referrer-Policy, nosniff)
+- [ ] Optional IP allowlist enforced before routing
+- [ ] Serve the SPA from the API under the configured random base path
+
+### Web shell
+- [ ] Login page (with a claim-token field on the first run)
+- [ ] App layout: sidebar, top bar with server name, user, role, and logout
+- [ ] Empty dashboard route plus a route guard
+
+### Installer (S)
+- [ ] `install.sh` pre-flight: OS and version, architecture, systemd, root, disk space, port check (`ss -ltn`) with suggestion of the next free port
+- [ ] Detection: nginx, docker, pm2, ufw (active/inactive), firewalld, nftables, certbot, and existing panels (Cockpit :9090, Webmin :10000, aaPanel, CloudPanel)
+- [ ] Plan printout plus `--dry-run`, `--yes`, `--port`, `--path`, `--version`
+- [ ] Download the tarball, verify the SHA-256 checksum and minisign signature, abort on mismatch
+- [ ] Write the manifest **before** each step (`/var/lib/panel/manifest.json`)
+- [ ] Create the `panel` system user (`--system --no-create-home --shell /usr/sbin/nologin`)
+- [ ] Unpack to `/opt/panel/releases/<v>`, point the `current` symlink, set up the private Node runtime
+- [ ] Generate the config with a random base path and a random secret
+- [ ] Self-signed certificate (P-256) with SANs for every public IPv4/IPv6 address and the hostname
+- [ ] systemd units: `panel-helper.service` (root, `NoNewPrivileges=yes` is safe because root PAM reads `/etc/shadow` directly. Use `ProtectSystem=full` rather than `strict`, because ufw and crontab need to write under `/etc`. Then tighten it phase by phase with `ReadWritePaths`) and `panel-api.service` (User=panel, `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`)
+- [ ] `systemctl daemon-reload && systemctl enable --now panel-helper panel-api`, touching no other unit
+- [ ] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
+- [ ] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
+- [ ] Idempotency: a re-run detects the existing install and offers repair or upgrade, never a second copy
+- [ ] Never call apt unless `--allow-apt` is given, and then use `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`
+
+### panelctl CLI
+- [ ] `status`, `url`, `reset-token`, `allow-root on|off`, `doctor` (prints checks), `uninstall [--keep-data]`
+
+### Uninstaller (S)
+- [ ] Reverse the manifest, and refuse any path outside `/opt/panel`, `/etc/panel`, `/var/lib/panel`, `/var/log/panel`, the panel's units, and `/usr/local/bin/panelctl`
+- [ ] Remove the UFW rule only if the manifest says the panel added it
+
+### Zero-disruption test harness (release gate)
+- [ ] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (driven by a script so it is reproducible)
+- [ ] `snapshot.sh`: record PIDs and start times of all non-panel services, container `StartedAt` values, `ss` connection counts, `nginx -T` hash, `/etc/docker/daemon.json` hash, `ufw status` output, and `dpkg -l` hash
+- [ ] Test: snapshot, install, snapshot, compare (only additions owned by the panel are allowed). Repeat for uninstall, where the result must match the original snapshot
+- [ ] Run on Ubuntu 22.04, Ubuntu 24.04, Debian 12, and Debian 13
+- [ ] **Exit:** install, log in, and uninstall on every fixture with zero diffs
+
+---
+
+## Phase 2: Monitoring
+
+- [ ] Sampler service in the API: CPU (total and per core from `/proc/stat`), memory and swap (`/proc/meminfo`), load and uptime, network (`/proc/net/dev`), disk I/O (`/proc/diskstats`), filesystems (`statfs` on real mounts, skipping tmpfs/overlay/squashfs)
+- [ ] Adaptive rate: 2 s while any WebSocket client is subscribed, 60 s otherwise
+- [ ] WebSocket gateway with topic subscriptions (`metrics.live`), auth from the session cookie, and an Origin check
+- [ ] Process list: top N by CPU and memory from `/proc/<pid>`, handling `hidepid` mounts gracefully
+- [ ] System info: OS, kernel, hostname, virtualization (`systemd-detect-virt` through the helper), public IPs
+- [ ] History table `metrics(server_id, ts, metric, value)`, with 24 h at 60 s resolution in this phase
+- [ ] Dashboard UI: uPlot live charts (CPU, memory, network, disk I/O), disk usage bars, load and uptime tiles, process table
+- [ ] Measure the panel's own CPU and memory on a 1 vCPU / 1 GB VPS and confirm the budgets in `PLAN.md` section 2.4
+- [ ] **Exit:** 2 weeks of daily use on your own servers, with gaps logged as issues
+
+---
+
+## Phase 3: Provisioning engine + Server setup wizard (workflow steps 1–5)
+
+### Recipe engine (H)(S)
+- [ ] Recipe format (YAML) with `detect`, `inputs` (typed schema), `plan`, `apply`, `verify`, `rollback`, and a JSON Schema in `packages/protocol` to validate it
+- [ ] Recipes ship inside the signed release (`/opt/panel/current/recipes/`). The helper refuses unsigned or modified recipes
+- [ ] Primitive steps in the helper, each with validation and an audit entry:
+  - [ ] `apt.update`, `apt.upgrade` (fresh-server mode only), `apt.install(pkgs)`, `apt.remove(pkgs)`: package names from the recipe only, `NEEDRESTART_MODE=l`, waits for the dpkg lock with progress
+  - [ ] `apt.addRepo(name, url, keyUrl, keyFingerprint)`: signed-by keyring in `/etc/apt/keyrings`, fingerprint must match
+  - [ ] `file.write(path, template, vars)`: allowed path prefixes only, adds the managed marker, backs up the old file if one exists, atomic write
+  - [ ] `file.symlink`, `file.remove` (managed files only), `dir.ensure(path, owner, mode)`
+  - [ ] `service.enable|start|reload|restart(unit)`: restart is only allowed for units the recipe installed
+  - [ ] `run.asUser(user, argv, cwd, env)`: runs as a non-root user, for nvm, pm2, git, and builds
+  - [ ] `user.create`, `user.addToGroup`, `ssh.addKey`, `ssh.configure` (drop-in in `/etc/ssh/sshd_config.d/`, `sshd -t`, reload)
+  - [ ] `ufw.allow|enable` (with lockout guard), `sysctl.set`, `swap.create`, `timezone.set`, `hostname.set`
+  - [ ] `nginx.test`, `nginx.reload`, `certbot.certonly(domains, webroot, staging)`, `certbot.delete(name)`
+  - [ ] `http.check(url, expect)`, `dns.check(domain, expectedIps)`
+- [ ] Template renderer: only validated typed values can be inserted. Reject `;`, `{`, `}`, quotes, newlines, and control characters in any value that ends up in a config. Fuzz test it
+- [ ] Planner: from recipe + inputs + detected state, produce a plan (packages, files with full content or diff, commands, service changes) without changing anything
+- [ ] Job runner: background jobs, live output streamed to the API, one package-manager job at a time, survives an API restart, status in SQLite
+- [ ] Rollback: on any failed step, run the rollback steps of the completed steps in reverse and report the exact failed step
+- [ ] Change journal: every job with its inputs, steps, files written (with backups), and result. Undo where possible
+
+### API + UI for provisioning
+- [ ] Endpoints: list catalog (with detected state), get recipe form, create plan, apply plan (admin + re-auth), job status/stream, journal
+- [ ] Generic form renderer driven by the recipe's input schema (so new recipes need no new UI code)
+- [ ] Plan preview screen: packages, file contents/diffs, commands, services, with a clear "Apply" button
+- [ ] Job screen: live terminal-style output, step checklist with ✓/✗, plain-English error explanations for common failures
+- [ ] "What has the panel changed?" journal page with undo
+
+### Fresh-server mode + first login (S)
+- [ ] Installer detects a fresh server (only root, no web server, no Docker, no extra users) and enables **setup mode**
+- [ ] In setup mode, root may log in **once**, with the claim token, to run the wizard. When the wizard has created the sudo user, root login to the panel turns off
+- [ ] Wizard progress is saved, so it can resume after a reboot or a closed tab
+- [ ] On an existing server, the wizard shows every step as detected ("already done", "partly done", "not done") and only offers the missing ones
+
+### Wizard steps (each one is a recipe)
+- [ ] **1. Base system:** `apt update && upgrade` (fresh only), timezone, hostname, swap file sized to RAM (builds of npm, Docker, and Go run out of memory on 1 GB VPSs without it), unattended security upgrades. Offer a reboot if the kernel was updated
+- [ ] **2. Admin user:** create the user, add to `sudo`, require a strong password (strength check + generator), then let the user choose a login method:
+  - [ ] **SSH key (recommended):** paste or upload a public key, **check the key works** (panel shows the exact `ssh user@ip` command and waits for a successful key login in `auth.log`), then offer to turn off password login
+  - [ ] **Password:** keep password login, explain the risk once, and apply protections that can each be switched off: stricter fail2ban sshd jail, `ufw limit` on the SSH port, optional SSH port change
+  - [ ] Either way: offer `PermitRootLogin no` (drop-in in `sshd_config.d`, `sshd -t`, reload)
+  - [ ] Dashboard widget: failed SSH logins and banned IPs, with a "switch to SSH keys" action
+- [ ] **3. Firewall:** UFW allowing the current SSH port + 80 + 443 + the panel port, lockout guard, then enable. fail2ban for sshd
+- [ ] **4. Docker:** Docker Engine + Compose plugin from the official repo, set log size limits in `daemon.json` (safe here because no containers exist yet; on servers with running containers, only show the advice), add the admin user to the `docker` group with a clear note that this is root-equivalent access
+- [ ] **5. Packages:** a checklist of what the user's stack needs:
+  - [ ] Git (always), build-essential
+  - [ ] Nginx, Certbot
+  - [ ] Node.js via **nvm** (installed for the admin/deploy user, LTS by default, version picker) or via the NodeSource system package. npm comes with it
+  - [ ] PM2 (installed under the chosen Node), with `pm2 startup` generated for that user and its nvm path, and `pm2-logrotate`
+  - [ ] Python 3 + venv + pip, Go (official tarball, version picker)
+  - [ ] Optional: PostgreSQL, MySQL/MariaDB, Redis (localhost only), each with a "create database + user" form
+- [ ] **Exit:** from a fresh VPS with only root, the wizard produces a configured server (user, SSH keys, firewall, Docker, chosen packages) without SSH except the key check, on all 4 distros in CI
+
+---
+
+## Phase 4: Apps + Sites (workflow steps 6–10)
+
+### Git access
+- [ ] Global Git identity for the deploy user (`user.name`, `user.email`)
+- [ ] Per-app **deploy key**: generate ed25519 key, show the public key with exact instructions ("GitHub → repo → Settings → Deploy keys → Add"), then test access with `git ls-remote`
+- [ ] Alternative: HTTPS URL with a personal access token, stored root-only and never shown again
+- [ ] Pinned `known_hosts` for GitHub, GitLab, and Bitbucket; ask the user to confirm the fingerprint for any other host
+
+### Apps
+- [ ] App model: name, repo, branch, path (`/var/www/<app>`), owner user, runtime, build command, start method, port, env file
+- [ ] Clone as the deploy user (not root), with correct ownership of `/var/www/<app>`
+- [ ] Detect the runtime from the repo and pre-fill the form: `compose.yaml`/`docker-compose.yml` → Docker Compose; `Dockerfile` → Docker; `ecosystem.config.js` → PM2; `package.json` → Node + PM2 (with the `start` script); `requirements.txt`/`pyproject.toml` → Python; `go.mod` → Go; `.nvmrc`/`engines` → Node version
+- [ ] Install the right Node version through nvm if `.nvmrc` asks for one that is missing
+- [ ] **.env editor:** create the file from `.env.example` if there is one (keys pre-filled, values empty), editor in the UI, file mode 0600 owned by the app user, values never written to logs, previous versions kept as root-only backups
+- [ ] Build step: `npm ci && npm run build`, `pip install -r` into a venv, `go build`, or the Compose build, with an optional custom command
+- [ ] Optional migration/post-deploy command (e.g. `npx prisma migrate deploy`)
+- [ ] Start: `docker compose up -d --build` or `pm2 start` + `pm2 save` (so it survives reboot). Check the app listens on the expected port
+- [ ] **Docker port check (S):** warn when a container publishes a port on `0.0.0.0`, because Docker bypasses UFW and the port is open to the internet. Offer the `127.0.0.1:` fix
+- [ ] **Redeploy:** pull → build → migrate → restart, with a deploy log for each run. Roll back to the previous commit if the build or health check fails
+- [ ] Auto-deploy: webhook URL with a secret for GitHub/GitLab push events (optional)
+- [ ] App page: status, deploy history, logs (PM2 or container), env editor, restart/stop, "Create site"
+
+### Sites
+- [ ] Site model in SQLite: domains, upstream type (app, local port, remote ip:port, Docker container, static folder), options, certificate, state
+- [ ] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
+- [ ] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
+- [ ] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)
+- [ ] Templates: HTTP-only vhost with ACME challenge location; full vhost with HTTPS, redirect, proxy headers (`Host`, `X-Forwarded-*`), WebSocket upgrade headers, sensible TLS settings
+- [ ] Flow: write HTTP vhost in `sites-available` → symlink to `sites-enabled` → test → reload → staging dry-run → real certificate → write HTTPS vhost → test → reload → verify over HTTPS
+- [ ] Site actions: enable/disable, edit (re-plan + diff), delete (keep or remove certificate and web root), renew certificate now
+- [ ] Existing sites: list unmanaged sites read-only from `nginx -T`, with an "Adopt" action (backup + confirm)
+- [ ] Static site: create `/var/www/<domain>` with correct ownership and a placeholder page
+- [ ] CI test matrix: each upstream type × HTTPS on/off × Debian/nginx.org layout, using Pebble (a local ACME test server) instead of real Let's Encrypt
+
+- [ ] **Exit:** the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers
+
+---
+
+## Phase 5: Services, Docker, and Logs
+
+### systemd (H)
+- [ ] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
+- [ ] `services.status(unit)`, `services.start|stop|restart|reload(unit)`, `services.enable|disable(unit)`
+- [ ] Protected units list (`ssh`, `sshd`, `panel-*`, `systemd-*`, `dbus`) that need re-auth plus typed confirmation
+- [ ] UI: searchable list, status badges, action buttons, unit detail with recent journal entries
+
+### Docker (H)
+- [ ] Minimal Docker Engine API client over `/var/run/docker.sock` (HTTP over Unix)
+- [ ] Ops: containers list/inspect/start/stop/restart/remove (remove needs re-auth), images list, volumes list, networks list, container stats stream, container logs stream
+- [ ] Never call daemon config, plugin, or `privileged`/`create` endpoints in v1
+- [ ] Hide the Docker section cleanly when Docker is not installed (and offer the Docker recipe)
+- [ ] UI: containers table with live CPU and memory, a log drawer, compose-project grouping (from the `com.docker.compose.project` label), "Create site for this container" shortcut
+
+### Re-auth flow (S)
+- [ ] API middleware: destructive ops require `lastAuthAt` within 5 minutes, otherwise a 401 `reauth_required` and a password modal in the UI (shared with provisioning)
+
+### Logs
+- [ ] Helper (H): `logs.journal(query)` streaming `journalctl -o json` with unit, priority, since/until, and follow options
+- [ ] Helper (H): `logs.file(path, follow)` limited to an allowlist (`/var/log/**`, Nginx log paths from detected config, PM2 log directory), with symlinks resolved and checked against the allowlist
+- [ ] Stream multiplexing over the WebSocket, with backpressure and a per-user maximum number of concurrent streams
+- [ ] Log viewer UI: virtualized list, follow toggle, regex search, severity colors, time range, copy, and download (size-capped)
+- [ ] Per-site access and error logs on each site page
+- [ ] Other tool views: cron and timers (read-only), UFW rules list/add/remove (lockout guard), PM2 process list
+
+- [ ] **Exit:** daily use without SSH for service, container, and log tasks
+
+---
+
+## Phase 6: Hardening, history, alerts, updates
+
+- [ ] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
+- [ ] IP allowlist management UI (S)
+- [ ] Session management UI: list and revoke active sessions
+- [ ] Audit log viewer
+- [ ] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
+- [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
+- [ ] `panelctl update`: verify signature, install into a new release directory, migrate a copy of the database, swap the symlink, health check, automatic rollback
+- [ ] Release pipeline: reproducible tarballs per architecture, SHA256SUMS, minisign signature, and a hosted `get.<domain>` install script
+- [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
+- [ ] External security review of the helper, recipe engine, and installer
+- [ ] **Exit:** public beta
+
+---
+
+## Post-v1 backlog
+
+- [ ] Preview deployments per branch, zero-downtime deploys (blue/green for PM2 and Compose)
+- [ ] PHP-FPM + WordPress recipe
+- [ ] File manager, limited to chosen roots and running as the logged-in user rather than root
+- [ ] Opt-in web terminal (as the logged-in user, through PTY in the helper, disabled by default)
+- [ ] Backups: databases and web roots to S3-compatible storage on a schedule
+- [ ] Community recipes (signed by a review process)
+- [ ] Multi-server: helper agent mode over mTLS, with a central dashboard
+- [ ] More distributions: RHEL/Alma/Rocky (dnf, firewalld)
+- [ ] Teams and RBAC beyond admin and viewer

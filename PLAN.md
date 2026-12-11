@@ -1,0 +1,356 @@
+# Panel: Implementation Plan (v1)
+
+This plan builds on `docs/original-design.md`. It keeps the vision and fixes several technical problems in the original design that would have caused trouble during implementation (see section 1).
+
+---
+
+## 0. What we are building
+
+A self-hosted server panel that:
+
+1. Installs with one command on **fresh servers and on servers already in production**, without a reboot, without restarting anything, and without touching existing software.
+2. Logs users in with their real Linux accounts.
+3. Shows live and historical metrics, services, Docker containers, and logs, with controls for each.
+4. **Sets up the server for the user.** They pick what they want ("Nginx", "PostgreSQL", "a site for `app.example.com` → `127.0.0.1:3000` with HTTPS"), and the panel runs the commands, writes the config files, enables the site, issues the certificate, and checks that it works. Nobody has to learn `sites-available`, symlinks, `nginx -t`, or `certbot`.
+5. Can be removed completely, leaving the server as it was before.
+
+**Positioning:** "Turn a bare VPS into a working server without learning the commands, and do it safely on the server you already have." Monitoring is the base. **Guided setup (provisioning) is the main product goal after monitoring**, and Sites (domain → app with HTTPS) is the first and most important feature of it. This is not a cPanel clone for shared hosting: email hosting, reseller accounts, and billing stay out of scope.
+
+**Two kinds of change, two rules:**
+- **The panel's own install, update, and uninstall** never touch anything that already exists on the server (section 4).
+- **Setup actions the user asks for** (installing Nginx, creating a site) do change the server, but only after showing a preview of every change, and only in files the panel created and marked. The panel never edits a config file it did not create (section 5).
+
+---
+
+## 1. Corrections to the original design
+
+These are technical problems in `docs/original-design.md`. Each one would have broken something or created a security hole.
+
+| # | Original assumption | Problem | Fix |
+|---|---|---|---|
+| 1 | The unprivileged API checks passwords with PAM (`authenticate-pam`) | `pam_unix` needs to read `/etc/shadow`. A non-root process can only check **its own** password (through `unix_chkpwd`). Logins would fail for every real user. | **PAM runs inside the root helper.** The API forwards the username and password over the Unix socket and never checks credentials itself. |
+| 2 | "Read-only access to the Docker socket" | The Docker socket has no read-only mode. Anyone who can talk to it can start a privileged container and become root. Putting the API user in the `docker` group gives it full root access, which defeats privilege separation. | **Only the helper talks to `docker.sock`**, and it exposes a fixed set of operations (list, inspect, logs, start, stop, restart, stats). "Read-only" in the original design really means "never reconfigure the daemon", and that rule stays. |
+| 3 | The API reads journald and `/var/log` directly | That needs the `adm` or `systemd-journal` group, and some files are root-only. | Logs are streamed **through the helper**, which handles the file allowlist and passes data to the API as streams. |
+| 4 | Reverse proxy (Nginx) in front of the API | This adds a dependency, and touching the user's Nginx is risky. | The API serves HTTPS on its own port (8443) directly. Proxying through Nginx on a domain is an **opt-in** later. |
+| 5 | Install Node with the system | Production servers often have their own Node (nvm, NodeSource, or the Node used by PM2 apps). Changing it breaks the user's apps. | **Bundle a private Node runtime** in `/opt/panel/runtime/`. Never use or change the system `node`. |
+| 6 | `ufw allow 8443` | If UFW is **inactive**, enabling it can lock the user out of SSH. Many servers use nftables, firewalld, or only a cloud firewall. | Only add a rule if UFW is already **active**. Otherwise print instructions, including a reminder about the cloud provider's firewall or security group. Never turn on a firewall. |
+| 7 | Next.js for the frontend | SSR is not needed, and Next.js adds a server runtime. | **React + Vite static SPA**, served by the API. |
+| 8 | Panel is reachable on the internet as soon as installation finishes | Bots will try `root` with common passwords right away. | **Claim token:** the installer prints a one-time token, and the first login must include it. Root login is **off by default**. Lockout and rate limiting are in Phase 1, not Phase 6. |
+| 9 | `sudo` group means admin | Some systems use `admin` or `wheel`, or grant sudo through `/etc/sudoers.d`. | The helper decides admin status from a configurable list of groups (default `sudo`, `admin`, `wheel`). Anyone outside it is read-only. |
+| 10 | Uninstall "removes what the installer added" | Without a record of what was added, the uninstaller has to guess. | **Install manifest** at `/var/lib/panel/manifest.json` lists every file, user, unit, and firewall rule that was added. Uninstall replays it in reverse. This also makes reinstalling idempotent. |
+
+---
+
+## 2. Architecture
+
+```
+Browser ──HTTPS + WSS (:8443)──▶ panel-api  (Node 22 LTS, user "panel", unprivileged)
+                                    │  • sessions, CSRF, rate limits, validation
+                                    │  • metrics sampler (/proc, /sys are world-readable)
+                                    │  • SQLite: settings, sessions, metric history, audit
+                                    │
+                                    │  JSON-RPC over Unix socket /run/panel/helper.sock
+                                    │  (SO_PEERCRED: only uid "panel" may connect)
+                                    ▼
+                                panel-helper (Go, root, small static binary)
+                                    • PAM auth → issues opaque "privilege tickets"
+                                    • systemctl / journalctl (execve with argv only, no shell)
+                                    • docker.sock (fixed op set)
+                                    • ufw, crontab, nginx -t, certbot list
+                                    • file-log tail (allowlisted paths)
+                                    • recipe runner: ~15 validated primitive steps,
+                                      background jobs, change journal (section 5)
+```
+
+### 2.1 Why the helper is written in Go
+
+- It ships as a single static binary with no runtime, so it is easy to audit and easy to trust.
+- `msteinert/pam` gives clean PAM bindings. There is no fragile native Node addon to build on each server.
+- It has strong standard support for Unix sockets, `SO_PEERCRED`, and subprocesses.
+- The helper should stay under about 5,000 lines, including the recipe runner. New services are added as recipe files, not helper code. If the helper keeps growing, the design has gone wrong.
+
+### 2.2 Helper trust model (privilege tickets)
+
+1. A login request reaches the helper. The helper runs PAM, checks the user's groups and the root policy, and returns an **opaque ticket** with a TTL. The API stores this ticket in the user's session.
+2. Every privileged RPC includes the ticket. The helper maps the ticket to a user and role, then checks permission **for that specific operation**.
+3. Result: if the API is compromised, the attacker can only act with tickets for sessions that are logged in at that moment, and only through the allowlist. They cannot ask the helper to "act as root".
+4. Destructive operations (stop sshd, stop the panel, delete a container, change firewall rules) need a **fresh re-authentication** within the last 5 minutes, the same way `sudo` re-prompts.
+
+### 2.3 Helper RPC rules
+
+- The method list is fixed, and every parameter is checked against a schema. For example, unit names must match `^[a-zA-Z0-9@._:-]+\.(service|timer|socket)$`.
+- Commands run with `exec.Command(path, args...)` using absolute binary paths. No shell is ever used.
+- Output size and runtime are capped, and streams have backpressure.
+- Every mutating call is written to the audit log by the helper itself, so a compromised API cannot erase the trail.
+
+### 2.4 Footprint budget
+
+| Component | RAM target | Notes |
+|---|---|---|
+| panel-api | ≤ 150 MB | NestJS with the Fastify adapter. Sampler runs at 2 s only while clients are connected, and at 60 s otherwise for history. |
+| panel-helper | ≤ 20 MB | Go |
+| Disk | ≤ 150 MB | Node runtime (~90 MB), app, SQLite (history capped) |
+
+systemd limits as in the original design: `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle` on the API.
+
+---
+
+## 3. Tech stack (decided)
+
+| Layer | Choice |
+|---|---|
+| Monorepo | bun workspaces + Turborepo (bun installs and builds; the API runs on Node 22) |
+| API | NestJS 11 + Fastify adapter; class-validator DTOs for requests (playbook), zod for the TOML config; native `ws` gateway |
+| Database | SQLite through `better-sqlite3`, using prebuilt binaries bundled per architecture (x64 and arm64) so nothing compiles on the server |
+| Web | React + Vite + TanStack Router/Query + Tailwind v4, own primitives with variant maps (playbook), zod for response contracts, uPlot for live charts |
+| Helper | Go 1.23+, `msteinert/pam`, Docker Engine API over the socket using raw HTTP (no full SDK, to keep it small) |
+| Shared contract | `packages/protocol`: RPC method definitions, generated into both TypeScript and Go types (JSON Schema is the source of truth) |
+| Installer | POSIX bash + systemd units, release tarballs per architecture |
+| Signing | minisign (or cosign) signatures with SHA-256 checksums |
+| Test VMs | Docker dev container for Phase 0; full systemd VMs (Ubuntu 22.04/24.04, Debian 12/13) for installer tests from Phase 1 |
+
+**Supported in v1:** Ubuntu 22.04 and 24.04, Debian 12 and 13, on x86_64 and arm64, with systemd.
+
+---
+
+## 4. Install, update, and uninstall design
+
+### 4.1 Filesystem layout (everything the panel adds)
+
+```
+/opt/panel/releases/<version>/   # immutable releases
+/opt/panel/current -> releases/<version>
+/opt/panel/runtime/node          # private Node, never on PATH
+/etc/panel/config.toml           # port, path, allowed groups, root policy, IP allowlist
+/etc/panel/tls/                  # self-signed cert + key
+/var/lib/panel/                  # panel.db, manifest.json
+/var/log/panel/                  # panel's own logs (also in journald)
+/run/panel/helper.sock           # runtime socket (RuntimeDirectory=)
+/etc/systemd/system/panel-api.service
+/etc/systemd/system/panel-helper.service
+/usr/local/bin/panelctl          # CLI: status, url, reset-token, update, uninstall, doctor
+user + group "panel" (system, no shell, no home login)
+```
+
+### 4.2 Installer flow
+
+1. **Pre-flight (read-only):** OS and architecture, systemd present, root, free disk space, port 8443 free (otherwise suggest the next free port), detect Nginx, Docker, PM2, UFW state, firewalld, Certbot, and existing panels (aaPanel, CloudPanel, Webmin, Cockpit on 9090).
+2. **Plan:** print every file, user, unit, and rule it will add. `--dry-run` stops here. Otherwise ask for confirmation (`--yes` for automation).
+3. **Download and verify:** fetch the tarball and its signature, verify both, and abort on any mismatch.
+4. **Apply:** create the user, unpack into `releases/`, point the symlink, write the config, generate the TLS certificate (a 4096-bit RSA or P-256 self-signed certificate with SANs for every public IP), and write the units. Record each step in the manifest **before** doing it.
+5. **Start:** `systemctl daemon-reload`, then `systemctl enable --now panel-helper panel-api`. This starts only these two units and never restarts anything else.
+6. **Firewall:** add a UFW rule only if UFW is active. Otherwise print guidance.
+7. **Print:** URL, certificate SHA-256 fingerprint, one-time claim token, and an SSH tunnel command as the safest way to reach the panel.
+8. **The panel's own installer never runs** `apt upgrade`, `apt install` (unless `--allow-apt`, and then with `NEEDRESTART_MODE=l`), `systemctl restart <anything not ours>`, Docker daemon changes, or Nginx changes.
+
+### 4.3 Updates
+
+`panelctl update` downloads and verifies the new release, unpacks it into `releases/<new>`, runs migrations on a **copy** of the database, swaps the symlink, and restarts only `panel-api` and `panel-helper`. It then runs a health check, and if that fails it swaps back to the previous release and restores the database. The last 2 releases are kept.
+
+### 4.4 Uninstall
+
+`panelctl uninstall [--keep-data]` stops and disables the units, then reverses the manifest. It removes only paths listed in the manifest, and it refuses to delete any path outside the allowed prefixes, even if the manifest has been tampered with.
+
+### 4.5 The "production safety" guarantee, and how it is tested
+
+A test VM fixture runs Nginx serving a site, Postgres, Redis, 3 Docker containers, and a PM2 app. An automated test records **PIDs, start times, container `StartedAt` values, and open connection counts** before install, update, and uninstall, then checks afterwards that **nothing changed** apart from the panel's own units. This test is the proof behind the product's main claim, and it runs in CI on every release.
+
+---
+
+## 5. Provisioning: setting up the server for the user
+
+### 5.1 How it works: recipes, previews, and jobs
+
+Every setup task is a **recipe**: a declarative file (YAML) that ships, signed, with each panel release. A recipe has six parts:
+
+| Part | What it does | Example (Nginx) |
+|---|---|---|
+| `detect` | Find out whether it is already installed and how | `nginx -v`, package source (Debian or nginx.org), config layout (`sites-available` or `conf.d`) |
+| `inputs` | A typed form shown in the UI, with validation | none for Nginx itself; domain + upstream for a site |
+| `plan` | Work out the exact changes for these inputs | packages to install, files to write, units to enable |
+| `apply` | Carry out the plan as a sequence of **primitive steps** | `apt.install`, `file.write`, `file.symlink`, `service.enable`, `nginx.test`, `nginx.reload` |
+| `verify` | Confirm it actually works | `systemctl is-active nginx`, HTTP request to port 80 |
+| `rollback` | Undo the steps in reverse if anything fails | delete written files, reload the previous config |
+
+**Why recipes are data, not code:** the root helper runs only a fixed set of primitive steps (about 15 of them, each validated and audited). Adding a new service to the catalog means writing a new YAML recipe, not adding root-level code. This keeps the helper small and the catalog easy to grow, which is the core of "ease the use of VPS servers" as more features arrive.
+
+**Plan, then apply (like Terraform):** before anything runs, the UI shows a preview: packages to install, every file with its full content (or a diff), commands to run, and services that will start or reload. The user confirms, and the action re-checks their password.
+
+**Jobs:** long operations (apt install, certificate issuance) run as background jobs in the helper. The UI streams their live output, so the user sees what is happening, and can leave the page and come back. Only one package-manager job runs at a time. If `unattended-upgrades` holds the dpkg lock, the job waits and says so instead of failing.
+
+**Change journal:** every applied job is recorded with its steps and the files it wrote, so the user can see "what did the panel do to my server" and undo a site or a recipe later.
+
+### 5.2 Rules for touching the server
+
+1. The panel **only edits files it created**. Each one starts with a marker comment (`# Managed by Panel — id: <uuid>`) and is listed in the change journal.
+2. Existing configs are **detected and shown read-only**, with an optional **Adopt** action. Adopting makes a backup and asks for confirmation before the panel takes over the file.
+3. Every Nginx change follows the same pattern: write file → `nginx -t` → if it fails, restore and stop → `nginx -s reload` (graceful, no dropped connections). Never `restart`.
+4. apt runs with `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`, so installing a package never restarts the user's other services.
+5. Never overwrite the user's data: no dropping databases, no deleting web roots, and uninstalling a recipe keeps data unless the user explicitly asks to remove it.
+6. All user input goes into templates through **strict validation**, never as raw text. Domains must be valid hostnames, ports 1–65535, upstreams a valid IP or hostname. Characters like `;`, `{`, `}`, or newlines are rejected, because they could inject extra directives into an Nginx config.
+
+### 5.3 Sites (the flagship feature)
+
+The user fills in one form:
+
+| Field | Options |
+|---|---|
+| Domain(s) | `app.example.com`, optionally `www.` with a redirect to one canonical name |
+| Points to | **App on this server** (port, e.g. `3000`) · **Remote address** (`ip:port`) · **Docker container** (pick a container and port from a list) · **Static folder** (`/var/www/<domain>`) · PHP (later) |
+| HTTPS | On by default (Let's Encrypt), with HTTP → HTTPS redirect |
+| Options | WebSocket support, max upload size, gzip, basic auth, custom headers |
+
+What the panel does under the hood:
+
+1. **Pre-checks:** Nginx is installed (if not, offer the Nginx recipe first). Port 80/443 belong to Nginx and not to Apache or another server. The domain's DNS A/AAAA records point to this server's public IP. If DNS is wrong, explain exactly which record to set at the registrar and stop before requesting a certificate, so Let's Encrypt rate limits are never wasted.
+2. Write `/etc/nginx/sites-available/<domain>.conf` (HTTP only at first, with an ACME challenge location), or the `conf.d` equivalent on nginx.org packages.
+3. Symlink it into `sites-enabled`, run `nginx -t`, reload.
+4. **Certificate:** run `certbot certonly --webroot` against the panel's challenge folder, after a `--dry-run` against the staging server first. The panel **does not** use `certbot --nginx`, because that edits configs in ways the panel cannot track.
+5. Rewrite the vhost with the HTTPS server block and the redirect, run `nginx -t`, reload.
+6. **Verify:** HTTPS request to the domain, certificate is valid, upstream responds. Show green, or show the exact step that failed with its log and a plain-English explanation ("your app on port 3000 is not running").
+7. **Renewal:** certbot's own systemd timer, with a deploy hook that reloads Nginx. The panel shows expiry dates and warns if renewal fails.
+
+Site actions afterwards: enable/disable (remove symlink + reload), edit (re-plan → diff → apply), logs (per-site access/error logs from Phase 4), delete (with the option to keep the certificate and web root).
+
+### 5.4 The core user journey (what we are simplifying)
+
+The user buys a VPS, logs in as root over SSH **once**, runs the panel's install command, and does everything else in the browser:
+
+| # | Step | What the panel does |
+|---|---|---|
+| 0 | Install the panel | One command as root. Detects a fresh server and turns on **setup mode** |
+| 1 | Base system | `apt update && upgrade`, timezone, hostname, **swap** (builds run out of memory on 1 GB VPSs without it), unattended security upgrades, reboot if the kernel changed |
+| 2 | Admin user | Create a sudo user. Then choose a login method: **SSH key (recommended)** or **password**. Key: add the key, check it works, then offer to turn off password login. Password: keep it, with extra protection (see below). Turning off SSH root login is offered either way |
+| 3 | Firewall | UFW: SSH port + 80 + 443 + panel port, lockout guard, enable. fail2ban for SSH |
+| 4 | Docker | Official repo, Compose plugin, log size limits, add user to the `docker` group |
+| 5 | Packages | Checklist: Git, Nginx, Certbot, nvm + Node + npm, PM2 (+ startup on boot), Python, Go, build tools, optional databases |
+| 6 | Git access | Generate a **deploy key** per app and show where to paste it on GitHub/GitLab, or use a token |
+| 7 | Clone | `git clone` into `/var/www/<app>` as the deploy user, not root |
+| 8 | .env | Created from `.env.example`, edited in the browser, saved with mode 0600 |
+| 9 | Build + run | Detect Compose / Dockerfile / `ecosystem.config.js` / `package.json`, build, then `docker compose up -d` or `pm2 start` + `pm2 save` |
+| 10 | Site + HTTPS | Nginx vhost in `sites-available` → `sites-enabled`, certificate, verify (section 5.3) |
+| 11 | Monitor | Dashboard, app logs, alerts. Redeploy with one click or on `git push` |
+
+Steps 1–5 are the **server setup wizard** (Phase 3). Steps 6–10 are **Apps + Sites** (Phase 4). On a server that is already in use, the wizard shows each step as "already done", "partly done", or "not done", and only offers what is missing.
+
+**Users who keep SSH password login.** This is fully supported. The wizard explains the risk once in plain language, then applies these protections, each of which can be turned off:
+- A strong password is required when the wizard creates the user (length and strength check, with a generator).
+- fail2ban for sshd with stricter settings (for example, a 1-hour ban after 5 failures).
+- `ufw limit` on the SSH port, which slows down repeated connection attempts.
+- SSH root login turned off (`PermitRootLogin no`), so bots also have to guess the username.
+- Optional: move SSH to another port. This does not add real security, but it cuts log noise a lot.
+- The dashboard shows failed SSH logins and banned IPs, so the user can see the attacks and switch to keys later with one click.
+
+**Root login in setup mode:** a fresh server only has `root`, but the panel blocks root by default. So in setup mode, root can log in once with the claim token. As soon as step 2 creates the sudo user, the panel switches to that user and turns off root login.
+
+### 5.5 Steps missing from the manual workflow
+
+The panel adds these because people commonly skip them, and each one causes real problems later:
+
+| Missing step | Why it matters |
+|---|---|
+| System update first | A new VPS image is often weeks behind on security patches |
+| Swap file | `npm run build`, Docker builds, and `go build` get killed for lack of memory on small VPSs |
+| SSH login protection | Bots attack SSH passwords within minutes of a server going online. Keys are recommended, but **password login is a supported choice**, never forced. If the user picks keys, the key must be **tested before** passwords are turned off, or they lock themselves out. If they keep passwords, the panel adds the protections listed below |
+| Allow SSH **before** enabling UFW | Enabling UFW without this cuts off the SSH session immediately |
+| **Docker bypasses UFW** | A container published as `3000:3000` is open to the internet even if UFW blocks 3000. The panel warns and offers `127.0.0.1:3000:3000` |
+| Docker group = root access | Anyone in the `docker` group can become root. Fine for the admin, never for a less-trusted deploy user |
+| Docker log limits | The default log driver grows without limit and can fill the disk. It is easy to set on a fresh server, but on a server with running containers it needs a Docker restart, so there it is only advice |
+| Deploy key for private repos | `git clone` of a private repo fails without one. A per-app read-only deploy key is safer than a personal key |
+| nvm + PM2 on reboot | nvm installs Node per user, so `pm2 startup` must be generated with that user's nvm path, and `pm2 save` must run, or apps do not come back after a reboot |
+| PM2 log rotation | PM2 logs also grow without limit (`pm2-logrotate`) |
+| Build + migrations | Most apps need `npm ci && npm run build` and a database migration before restart |
+| DNS before SSL | The domain must point to the server before a certificate can be issued |
+| App first, then site | If the site is created before the app runs, Nginx returns 502 and the final check cannot confirm the app works |
+| Redeploys | The first deploy is easy. Every later `git pull → build → restart` is what users really want automated |
+| Backups | Databases and uploads (post-v1, but users should be told nothing is backed up yet) |
+
+### 5.6 Apps (deploy from Git)
+
+An **App** connects a repository to a running process and, optionally, a Site:
+
+- **Source:** repo URL, branch, deploy key or token, path `/var/www/<app>`, owner user
+- **Runtime (detected, editable):** Docker Compose, Dockerfile, PM2 ecosystem file, Node (`package.json`), Python, Go, plus the Node version from `.nvmrc` or `engines`
+- **Environment:** `.env` editor (from `.env.example`), mode 0600, values never logged
+- **Commands:** build, migrate, start (pre-filled from detection)
+- **Deploy:** clone or pull → build → migrate → start or restart → health check on the app port. If it fails, roll back to the previous commit and restart that
+- **Triggers:** "Deploy" button, or a webhook from GitHub/GitLab on push
+- **Page:** status, deploy history with logs, live app logs, env editor, restart/stop, linked Site
+
+### 5.7 Catalog for v1
+
+| Group | Recipes |
+|---|---|
+| Web | Nginx, Certbot, Sites |
+| Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
+| Containers | Docker Engine + Compose plugin (official Docker apt repo) |
+| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once |
+| Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
+| System | Updates, swap, timezone, hostname, sudo user + SSH key |
+
+User-installed Node, through nvm or NodeSource, is always kept separate from the panel's own private Node runtime.
+
+### 5.8 Supported Nginx layouts
+
+Debian and Ubuntu packages use `sites-available` / `sites-enabled`. Nginx from nginx.org uses `conf.d`. The Nginx recipe detects which one is in use and writes to the right place, so the user never has to know the difference.
+
+---
+
+## 6. Security baseline (all in Phase 1–2, not left for later)
+
+- TLS only. The panel refuses to start without a certificate. Includes HSTS, a strict CSP (no inline scripts), `X-Frame-Options: DENY`, and `Referrer-Policy`.
+- Sessions use an `HttpOnly; Secure; SameSite=Strict` cookie holding an opaque ID stored in SQLite: 30 minutes idle, 12 hours absolute, revocable.
+- CSRF uses a double-submit token. WebSocket upgrades check `Origin` and require the session cookie.
+- Login rate limiting is per IP and per username, with exponential backoff and lockout. Failures are logged to journald in a format fail2ban can read.
+- Claim token for the first login. Root is denied by default (`allow_root = false`).
+- Optional IP allowlist in the config, enforced before authentication.
+- TOTP 2FA, with secrets stored by the helper (root-only file) so the API cannot read them.
+- Audit log of logins, failures, and every mutating action, written by the helper.
+- `SECURITY.md`, a responsible disclosure address, and the helper and installer open source from day one.
+
+---
+
+## 7. Feature scope per phase
+
+| Phase | Deliverable | Exit criterion |
+|---|---|---|
+| **0. Skeleton** | Monorepo, CI, protocol package, dev VM | `bun run dev` runs the web and API, and the helper builds for both architectures |
+| **1. Foundation** | Installer, uninstaller, helper with PAM, login, claim token, rate limit, empty shell | Install, log in, and uninstall on the production fixture VM with **zero disruption**, verified by the automated test |
+| **2. Monitoring** | Live CPU, memory, disk, network, load; process list; system info; 24-hour history | Running on the author's own servers for 2 weeks |
+| **3. Provisioning engine + Server setup wizard** | Recipe runner, primitive steps, plan preview, jobs with live output, change journal; setup mode; wizard steps 1–5 (base system, admin user + SSH key, firewall, Docker, packages) | From a fresh VPS with only root, the wizard produces a configured server on all 4 distros in CI |
+| **4. Apps + Sites** | Deploy keys, clone, runtime detection, .env editor, build/migrate/start with PM2 or Compose, redeploy + rollback, webhook; Sites with Nginx + HTTPS | The full journey (section 5.4) works **without SSH** in under 10 minutes, for a PM2 app and for a Compose app |
+| **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs) | Daily use without needing SSH for these tasks |
+| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback | Public beta |
+| **Post-v1** | Backups, zero-downtime deploys, PHP/WordPress recipe, file manager, opt-in web terminal, multi-server agent mode, community recipes | — |
+
+Following the original recommendation, Phase 2 runs on your own servers before Phase 3 starts.
+
+---
+
+## 8. Decisions on the open questions
+
+| Question | Recommendation |
+|---|---|
+| Name and path | Keep "Panel" as the code name. Use port `8443` plus a random path, for example `/p-7f3a9c`, generated per install. |
+| Open source or commercial | Open source the helper, installer, and core (AGPL or Apache-2.0). Later, sell teams, multi-server, and alerts as an open-core product. |
+| Binary or Node | Node API plus a Go helper (hybrid). This makes the most of your TypeScript skills while keeping the root-level code small and auditable. |
+| Root login | Denied by default. The one exception is **setup mode** on a fresh server: root can log in once with the claim token, until the wizard creates the sudo user (section 5.4). `panelctl allow-root` turns it on permanently and records that in the audit log. |
+| Port | A dedicated port only. Never 80 or 443. |
+| Multi-server | v1 is single-server, but every database table includes `server_id` from the start, and the helper protocol can work over the network later (agent mode). |
+| Business model | Free for 1 server, then paid for multi-server and teams. Decide after the beta. |
+
+---
+
+## 9. Top risks
+
+| Risk | Mitigation |
+|---|---|
+| A setup action breaks a live site | Panel edits only its own marked files, `nginx -t` before every reload, automatic rollback, plan preview before apply, change journal with undo |
+| Config injection through form fields (e.g. a domain containing `; include /etc/shadow`) | Strict typed validation in the helper (not just the UI), and templates that only accept validated values |
+| Wasted Let's Encrypt rate limits from bad DNS | DNS pre-check against the server's public IPs, plus a staging `--dry-run` before the real request |
+| Recipes break when distros or upstream repos change | Every recipe runs install → verify → uninstall on all supported distros in CI, nightly as well as per release |
+| A security bug in the helper means root compromise | Keep it under 5k lines, fuzz the RPC parser, use a strict schema, run `go vet`, `staticcheck`, and `gosec` in CI, and get an external review before 1.0 |
+| Browser warning on the self-signed certificate drives users away | Print the fingerprint and the SSH tunnel option. Phase 6 adds Let's Encrypt for a domain (and IP certificates if the ACME provider supports them for your setup) |
+| The install changes a production server | The automated zero-disruption test (section 4.5) is a release gate |
+| `better-sqlite3` native build fails | Ship prebuilt binaries per architecture inside the release tarball. Never compile on the server |
+| Scope creep toward a cPanel clone | Catalog grows only through recipes, with no new root code. Email hosting and reseller features are permanently out of scope |
