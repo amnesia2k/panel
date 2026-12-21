@@ -448,15 +448,24 @@ public_ips() {
 
 write_tls() {
   make_dir "$ETC_DIR/tls" 0750 root:"$PANEL_USER"
-  local host sans ip
-  host=$(hostname -f 2>/dev/null || hostname)
+  local host cn sans ip err
+  # Only hostname characters, so nothing odd reaches -subj or the SANs.
+  host=$( (hostname -f 2>/dev/null || hostname) | tr -cd 'A-Za-z0-9.-')
+  host="${host:-localhost}"
+  # The CN is capped at 64 characters; cloud FQDNs (Azure's
+  # *.internal.cloudapp.net) are often longer. Browsers use the SANs anyway.
+  cn=$(hostname -s 2>/dev/null | tr -cd 'A-Za-z0-9.-' | cut -c1-64)
+  cn="${cn:-panel}"
   sans="DNS:$host,DNS:localhost,IP:127.0.0.1,IP:::1"
   for ip in $(public_ips); do sans="$sans,IP:$ip"; done
   record file "$ETC_DIR/tls/key.pem"
   record file "$ETC_DIR/tls/cert.pem"
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days "$CERT_DAYS" \
-    -subj "/CN=$host" -addext "subjectAltName=$sans" \
-    -keyout "$ETC_DIR/tls/key.pem" -out "$ETC_DIR/tls/cert.pem" 2>/dev/null
+  if ! err=$(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days "$CERT_DAYS" \
+    -subj "/CN=$cn" -addext "subjectAltName=$sans" \
+    -keyout "$ETC_DIR/tls/key.pem" -out "$ETC_DIR/tls/cert.pem" 2>&1); then
+    printf '%s\n' "$err" >&2
+    die "could not create the self-signed certificate"
+  fi
   chown root:"$PANEL_USER" "$ETC_DIR/tls/key.pem" "$ETC_DIR/tls/cert.pem"
   chmod 0640 "$ETC_DIR/tls/key.pem"
   chmod 0644 "$ETC_DIR/tls/cert.pem"
