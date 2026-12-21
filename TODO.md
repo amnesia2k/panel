@@ -239,7 +239,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
 - [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
-  - [ ] Make the repository public, or downloads need a GitHub login
+  - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)
 - [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta
