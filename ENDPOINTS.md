@@ -46,4 +46,5 @@ Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
 
 Failed logins log `panel login failed user=<u> ip=<ip> reason=<r>` to the
-journal; the installer's fail2ban filter matches `ip=<HOST>`.
+journal, in a shape a fail2ban filter can match on `ip=<HOST>` (the panel
+does not ship that filter yet).

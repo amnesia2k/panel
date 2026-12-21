@@ -27,6 +27,8 @@ the guide for the stack you are touching.
   `bun run test` (Jest for the API, Vitest for the web, `go test` for the
   helper), `bun run gen` after editing the protocol schema. Full stack with
   the helper: `docker compose -f dev/compose.yaml up --build`.
+  Release: `bun installer/release/build.mjs <version> [amd64|arm64]`;
+  install test: `sh installer/test/run-install-test.sh <tarball>`.
 - **Differs from the playbook:**
   - Config comes from a TOML file (`/etc/panel/config.toml`, validated with
     zod), not env vars: it is an installed product, not a 12-factor service.
@@ -45,6 +47,10 @@ the guide for the stack you are touching.
     server. Revisit when Drizzle ships `node:sqlite` in a stable release.
   - No Redis-backed throttler: one API process per server, so login
     backoff lives in memory (`app/auth/services/login-throttle.service.ts`).
+  - The installer, `panelctl` and the uninstaller are bash (`installer/`):
+    they must run on a bare server with nothing but coreutils, openssl and
+    systemd. Every change is recorded in the install manifest before it is
+    made, and the uninstaller only removes paths on its allowlist.
   - Auth guards (`SessionGuard`, `CsrfGuard`, `RolesGuard`) live in
     `app/auth/guards/` because they need the sessions repository; the
     decorators (`@Public()`, `@MinRole()`, `@CurrentSession()`) are in

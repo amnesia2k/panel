@@ -2,7 +2,7 @@
 
 A self-hosted control panel for a single Linux server. Install it with one command on a fresh VPS **or on a server that is already in production**, then set the server up, deploy apps, and monitor everything from the browser.
 
-> Status: early development (Phase 0 — skeleton). Not ready for real servers yet.
+> Status: early development (Phase 1 — install, log in, uninstall). Not ready for real servers yet: releases are not signed or hosted yet.
 
 - **Plan and design:** [PLAN.md](PLAN.md)
 - **Implementation checklist:** [TODO.md](TODO.md)
@@ -61,6 +61,17 @@ Other commands:
 | `bun run gen` | Regenerates TS and Go types after editing `packages/protocol/schema` |
 
 The design system is at `/panel/dev/components` in development (never in a production build unless `VITE_SHOW_DEV_ROUTES=1`).
+
+## Building and testing a release
+
+```bash
+bun installer/release/build.mjs 0.1.0 amd64   # → dist/release/0.1.0/ (tarball + SHA256SUMS)
+sh installer/test/run-install-test.sh dist/release/0.1.0/panel-0.1.0-linux-amd64.tar.gz
+```
+
+The release is built in Docker on Ubuntu 22.04 (so the helper runs on glibc 2.35 and newer) and carries its own Node runtime. Set `PANEL_SIGNING_KEY` to an Ed25519 PEM to sign `SHA256SUMS`. The install test boots a systemd Debian 12 container that already runs Nginx, Redis, an app and an active UFW, then checks that installing, logging in and uninstalling leave everything that isn't the panel's untouched.
+
+On a server, `install.sh --dry-run` prints the checks and the plan without changing anything; `panelctl uninstall` undoes exactly what the installer recorded in `/var/lib/panel/install-manifest`.
 
 ## Adding a helper method
 

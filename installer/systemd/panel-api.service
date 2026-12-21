@@ -1,0 +1,51 @@
+# Panel's web API and UI. Unprivileged and capped, so a busy panel can never
+# starve the workloads it is watching.
+[Unit]
+Description=Panel web API
+After=network.target panel-helper.service
+Wants=panel-helper.service
+
+[Service]
+Type=simple
+User=panel
+Group=panel
+Environment=NODE_ENV=production
+Environment=PANEL_CONFIG=/etc/panel/config.toml
+WorkingDirectory=/opt/panel/current/api/apps/api
+# node:sqlite still prints an ExperimentalWarning on Node 22; it is expected.
+ExecStart=/opt/panel/current/runtime/node/bin/node --disable-warning=ExperimentalWarning dist/main.js
+Restart=on-failure
+RestartSec=2
+UMask=0077
+
+# Resource limits (PLAN.md §1): the panel stays out of the way.
+CPUQuota=20%
+MemoryMax=300M
+Nice=10
+IOSchedulingClass=idle
+
+# Sandbox. MemoryDenyWriteExecute is left off: V8's JIT needs W^X pages.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/panel/api
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# AF_NETLINK: listing network interfaces (Fastify does it when listening on
+# 0.0.0.0; monitoring reads them too) fails with EAFNOSUPPORT without it.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

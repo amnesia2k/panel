@@ -26,6 +26,8 @@ const out = join(dir, "bin", `panel-helper-linux-${arch}`);
 execFileSync(
   "go",
   ["build", "-trimpath", "-ldflags", `-s -w -X main.version=${version}`, "-o", out, "./cmd/panel-helper"],
-  { cwd: dir, stdio: "inherit", env: { ...process.env, CGO_ENABLED: "1" } },
+  { cwd: dir, stdio: "inherit", // -D_GNU_SOURCE: msteinert/pam builds with -std=c99, which hides RTLD_NEXT on
+  // glibc 2.35 (Ubuntu 22.04) otherwise.
+  env: { CGO_CFLAGS: "-O2 -g -D_GNU_SOURCE", ...process.env, CGO_ENABLED: "1" } },
 );
 console.log(`built ${out}`);

@@ -43,6 +43,9 @@ jobs:
       matrix:
         runner: [ubuntu-22.04, ubuntu-22.04-arm]
     runs-on: ${{ matrix.runner }}
+    env:
+      # msteinert/pam builds with -std=c99, which hides RTLD_NEXT on glibc 2.35.
+      CGO_CFLAGS: -O2 -g -D_GNU_SOURCE
     defaults:
       run:
         working-directory: apps/helper

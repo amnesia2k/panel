@@ -1,0 +1,29 @@
+# Panel's privileged helper. Runs as root, listens only on a Unix socket that
+# the panel user may open, and performs a fixed list of audited operations.
+[Unit]
+Description=Panel privileged helper
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/panel/current/bin/panel-helper --socket /run/panel/helper.sock --client-user panel --config /etc/panel/config.toml --state-dir /var/lib/panel
+Restart=on-failure
+RestartSec=2
+# systemd creates /run/panel; the helper hands it to the panel group.
+RuntimeDirectory=panel
+RuntimeDirectoryMode=0750
+UMask=0077
+# Safe for root PAM: pam_unix reads /etc/shadow directly as root instead of
+# running the setuid unix_chkpwd, so no privilege gain is needed.
+NoNewPrivileges=yes
+# "full", not "strict": later phases write under /etc (ufw, nginx, cron).
+# Tightened phase by phase with ReadWritePaths.
+ProtectSystem=full
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

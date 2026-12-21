@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# panelctl: manage Panel from the server's shell.
+#
+#   panelctl status                 services, version, URL
+#   panelctl url                    the panel's URL
+#   panelctl doctor                 checks, with a hint for each failure
+#   panelctl reset-token            new claim token (re-opens first-login)
+#   panelctl allow-root on|off      let root log in after the claim
+#   panelctl uninstall [--keep-data] [--yes]
+set -Eeuo pipefail
+
+readonly OPT_DIR=/opt/panel
+readonly ETC_DIR=/etc/panel
+readonly STATE_DIR=/var/lib/panel
+readonly CONFIG="$ETC_DIR/config.toml"
+readonly MANIFEST="$STATE_DIR/install-manifest"
+# What --keep-data left behind, so it can be found and removed later.
+readonly KEPT_MANIFEST="$STATE_DIR/kept-data"
+readonly AUDIT_LOG="$STATE_DIR/audit.log"
+readonly SOCKET=/run/panel/helper.sock
+readonly UNITS=(panel-api.service panel-helper.service)
+# Days before expiry at which doctor warns about the certificate.
+readonly CERT_WARN_DAYS=30
+
+if [ -t 1 ]; then RED=$'\e[31m'; GREEN=$'\e[32m'; YELLOW=$'\e[33m'; BOLD=$'\e[1m'; RESET=$'\e[0m'
+else RED=""; GREEN=""; YELLOW=""; BOLD=""; RESET=""; fi
+
+say() { printf '%s\n' "$*"; }
+die() { printf '%serror:%s %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
+pass() { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
+fail() { printf '  %s✗%s %s\n' "$RED" "$RESET" "$*"; FAILED=1; }
+note() { printf '  %s!%s %s\n' "$YELLOW" "$RESET" "$*"; }
+need_root() { [ "$(id -u)" = 0 ] || die "run with sudo"; }
+
+# config_value KEY: first `KEY = value` in the config, quotes stripped. The
+# installer writes one key per line, so this stays a plain read.
+config_value() {
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$CONFIG" | head -n 1
+}
+
+panel_url() {
+  local port base ip
+  port=$(config_value port)
+  base=$(config_value base_path)
+  ip=$(ip -o -4 addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n 1)
+  printf 'https://%s:%s%s/\n' "${ip:-<server-ip>}" "$port" "$base"
+}
+
+# audit ACTION DETAIL: same JSON-lines format as the helper writes.
+audit() {
+  local now; now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local who="${SUDO_USER:-root}"
+  printf '{"time":"%s","action":"%s","user":"%s","ok":true,"detail":"%s"}\n' "$now" "$1" "$who" "$2" >>"$AUDIT_LOG"
+}
+
+cmd_status() {
+  [ -f "$CONFIG" ] || die "Panel is not installed"
+  say "${BOLD}Panel $(cat "$OPT_DIR/current/VERSION" 2>/dev/null || echo '?')${RESET}"
+  local unit
+  for unit in "${UNITS[@]}"; do
+    printf '  %-22s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
+  done
+  if [ -e "$STATE_DIR/claimed" ]; then say "  claimed                yes"; else say "  claimed                no (first login needs the claim token)"; fi
+  say "  url                    $(panel_url)"
+}
+
+cmd_url() {
+  [ -f "$CONFIG" ] || die "Panel is not installed"
+  panel_url
+}
+
+cmd_reset_token() {
+  need_root
+  [ -d "$STATE_DIR" ] || die "Panel is not installed"
+  (umask 077 && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$STATE_DIR/claim-token")
+  rm -f "$STATE_DIR/claimed"
+  audit "reset-token" "panel unclaimed; next login needs the new token"
+  say "New claim token: $(cat "$STATE_DIR/claim-token")"
+  say "The next login must use it. Existing sessions are not affected."
+}
+
+cmd_allow_root() {
+  need_root
+  local value
+  case "${1:-}" in on) value=true ;; off) value=false ;; *) die "usage: panelctl allow-root on|off" ;; esac
+  grep -q '^allow_root = ' "$CONFIG" || die "allow_root not found in $CONFIG; edit [auth] by hand"
+  sed -i "s/^allow_root = .*/allow_root = $value/" "$CONFIG"
+  audit "allow-root" "allow_root=$value"
+  # Only the helper reads [auth]; restarting it logs everyone out, which is
+  # the safe side of a policy change.
+  systemctl restart panel-helper.service
+  say "Root login is now ${1}. (Everyone was logged out.)"
+  [ "$value" = true ] && note "Root over the web is a big target. Prefer a sudo user, and set access.ip_allowlist."
+  return 0
+}
+
+cmd_doctor() {
+  FAILED=0
+  say "${BOLD}Panel checks${RESET}"
+  [ -f "$CONFIG" ] && pass "config $CONFIG" || fail "no config at $CONFIG"
+  local unit
+  for unit in "${UNITS[@]}"; do
+    if systemctl is-active --quiet "$unit"; then pass "$unit running"
+    else fail "$unit not running: journalctl -u $unit -n 50"; fi
+  done
+  if [ -S "$SOCKET" ]; then
+    local perms; perms=$(stat -c '%a %U:%G' "$SOCKET")
+    [ "$perms" = "660 root:panel" ] && pass "helper socket $perms" || fail "helper socket is $perms (want 660 root:panel)"
+  else
+    fail "helper socket missing: is panel-helper running?"
+  fi
+  local port; port=$(config_value port)
+  # Captured first: `cmd | grep -q` under pipefail can fail on SIGPIPE.
+  if [ -n "$(ss -ltnH "sport = :$port" 2>/dev/null || true)" ]; then pass "listening on $port"
+  else fail "nothing listening on $port"; fi
+  local cert="$ETC_DIR/tls/cert.pem"
+  if [ -f "$cert" ]; then
+    if openssl x509 -in "$cert" -noout -checkend $((CERT_WARN_DAYS * 86400)) >/dev/null; then pass "certificate valid for $CERT_WARN_DAYS+ days"
+    else fail "certificate expires within $CERT_WARN_DAYS days"; fi
+  else
+    fail "no certificate at $cert"
+  fi
+  if have_curl; then
+    local base; base=$(config_value base_path)
+    if grep -q '"reachable":true' <<<"$(curl -ksf "https://127.0.0.1:$port$base/api/v1/health" || true)"; then pass "API answers and reaches the helper"
+    else fail "API health check failed"; fi
+  fi
+  [ -e "$STATE_DIR/claimed" ] || note "not claimed yet: first login needs the claim token (panelctl reset-token prints a new one)"
+  if grep -q '^allow_root = true' "$CONFIG" 2>/dev/null; then note "root login is on"; fi
+  return "$FAILED"
+}
+
+have_curl() { command -v curl >/dev/null 2>&1; }
+
+# ───────────────────────── uninstall ─────────────────────────
+
+# Only these may ever be removed, whatever the manifest says. A tampered
+# manifest can't turn panelctl into "rm -rf /".
+path_allowed() {
+  local p="$1"
+  case "$p" in
+    *..*|*//*|*$'\n'*|'') return 1 ;;
+  esac
+  case "$p" in
+    /opt/panel|/opt/panel/*) return 0 ;;
+    /etc/panel|/etc/panel/*) return 0 ;;
+    /var/lib/panel|/var/lib/panel/*) return 0 ;;
+    /var/log/panel|/var/log/panel/*) return 0 ;;
+    /etc/systemd/system/panel-api.service|/etc/systemd/system/panel-helper.service) return 0 ;;
+    /etc/pam.d/panel|/usr/local/bin/panelctl) return 0 ;;
+  esac
+  return 1
+}
+
+is_data_path() {
+  case "$1" in /etc/panel|/etc/panel/*|/var/lib/panel|/var/lib/panel/*) return 0 ;; esac
+  return 1
+}
+
+cmd_uninstall() {
+  need_root
+  local keep_data=0 assume_yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keep-data) keep_data=1 ;;
+      --yes) assume_yes=1 ;;
+      *) die "usage: panelctl uninstall [--keep-data] [--yes]" ;;
+    esac
+    shift
+  done
+  [ -f "$MANIFEST" ] || die "no install manifest at $MANIFEST; nothing to undo"
+
+  say "${BOLD}This removes Panel:${RESET} its services, files, user and firewall rule."
+  if [ "$keep_data" = 1 ]; then say "Config, certificate, database and audit log in $ETC_DIR and $STATE_DIR are kept."
+  else say "Config, certificate, database and audit log are deleted too (use --keep-data to keep them)."; fi
+  say "Nothing else on the server is touched."
+  if [ "$assume_yes" != 1 ]; then
+    [ -t 0 ] || die "not a terminal; add --yes"
+    local answer; read -r -p "Uninstall? [y/N] " answer
+    case "$answer" in y|Y|yes|YES) ;; *) die "cancelled" ;; esac
+  fi
+
+  # Read the whole manifest first: it may be deleted along the way.
+  local -a kinds=() values=()
+  local kind value
+  while IFS=$'\t' read -r kind value; do
+    [ -n "$kind" ] || continue
+    kinds+=("$kind"); values+=("$value")
+  done <"$MANIFEST"
+
+  local unit
+  for unit in "${UNITS[@]}"; do
+    systemctl disable --now "$unit" >/dev/null 2>&1 || true
+  done
+
+  local -a kept=()
+  local i
+  for ((i = ${#kinds[@]} - 1; i >= 0; i--)); do
+    kind="${kinds[$i]}"; value="${values[$i]}"
+    if [ "$keep_data" = 1 ] && { is_data_path "$value" || [ "$kind" = user ] || [ "$kind" = group ]; }; then
+      # Files stay owned by the panel user, so the user stays too.
+      kept=("$kind"$'\t'"$value" "${kept[@]}")
+      continue
+    fi
+    undo "$kind" "$value"
+  done
+
+  systemctl daemon-reload
+  if [ "$keep_data" = 1 ] && [ ${#kept[@]} -gt 0 ]; then
+    rm -f "$MANIFEST"
+    printf '%s\n' "${kept[@]}" >"$KEPT_MANIFEST"
+    say "Kept: $ETC_DIR and $STATE_DIR (listed in $KEPT_MANIFEST), and the panel user."
+    say "To remove them later: sudo rm -rf $ETC_DIR $STATE_DIR && sudo userdel panel"
+  fi
+  say "${GREEN}Panel is removed.${RESET}"
+}
+
+undo() {
+  local kind="$1" value="$2"
+  case "$kind" in
+    file|link|dir)
+      if ! path_allowed "$value"; then note "skipped $value (outside the panel's folders)"; return; fi
+      rm -rf -- "$value"
+      ;;
+    unit) ;; # The unit file itself is a `file` entry; disabling happened above.
+    ufw)
+      case "$value" in ''|*[!0-9]*) note "skipped bad ufw entry: $value"; return ;; esac
+      command -v ufw >/dev/null 2>&1 && ufw delete allow "$value/tcp" >/dev/null 2>&1 || true
+      ;;
+    user)
+      [ "$value" = panel ] || { note "skipped user $value"; return; }
+      userdel panel >/dev/null 2>&1 || true
+      ;;
+    group)
+      [ "$value" = panel ] || { note "skipped group $value"; return; }
+      groupdel panel >/dev/null 2>&1 || true
+      ;;
+    *) note "unknown manifest entry: $kind $value" ;;
+  esac
+}
+
+main() {
+  local cmd="${1:-status}"
+  [ $# -gt 0 ] && shift
+  case "$cmd" in
+    status) cmd_status ;;
+    url) cmd_url ;;
+    doctor) cmd_doctor ;;
+    reset-token) cmd_reset_token ;;
+    allow-root) cmd_allow_root "$@" ;;
+    uninstall) cmd_uninstall "$@" ;;
+    -h|--help|help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command: $cmd (panelctl help)" ;;
+  esac
+}
+
+main "$@"

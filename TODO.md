@@ -58,33 +58,35 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Dashboard route plus a route guard (`_app` redirects to `/login?next=` with a same-app-only `next`; any 1001 from the API clears the cache and returns to login)
 
 ### Installer (S)
-- [ ] `install.sh` pre-flight: OS and version, architecture, systemd, root, disk space, port check (`ss -ltn`) with suggestion of the next free port
-- [ ] Detection: nginx, docker, pm2, ufw (active/inactive), firewalld, nftables, certbot, and existing panels (Cockpit :9090, Webmin :10000, aaPanel, CloudPanel)
-- [ ] Plan printout plus `--dry-run`, `--yes`, `--port`, `--path`, `--version`
-- [ ] Download the tarball, verify the SHA-256 checksum and minisign signature, abort on mismatch
-- [ ] Write the manifest **before** each step (`/var/lib/panel/manifest.json`)
-- [ ] Create the `panel` system user (`--system --no-create-home --shell /usr/sbin/nologin`)
-- [ ] Unpack to `/opt/panel/releases/<v>`, point the `current` symlink, set up the private Node runtime
-- [ ] Generate the config with a random base path and a random secret
-- [ ] Self-signed certificate (P-256) with SANs for every public IPv4/IPv6 address and the hostname
-- [ ] systemd units: `panel-helper.service` (root, `NoNewPrivileges=yes` is safe because root PAM reads `/etc/shadow` directly. Use `ProtectSystem=full` rather than `strict`, because ufw and crontab need to write under `/etc`. Then tighten it phase by phase with `ReadWritePaths`) and `panel-api.service` (User=panel, `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`)
-- [ ] `systemctl daemon-reload && systemctl enable --now panel-helper panel-api`, touching no other unit
-- [ ] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
-- [ ] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
-- [ ] Idempotency: a re-run detects the existing install and offers repair or upgrade, never a second copy
-- [ ] Never call apt unless `--allow-apt` is given, and then use `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`
+- [x] `install.sh` pre-flight: OS and version, architecture, systemd, root, disk space, port check (`ss -ltn`) with suggestion of the next free port
+- [x] Detection: nginx, docker, pm2, ufw (active/inactive), firewalld, nftables, certbot, and existing panels (Cockpit :9090, Webmin :10000, aaPanel, CloudPanel)
+- [x] Plan printout plus `--dry-run`, `--yes`, `--port`, `--path`, `--version` (also `--tarball`, `--sha256`, `--release-url`, `--force-os`)
+- [x] Download the tarball, verify the SHA-256 checksum and signature, abort on mismatch. The signature is Ed25519 over `SHA256SUMS`, checked with `openssl` (already on every server) instead of minisign
+  - [ ] Generate the real release signing key and set the public key and release URL in `install.sh` (both empty today, so only `--tarball --sha256` installs work)
+- [x] Write the manifest **before** each step (`/var/lib/panel/install-manifest`, one tab-separated `kind value` line per change, so bash can read it without jq)
+- [x] Create the `panel` system user (`--system --no-create-home --shell /usr/sbin/nologin`)
+- [x] Unpack to `/opt/panel/releases/<v>`, point the `current` symlink, set up the private Node runtime
+- [x] Generate the config with a random base path (no shared secret is needed: sessions are random ids stored hashed, and the claim token lives in the helper's state)
+- [x] Self-signed certificate (P-256) with SANs for every public IPv4/IPv6 address and the hostname
+- [x] systemd units: `panel-helper.service` (root, `NoNewPrivileges=yes` is safe because root PAM reads `/etc/shadow` directly. Use `ProtectSystem=full` rather than `strict`, because ufw and crontab need to write under `/etc`. Then tighten it phase by phase with `ReadWritePaths`) and `panel-api.service` (User=panel, `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`)
+- [x] `systemctl daemon-reload && systemctl enable --now panel-helper panel-api`, touching no other unit
+- [x] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
+- [x] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
+- [ ] Idempotency: a re-run detects the existing install and offers repair or upgrade, never a second copy (today it detects the install, or data kept by `uninstall --keep-data`, and stops with a clear message)
+- [ ] Trim the release tarball (156 MB today: the API's production `node_modules` still carries the web app's dependencies)
+- [x] Never call apt unless `--allow-apt` is given, and then use `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`
 
 ### panelctl CLI
-- [ ] `status`, `url`, `reset-token`, `allow-root on|off`, `doctor` (prints checks), `uninstall [--keep-data]`
+- [x] `status`, `url`, `reset-token`, `allow-root on|off`, `doctor` (prints checks), `uninstall [--keep-data]`
 
 ### Uninstaller (S)
-- [ ] Reverse the manifest, and refuse any path outside `/opt/panel`, `/etc/panel`, `/var/lib/panel`, `/var/log/panel`, the panel's units, and `/usr/local/bin/panelctl`
-- [ ] Remove the UFW rule only if the manifest says the panel added it
+- [x] Reverse the manifest, and refuse any path outside `/opt/panel`, `/etc/panel`, `/var/lib/panel`, `/var/log/panel`, the panel's units, and `/usr/local/bin/panelctl`
+- [x] Remove the UFW rule only if the manifest says the panel added it
 
 ### Zero-disruption test harness (release gate)
-- [ ] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (driven by a script so it is reproducible)
-- [ ] `snapshot.sh`: record PIDs and start times of all non-panel services, container `StartedAt` values, `ss` connection counts, `nginx -T` hash, `/etc/docker/daemon.json` hash, `ufw status` output, and `dpkg -l` hash
-- [ ] Test: snapshot, install, snapshot, compare (only additions owned by the panel are allowed). Repeat for uninstall, where the result must match the original snapshot
+- [ ] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (driven by a script so it is reproducible). Started as a systemd Debian 12 container (`installer/test/`) with nginx, redis, a systemd app and active UFW; Docker, Postgres and PM2 need a real VM
+- [x] `snapshot.sh`: record PIDs and start times of all non-panel services, container `StartedAt` values, `ss` connection counts, `nginx -T` hash, `/etc/docker/daemon.json` hash, `ufw status` output, and `dpkg -l` hash
+- [x] Test: snapshot, install, snapshot, compare (only additions owned by the panel are allowed). Repeat for uninstall, where the result must match the original snapshot
 - [ ] Run on Ubuntu 22.04, Ubuntu 24.04, Debian 12, and Debian 13
 - [ ] **Exit:** install, log in, and uninstall on every fixture with zero diffs
 
