@@ -89,6 +89,7 @@ ARG VERSION
 WORKDIR /stage/panel-${VERSION}
 COPY --from=helper /out/panel-helper bin/panel-helper
 COPY installer/panelctl bin/panelctl
+COPY installer/install.sh bin/install.sh
 COPY --from=node /out/node runtime/node
 # bun's isolated install links packages with relative symlinks, so the
 # workspace layout is kept as-is.
@@ -103,7 +104,7 @@ COPY installer/systemd/panel-helper.service installer/systemd/panel-api.service 
 COPY LICENSE ./
 RUN set -eu; \
     echo "${VERSION}" > VERSION; echo "${TARGETARCH}" > ARCH; \
-    chmod 0755 bin/panel-helper bin/panelctl runtime/node/bin/node; \
+    chmod 0755 bin/panel-helper bin/panelctl bin/install.sh runtime/node/bin/node; \
     mkdir -p /dist; \
     tar --owner=0 --group=0 --numeric-owner -C /stage -czf "/dist/panel-${VERSION}-linux-${TARGETARCH}.tar.gz" "panel-${VERSION}"
 

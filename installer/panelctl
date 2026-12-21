@@ -6,6 +6,8 @@
 #   panelctl doctor                 checks, with a hint for each failure
 #   panelctl reset-token            new claim token (re-opens first-login)
 #   panelctl allow-root on|off      let root log in after the claim
+#   panelctl update [--version V] [--yes] [--dry-run]   newest signed release
+#   panelctl repair [--yes]         restore the panel's files and services
 #   panelctl uninstall [--keep-data] [--yes]
 set -Eeuo pipefail
 
@@ -132,6 +134,16 @@ cmd_doctor() {
 
 have_curl() { command -v curl >/dev/null 2>&1; }
 
+# update and repair run the installer that shipped with the running release:
+# it already holds the signing key and the upgrade/rollback logic, and it
+# was verified when this release was installed.
+run_installer() {
+  need_root
+  local installer="$OPT_DIR/current/bin/install.sh"
+  [ -f "$installer" ] || die "this release has no bundled installer; download install.sh and run it again"
+  exec bash "$installer" "$@"
+}
+
 # ───────────────────────── uninstall ─────────────────────────
 
 # Only these may ever be removed, whatever the manifest says. A tampered
@@ -248,8 +260,10 @@ main() {
     doctor) cmd_doctor ;;
     reset-token) cmd_reset_token ;;
     allow-root) cmd_allow_root "$@" ;;
+    update) run_installer "$@" ;;
+    repair) run_installer --repair "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
-    -h|--help|help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command: $cmd (panelctl help)" ;;
   esac
 }

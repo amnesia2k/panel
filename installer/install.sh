@@ -10,9 +10,14 @@
 # `panelctl uninstall` can undo exactly what this script did, even after a
 # failed install.
 #
+#   curl -fsSL https://github.com/amnesia2k/panel/releases/latest/download/install.sh | sudo bash
 #   install.sh --dry-run                      # checks and plan, no changes
-#   install.sh --tarball panel-x.tar.gz       # install a downloaded release
-#   install.sh --release-url URL --version V  # download, verify, install
+#   install.sh --version 0.2.0                # a specific release
+#   install.sh --tarball panel-x.tar.gz --sha256 HEX   # a file you have
+#
+# Run again on an installed server, it upgrades to the newest release
+# (database backed up, automatic rollback if the new one doesn't come up),
+# or with --repair restores the panel's own files and services.
 #
 # Run `install.sh --help` for every option.
 set -Eeuo pipefail
@@ -20,9 +25,14 @@ umask 022
 
 # ───────────────────────── constants ─────────────────────────
 
-# Ed25519 public key (PEM) that signs SHA256SUMS of every release. Empty
-# until the first signed release; downloads are refused without it.
-readonly RELEASE_PUBKEY_PEM=""
+# Ed25519 public key (PEM) that signs SHA256SUMS of every release. The
+# private half lives only in the repository's GitHub Actions secrets.
+readonly RELEASE_PUBKEY_PEM="-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAQJxVu1mzLYHUR20KQR/h1wwcrzYt8UDizxeJHRErYas=
+-----END PUBLIC KEY-----"
+# GitHub Releases of the project: <base>/download/v<version>/<file> and
+# <base>/latest/download/<file>.
+readonly DEFAULT_RELEASE_URL="https://github.com/amnesia2k/panel/releases"
 
 readonly OPT_DIR=/opt/panel
 readonly ETC_DIR=/etc/panel
@@ -39,8 +49,10 @@ readonly DEFAULT_PORT=8443
 readonly MIN_PORT=1024
 # Room for the release (~120 MB unpacked), its download and SQLite growth.
 readonly MIN_FREE_MB=400
-# How long to wait for the API to answer after starting it.
-readonly HEALTH_WAIT_SECONDS=60
+# How long to wait for the API to answer after starting it. A 1 vCPU server
+# under load can take well over a minute to load Node and the API.
+# PANEL_HEALTH_WAIT_SECONDS shortens it in tests (a failed upgrade waits it out).
+readonly HEALTH_WAIT_SECONDS="${PANEL_HEALTH_WAIT_SECONDS:-120}"
 # Self-signed certificate lifetime: 825 days is the most Apple clients accept.
 readonly CERT_DAYS=825
 
@@ -53,9 +65,10 @@ FORCE_OS=0
 PORT=""
 BASE_PATH=""
 VERSION=""
-RELEASE_URL=""
+RELEASE_URL="$DEFAULT_RELEASE_URL"
 TARBALL=""
 TARBALL_SHA256=""
+REPAIR=0
 
 usage() {
   cat <<'USAGE'
@@ -65,11 +78,13 @@ Usage: install.sh [options]
   --yes                Don't ask for confirmation.
   --port N             Port for the panel (default 8443, must be >= 1024).
   --path /p-xxxx       Base path (default: random, e.g. /p-7f3a9c).
+  --version V          Release to download (default: the newest).
   --tarball FILE       Install this release file instead of downloading.
   --sha256 HEX         Expected SHA-256 of --tarball (otherwise SHA256SUMS
                        and SHA256SUMS.sig next to it are verified).
-  --release-url URL    Where releases are published (download mode).
-  --version V          Release to download.
+  --release-url URL    Where releases are published (GitHub Releases layout).
+  --repair             On an installed server: restore the panel's own files,
+                       permissions and services from the installed release.
   --allow-apt          Allow installing missing basics (openssl, curl) with
                        apt. Never upgrades anything.
   --force-os           Install on an untested OS (not supported).
@@ -90,6 +105,7 @@ parse_args() {
       --sha256) TARBALL_SHA256="${2:?--sha256 needs a value}"; shift ;;
       --release-url) RELEASE_URL="${2:?--release-url needs a value}"; shift ;;
       --version) VERSION="${2:?--version needs a value}"; shift ;;
+      --repair) REPAIR=1 ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -224,6 +240,7 @@ check_base_path() {
 check_tools() {
   local missing=()
   for tool in openssl tar gzip install useradd systemctl; do have "$tool" || missing+=("$tool"); done
+  have sha256sum || missing+=(coreutils)
   if [ -z "$TARBALL" ] && ! have curl && ! have wget; then missing+=(curl); fi
   [ ${#missing[@]} -eq 0 ] && { ok "Tools present"; return; }
   if [ "$ALLOW_APT" != 1 ]; then
@@ -298,11 +315,14 @@ PLAN
 PLAN
 }
 
+# confirm QUESTION. Under `curl ... | sudo bash` stdin is the script itself,
+# so the answer is read from the terminal directly.
 confirm() {
   [ "$ASSUME_YES" = 1 ] && return 0
-  [ -t 0 ] || die "not a terminal; re-run with --yes to confirm"
   local answer
-  read -r -p "Install? [y/N] " answer
+  if [ -t 0 ]; then read -r -p "$1 [y/N] " answer
+  elif { : </dev/tty; } 2>/dev/null; then read -r -p "$1 [y/N] " answer </dev/tty
+  else die "no terminal to ask on; re-run with --yes to confirm"; fi
   case "$answer" in y|Y|yes|YES) ;; *) die "cancelled; nothing was changed" ;; esac
 }
 
@@ -324,16 +344,17 @@ verify_signature() { # sums sig
   ok "Signature verified"
 }
 
+# verify_tarball FILE [SUMS_ALREADY_VERIFIED]
 verify_tarball() {
-  local file="$1" name expected actual
+  local file="$1" sums_ok="${2:-0}" name expected actual dir
   name=$(basename "$file")
+  dir=$(dirname "$file")
   if [ -n "$TARBALL_SHA256" ]; then
     expected="$TARBALL_SHA256"
   else
-    local dir; dir=$(dirname "$file")
     [ -f "$dir/SHA256SUMS" ] && [ -f "$dir/SHA256SUMS.sig" ] \
       || die "no --sha256 given and no SHA256SUMS + SHA256SUMS.sig next to $name"
-    verify_signature "$dir/SHA256SUMS" "$dir/SHA256SUMS.sig"
+    [ "$sums_ok" = 1 ] || verify_signature "$dir/SHA256SUMS" "$dir/SHA256SUMS.sig"
     expected=$(awk -v n="$name" '$2 == n || $2 == "*"n {print $1}' "$dir/SHA256SUMS")
     [ -n "$expected" ] || die "$name is not listed in SHA256SUMS"
   fi
@@ -342,25 +363,46 @@ verify_tarball() {
   ok "Checksum verified"
 }
 
+valid_version() { [[ "$1" =~ ^[0-9][0-9A-Za-z.+-]{0,63}$ ]]; }
+
+# download_release: signed SHA256SUMS first (from the newest release unless
+# --version is given), then the tarball it lists for this architecture.
+download_release() {
+  local sums_base
+  if [ -n "$VERSION" ]; then sums_base="$RELEASE_URL/download/v$VERSION"
+  else sums_base="$RELEASE_URL/latest/download"; fi
+  fetch "$sums_base/SHA256SUMS" "$WORK_DIR/SHA256SUMS" || die "can't download $sums_base/SHA256SUMS"
+  fetch "$sums_base/SHA256SUMS.sig" "$WORK_DIR/SHA256SUMS.sig" || die "can't download SHA256SUMS.sig"
+  verify_signature "$WORK_DIR/SHA256SUMS" "$WORK_DIR/SHA256SUMS.sig"
+  if [ -z "$VERSION" ]; then
+    VERSION=$(awk -v a="$ARCH" '{ f = $2; sub(/^\*/, "", f); s = "-linux-" a ".tar.gz"
+      if (substr(f, 1, 6) == "panel-" && substr(f, length(f) - length(s) + 1) == s) {
+        print substr(f, 7, length(f) - 6 - length(s)); exit } }' "$WORK_DIR/SHA256SUMS")
+    [ -n "$VERSION" ] || die "the newest release has no build for $ARCH"
+    valid_version "$VERSION" || die "unexpected version in SHA256SUMS: $VERSION"
+  fi
+  local name="panel-$VERSION-linux-$ARCH.tar.gz"
+  fetch "$RELEASE_URL/download/v$VERSION/$name" "$WORK_DIR/$name" || die "can't download $name"
+  TARBALL="$WORK_DIR/$name"
+  verify_tarball "$TARBALL" 1
+}
+
 obtain_release() {
   step "Getting the release"
+  [ -z "$VERSION" ] || valid_version "$VERSION" || die "--version looks wrong: $VERSION"
   WORK_DIR=$(mktemp -d /tmp/panel-install.XXXXXX)
   if [ -n "$TARBALL" ]; then
     [ -f "$TARBALL" ] || die "no such file: $TARBALL"
     verify_tarball "$TARBALL"
   else
-    [ -n "$RELEASE_URL" ] && [ -n "$VERSION" ] || die "give --tarball FILE, or --release-url URL and --version V"
-    local name="panel-$VERSION-linux-$ARCH.tar.gz"
-    fetch "$RELEASE_URL/$VERSION/$name" "$WORK_DIR/$name"
-    fetch "$RELEASE_URL/$VERSION/SHA256SUMS" "$WORK_DIR/SHA256SUMS"
-    fetch "$RELEASE_URL/$VERSION/SHA256SUMS.sig" "$WORK_DIR/SHA256SUMS.sig"
-    TARBALL="$WORK_DIR/$name"
-    verify_tarball "$TARBALL"
+    download_release
   fi
-  tar -xzf "$TARBALL" -C "$WORK_DIR"
-  local top; top=$(find "$WORK_DIR" -mindepth 1 -maxdepth 1 -type d -name 'panel-*' | head -n 1)
+  mkdir "$WORK_DIR/x"
+  tar -xzf "$TARBALL" -C "$WORK_DIR/x"
+  local top; top=$(find "$WORK_DIR/x" -mindepth 1 -maxdepth 1 -type d -name 'panel-*' | head -n 1)
   [ -n "$top" ] && [ -f "$top/VERSION" ] || die "the release archive has an unexpected layout"
   local tar_version; tar_version=$(cat "$top/VERSION")
+  valid_version "$tar_version" || die "unexpected version in the archive: $tar_version"
   [ -z "$VERSION" ] || [ "$VERSION" = "$tar_version" ] || die "asked for $VERSION but the archive is $tar_version"
   VERSION="$tar_version"
   local tar_arch; tar_arch=$(cat "$top/ARCH")
@@ -499,17 +541,21 @@ open_firewall() {
   warn "Cloud firewalls (security groups) are separate: allow TCP $PORT there too, or use the SSH tunnel below."
 }
 
-wait_healthy() {
-  have curl || { warn "curl not found; skipping the health check (see: panelctl status)"; return; }
-  local i
+# panel_ready: the API answers and reaches the helper, within the wait.
+panel_ready() {
+  local i body
   for ((i = 0; i < HEALTH_WAIT_SECONDS; i++)); do
-    if curl -ksf "https://127.0.0.1:$PORT$BASE_PATH/api/v1/liveness" >/dev/null 2>&1; then
-      ok "The panel answers"
-      return
-    fi
+    body=$(curl -ksf "https://127.0.0.1:$PORT$BASE_PATH/api/v1/health" 2>/dev/null || true)
+    [[ "$body" == *'"reachable":true'* ]] && return 0
     sleep 1
   done
-  warn "The panel did not answer within ${HEALTH_WAIT_SECONDS}s. Check: journalctl -u panel-api -u panel-helper"
+  return 1
+}
+
+wait_healthy() {
+  have curl || { warn "curl not found; skipping the health check (see: panelctl doctor)"; return; }
+  if panel_ready; then ok "The panel answers"
+  else warn "The panel did not answer within ${HEALTH_WAIT_SECONDS}s. Check: sudo panelctl doctor"; fi
 }
 
 print_summary() {
@@ -536,6 +582,227 @@ print_summary() {
 SUMMARY
 }
 
+# ───────────────────────── upgrade and repair ─────────────────────────
+
+INSTALLED_VERSION=""
+# Set once the upgrade has touched something, so a failure knows what to undo.
+SWITCHED=0
+DB_BACKUP=""
+
+# config_value KEY: first `KEY = value` in the config, quotes stripped (same
+# reader as panelctl; the installer writes one key per line).
+config_value() {
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$ETC_DIR/config.toml" | head -n 1
+}
+
+in_manifest() { grep -qxF -- "$1"$'\t'"$2" "$MANIFEST"; }
+
+# replace_file SRC DEST MODE: install or update one of the panel's own files.
+# A file that exists but isn't in the manifest belongs to someone else.
+replace_file() {
+  local src="$1" dest="$2" mode="$3"
+  if [ -e "$dest" ]; then
+    in_manifest file "$dest" || die "$dest exists and is not the panel's; refusing to overwrite it"
+    cmp -s "$src" "$dest" && return 0
+  else
+    in_manifest file "$dest" || record file "$dest"
+  fi
+  install -m "$mode" -o root -g root "$src" "$dest"
+}
+
+# sync_system_files: the PAM file, units and panelctl link as the current
+# release ships them.
+sync_system_files() {
+  replace_file "$OPT_DIR/current/share/pam.d-panel" "$PAM_FILE" 0644
+  replace_file "$OPT_DIR/current/share/panel-helper.service" "$UNIT_DIR/panel-helper.service" 0644
+  replace_file "$OPT_DIR/current/share/panel-api.service" "$UNIT_DIR/panel-api.service" 0644
+  if [ ! -L "$PANELCTL_LINK" ]; then
+    [ -e "$PANELCTL_LINK" ] && die "$PANELCTL_LINK exists and is not the panel's"
+    in_manifest link "$PANELCTL_LINK" || record link "$PANELCTL_LINK"
+    ln -s "$OPT_DIR/current/bin/panelctl" "$PANELCTL_LINK"
+  fi
+  systemctl daemon-reload
+}
+
+# switch_release V: repoint `current` atomically (rename over the old link).
+switch_release() {
+  ln -sfn "releases/$1" "$OPT_DIR/current.new"
+  mv -Tf "$OPT_DIR/current.new" "$OPT_DIR/current"
+}
+
+restart_panel() {
+  # A release that crash-looped hits systemd's start limit, and then even a
+  # rollback's restart is refused until the failure is cleared.
+  systemctl reset-failed panel-helper.service panel-api.service 2>/dev/null || true
+  # Only our own units. Restarting the helper ends every panel session.
+  systemctl restart panel-helper.service panel-api.service
+}
+
+# backup_db: with the API stopped, copy its SQLite files aside, so a new
+# release's migrations can be undone by restoring them.
+backup_db() {
+  systemctl stop panel-api.service
+  if [ ! -d "$STATE_DIR/backups" ]; then
+    record dir "$STATE_DIR/backups"
+    install -d -m 0700 -o root -g root "$STATE_DIR/backups"
+  fi
+  DB_BACKUP="$STATE_DIR/backups/$INSTALLED_VERSION"
+  rm -rf "$DB_BACKUP"
+  install -d -m 0700 -o root -g root "$DB_BACKUP"
+  local f
+  for f in "$API_DATA_DIR"/panel.db "$API_DATA_DIR"/panel.db-wal "$API_DATA_DIR"/panel.db-shm; do
+    [ -e "$f" ] && cp -a "$f" "$DB_BACKUP/"
+  done
+  ok "Database backed up to $DB_BACKUP"
+}
+
+restore_db() {
+  [ -n "$DB_BACKUP" ] && [ -d "$DB_BACKUP" ] || return 0
+  systemctl stop panel-api.service || true
+  rm -f "$API_DATA_DIR"/panel.db "$API_DATA_DIR"/panel.db-wal "$API_DATA_DIR"/panel.db-shm
+  # File by file: `cp -a backup/. data/` would also copy the backup folder's
+  # owner (root, 0700) onto the API's data folder and lock the API out.
+  local f
+  for f in "$DB_BACKUP"/panel.db*; do
+    [ -e "$f" ] && cp -a "$f" "$API_DATA_DIR"/
+  done
+}
+
+# rollback: back to the release that was running, with its database.
+rollback() {
+  trap - ERR
+  warn "Rolling back to $INSTALLED_VERSION"
+  if [ "$SWITCHED" = 1 ]; then
+    switch_release "$INSTALLED_VERSION"
+    sync_system_files || true
+  fi
+  restore_db || true
+  restart_panel || true
+  if panel_ready; then warn "Panel $INSTALLED_VERSION is running again; nothing was upgraded."
+  else warn "Panel $INSTALLED_VERSION did not come back either. Check: sudo panelctl doctor"; fi
+}
+
+# prune_releases: keep the running release and the one before it (for a
+# manual rollback); older ones and their database backups go.
+prune_releases() {
+  local d name
+  for d in "$OPT_DIR"/releases/*/; do
+    name=$(basename "$d")
+    [ "$name" = "$VERSION" ] || [ "$name" = "$INSTALLED_VERSION" ] || rm -rf -- "$d"
+  done
+  for d in "$STATE_DIR"/backups/*/; do
+    [ -d "$d" ] || continue
+    name=$(basename "$d")
+    [ "$name" = "$INSTALLED_VERSION" ] || rm -rf -- "$d"
+  done
+}
+
+do_upgrade() {
+  step "Upgrading $INSTALLED_VERSION → $VERSION"
+  trap 'rollback; die "the upgrade failed part-way and was rolled back"' ERR
+  local dest="$OPT_DIR/releases/$VERSION"
+  # Left over from an earlier failed upgrade, or an older release being
+  # reinstalled: never the running one, since VERSION differs from it.
+  rm -rf -- "$dest"
+  in_manifest dir "$dest" || record dir "$dest"
+  cp -a "$RELEASE_SRC" "$dest"
+  chown -R root:root "$dest"
+  chmod -R go-w "$dest"
+  ok "Release in $dest"
+  backup_db
+  SWITCHED=1
+  switch_release "$VERSION"
+  sync_system_files
+  restart_panel
+  trap - ERR
+  if ! panel_ready; then
+    warn "Panel $VERSION did not become healthy within ${HEALTH_WAIT_SECONDS}s"
+    rollback
+    die "upgrade to $VERSION failed; see: journalctl -u panel-api -u panel-helper"
+  fi
+  prune_releases
+  ok "Panel $VERSION is running (everyone was logged out)"
+  say "  Previous release kept for rollback: $OPT_DIR/releases/$INSTALLED_VERSION"
+}
+
+do_repair() {
+  step "Repairing Panel $INSTALLED_VERSION"
+  [ -L "$OPT_DIR/current" ] && [ -f "$OPT_DIR/current/VERSION" ] \
+    || die "the installed release is missing. Remove with: sudo $OPT_DIR/releases/*/bin/panelctl uninstall, then install again"
+  create_user
+  make_dir "$OPT_DIR" 0755 root:root
+  make_dir "$ETC_DIR" 0750 root:"$PANEL_USER"
+  make_dir "$ETC_DIR/tls" 0750 root:"$PANEL_USER"
+  make_dir "$STATE_DIR/api" 0700 "$PANEL_USER:$PANEL_USER"
+  chown root:"$PANEL_USER" "$ETC_DIR/config.toml"
+  chmod 0640 "$ETC_DIR/config.toml"
+  if [ -f "$ETC_DIR/tls/cert.pem" ] && [ -f "$ETC_DIR/tls/key.pem" ]; then
+    chown root:"$PANEL_USER" "$ETC_DIR/tls/key.pem" "$ETC_DIR/tls/cert.pem"
+    chmod 0640 "$ETC_DIR/tls/key.pem"
+    ok "Certificate present"
+  else
+    rm -f "$ETC_DIR/tls/cert.pem" "$ETC_DIR/tls/key.pem"
+    write_tls
+    warn "The certificate was missing and has been regenerated: its fingerprint changed"
+  fi
+  if [ ! -e "$STATE_DIR/claimed" ] && [ ! -f "$STATE_DIR/claim-token" ]; then
+    local tmp="$WORK_DIR/claim-token"
+    head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$tmp"
+    in_manifest file "$STATE_DIR/claim-token" || record file "$STATE_DIR/claim-token"
+    install -m 0600 -o root -g root "$tmp" "$STATE_DIR/claim-token"
+    warn "The panel is unclaimed and had no claim token; new token: $(cat "$STATE_DIR/claim-token")"
+  fi
+  sync_system_files
+  ok "PAM service, systemd units, panelctl"
+  systemctl enable panel-helper.service panel-api.service >/dev/null 2>&1
+  restart_panel
+  if panel_ready; then ok "The panel answers"
+  else die "the panel still doesn't answer after the repair. Check: journalctl -u panel-api -u panel-helper"; fi
+}
+
+# existing_install: a re-run on an installed server upgrades or repairs,
+# never installs a second copy.
+existing_install() {
+  INSTALLED_VERSION=$(cat "$OPT_DIR/current/VERSION" 2>/dev/null || echo unknown)
+  [ -f "$MANIFEST" ] || die "$OPT_DIR exists but there is no install manifest; it wasn't installed by this script"
+  [ -f "$ETC_DIR/config.toml" ] || die "$ETC_DIR/config.toml is missing; can't repair or upgrade. Remove with: sudo panelctl uninstall"
+  PORT=$(config_value port)
+  BASE_PATH=$(config_value base_path)
+  ok "Panel $INSTALLED_VERSION is installed (port $PORT)"
+  check_tools
+  # Upgrades and repairs are judged by the health check, which needs curl.
+  have curl || die "curl is needed to check the panel after a repair or upgrade; install it first"
+  if [ "$REPAIR" = 1 ]; then
+    WORK_DIR=$(mktemp -d /tmp/panel-install.XXXXXX)
+    step "Plan"
+    say "  Restore the panel's user, folders, permissions, PAM file, units and"
+    say "  panelctl from release $INSTALLED_VERSION, then restart panel-helper and"
+    say "  panel-api. Config, database and audit log are kept as they are."
+    [ "$DRY_RUN" = 1 ] && { say ""; say "Dry run: nothing was changed."; exit 0; }
+    confirm "Repair?"
+    do_repair
+    return
+  fi
+  check_disk
+  obtain_release
+  if [ "$VERSION" = "$INSTALLED_VERSION" ]; then
+    say ""
+    say "Panel $VERSION is already the installed release; nothing to upgrade."
+    say "Something broken? sudo panelctl repair     Checks: sudo panelctl doctor"
+    exit 0
+  fi
+  step "Plan"
+  say "  Upgrade $INSTALLED_VERSION → $VERSION:"
+  say "    install $OPT_DIR/releases/$VERSION and back up the database"
+  say "    switch $OPT_DIR/current, update the PAM file and units if they changed"
+  say "    restart panel-helper and panel-api (everyone is logged out)"
+  say "    roll back automatically if the new release isn't healthy in ${HEALTH_WAIT_SECONDS}s"
+  say "  Config, certificate, claim and audit log are kept. Nothing else is touched."
+  [ "$DRY_RUN" = 1 ] && { say ""; say "Dry run: nothing was changed."; exit 0; }
+  confirm "Upgrade?"
+  do_upgrade
+}
+
 # ───────────────────────── main ─────────────────────────
 
 cleanup() { [ -n "$WORK_DIR" ] && rm -rf "$WORK_DIR"; return 0; }
@@ -555,11 +822,10 @@ main() {
   check_arch
   check_systemd
   if already_installed; then
-    say ""
-    say "Panel is already installed ($(cat "$OPT_DIR/current/VERSION" 2>/dev/null || echo 'unknown version'))."
-    say "Check it with: sudo panelctl doctor     Remove it with: sudo panelctl uninstall"
+    existing_install
     exit 0
   fi
+  [ "$REPAIR" = 0 ] || die "--repair: the panel is not installed"
   check_leftover_data
   check_disk
   check_port
@@ -572,7 +838,7 @@ main() {
     say "Dry run: nothing was changed."
     exit 0
   fi
-  confirm
+  confirm "Install?"
   obtain_release
 
   step "Installing"

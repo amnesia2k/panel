@@ -20,6 +20,14 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker ps -q | xargs -r docker inspect -f 'container {{.Name}} started={{.State.StartedAt}}' | sort
 fi
 
+# PM2 apps (root's PM2, as fixture-vm.sh starts them): name, PID, start time.
+if command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+  PM2_HOME=/root/.pm2 pm2 jlist 2>/dev/null | node -e '
+    let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+      for (const p of JSON.parse(s || "[]")) console.log(`pm2 ${p.name} pid=${p.pid} started=${p.pm2_env.pm_uptime}`);
+    });' | sort
+fi
+
 ss -ltnH | awk '{print $4}' | sort -u | while read -r addr; do
   echo "listen $addr"
 done
