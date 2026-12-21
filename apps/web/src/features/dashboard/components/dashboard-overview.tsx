@@ -1,21 +1,16 @@
-import { Cpu, HardDrive, MemoryStick, Network, type LucideIcon } from "lucide-react";
-import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
+import { Panel, PanelBody } from "@/components/ui/panel";
 import { HealthPanels } from "@/features/health/components/health-panels";
+import { DiskUsage } from "@/features/monitoring/components/disk-usage";
+import { MetricCharts } from "@/features/monitoring/components/metric-charts";
+import { ProcessTable } from "@/features/monitoring/components/process-table";
+import { StatTiles } from "@/features/monitoring/components/stat-tiles";
+import { SystemSummary } from "@/features/monitoring/components/system-summary";
+import { useLiveMetrics } from "@/features/monitoring/monitoring-hooks";
 
-interface MetricPlaceholder {
-  title: string;
-  icon: LucideIcon;
-}
-
-const METRICS: readonly MetricPlaceholder[] = [
-  { title: "CPU", icon: Cpu },
-  { title: "Memory", icon: MemoryStick },
-  { title: "Disk", icon: HardDrive },
-  { title: "Network", icon: Network },
-];
-
-/** The dashboard: panel health now, live metrics from phase 2. */
+/** The dashboard: the server's numbers now and over time, and the panel's own health. */
 export function DashboardOverview() {
+  const live = useLiveMetrics();
+
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <div>
@@ -23,18 +18,27 @@ export function DashboardOverview() {
         <p className="text-sm text-muted-foreground">Your server's health at a glance.</p>
       </div>
 
-      <HealthPanels />
+      {live.available === false ? (
+        <Panel aria-label="Monitoring unavailable">
+          <PanelBody className="pt-5">
+            <p className="text-sm text-muted-foreground">
+              The panel can't read this machine's metrics: monitoring needs a Linux server with /proc.
+            </p>
+          </PanelBody>
+        </Panel>
+      ) : (
+        <>
+          <StatTiles snapshot={live.latest} />
+          <MetricCharts live={live} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <DiskUsage filesystems={live.latest?.filesystems} />
+            <SystemSummary />
+          </div>
+          <ProcessTable />
+        </>
+      )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {METRICS.map(({ title, icon: Icon }) => (
-          <Panel key={title} className="border-dashed">
-            <PanelHeader title={title} icon={<Icon className="h-4 w-4" aria-hidden />} />
-            <PanelBody>
-              <p className="text-sm text-muted-foreground">Live charts arrive in phase 2.</p>
-            </PanelBody>
-          </Panel>
-        ))}
-      </div>
+      <HealthPanels />
     </div>
   );
 }

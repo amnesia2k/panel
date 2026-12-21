@@ -40,6 +40,8 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-ink: var(--ink);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
 }
 
 :root {
@@ -60,6 +62,9 @@
   --danger: #b4232f; /* 6.5:1 on surface, 5.4:1 on danger-soft */
   --danger-soft: #fbe5e6;
   --ink: #16181d;
+  /* Chart series (dataviz validator: lightness, chroma, CVD ΔE 23.1, 3:1 on surface). */
+  --series-1: #13a58e; /* teal: received, reads, the single series */
+  --series-2: #6a4ce2; /* violet: sent, writes */
 }
 
 .dark {
@@ -80,6 +85,9 @@
   --danger: #ff7b83; /* 7.2:1 on surface, 6.4:1 on danger-soft */
   --danger-soft: #3a1619;
   --ink: #16181d;
+  /* Stepped for the dark surface, not flipped (validator: CVD ΔE 14.7, in the dark band). */
+  --series-1: #1fae90;
+  --series-2: #9887ef;
 }
 
 /* ─── Base ─────────────────────────────────────────────── */
