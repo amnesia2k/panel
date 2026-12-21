@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { AuthModule } from './app/auth/auth.module';
 import { MonitoringModule } from './app/monitoring/monitoring.module';
+import { RealtimeModule } from './app/realtime/realtime.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -20,6 +21,7 @@ export class AppModule {
         DbModule,
         AuthModule,
         MonitoringModule,
+        RealtimeModule,
       ],
       controllers: [AppController],
       providers: [AppService],

@@ -58,6 +58,27 @@ The sampler reads every 60 s, and every 2 s while a live client is
 subscribed. History keeps one point a minute for 24 hours, each averaged over
 its whole minute.
 
+### Live socket
+
+`GET <base>/api/v1/live` with a WebSocket upgrade. Push-only: changes still
+go through REST.
+
+- **Handshake:** needs the session cookie (else HTTP 401, code 1001) and an
+  `Origin` equal to the panel's host (else 403, code 1008; browsers always
+  send it). The IP allowlist applies as on every request. The socket does
+  not extend the session: it closes when the session ends.
+- **Client → server** (text, at most 1 KiB, at most 20 per 10 s):
+  `{ "type": "subscribe" | "unsubscribe", "topic": "metrics.live" }`.
+  Anything else is answered with `{ "type": "error", "message" }`.
+- **Server → client:** `{ "type": "event", "topic": "metrics.live", "data": <snapshot> }`
+  every 2 s, plus the latest snapshot right after subscribing. The snapshot
+  has the same shape as `GET /metrics/current`.
+- **Close codes:** `4001` session ended (go to login) · `1001` panel
+  restarting (reconnect) · `1013` too many sockets (8 per session, 100 in
+  all; reconnect later) · `1008` bad behaviour (flooding).
+- Every 30 s the server pings (sockets that never answer are dropped) and
+  re-checks each session.
+
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
 

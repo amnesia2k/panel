@@ -75,6 +75,16 @@ describe('SessionsService', () => {
     await expect(service.resolve(created.cookieValue)).resolves.toBeUndefined();
   });
 
+  it('checks a session for long-lived sockets without extending it', () => {
+    const { service, created, setNow, repo } = setup();
+    setNow(later(SESSION_IDLE_MS - 1));
+    expect(service.isActive(created.session.idHash)).toBe(true);
+    expect(repo.findByIdHash(created.session.idHash)?.lastSeenAt).toEqual(T0);
+    setNow(later(SESSION_IDLE_MS));
+    expect(service.isActive(created.session.idHash)).toBe(false);
+    expect(service.isActive('unknown')).toBe(false);
+  });
+
   it('never outlives the helper ticket', () => {
     const { service } = setup();
     const { session } = service.create({

@@ -3,6 +3,7 @@ import helmet from '@fastify/helmet';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { LiveGateway } from '../app/realtime/gateway/live.gateway';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
 import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
@@ -75,6 +76,10 @@ export async function configureApp(
   app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
 
   app.enableShutdownHooks();
+
+  // After the cookie plugin (the handshake reads the session cookie) and
+  // before the web app, whose catch-all route would otherwise answer it.
+  await app.get(LiveGateway).register(app, config.server.base_path);
 
   await serveWebApp(app, config);
 }
