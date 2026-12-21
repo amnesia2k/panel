@@ -73,7 +73,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
 - [x] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
 - [ ] Idempotency: a re-run detects the existing install and offers repair or upgrade, never a second copy (today it detects the install, or data kept by `uninstall --keep-data`, and stops with a clear message)
-- [ ] Trim the release tarball (156 MB today: the API's production `node_modules` still carries the web app's dependencies)
+- [x] Trim the release tarball: 156 MB → 58 MB by installing only the API's production dependencies in a clean stage
 - [x] Never call apt unless `--allow-apt` is given, and then use `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`
 
 ### panelctl CLI

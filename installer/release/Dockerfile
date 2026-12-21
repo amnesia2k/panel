@@ -48,7 +48,20 @@ COPY apps/web apps/web
 RUN cd packages/protocol && bun run build \
  && cd /src/apps/api && bun run build \
  && cd /src/apps/web && bun run build
-RUN bun install --frozen-lockfile --production
+
+# ── the API's production dependencies only ──
+# A fresh stage, because `bun install --production` on top of a full install
+# prunes nothing: the tarball carried turbo, TypeScript, ESLint and the whole
+# web toolchain (470 MB unpacked). The filter skips the web app and the root
+# devDependencies; the web app ships as static files.
+FROM ${BUN_IMAGE} AS prod-deps
+WORKDIR /src
+COPY package.json bun.lock bunfig.toml ./
+COPY packages/protocol/package.json packages/protocol/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/helper/package.json apps/helper/
+RUN bun install --frozen-lockfile --production --ignore-scripts --filter @panel/api
 
 # ── private Node runtime ──
 FROM ${UBUNTU_IMAGE} AS node
@@ -79,15 +92,17 @@ COPY installer/panelctl bin/panelctl
 COPY --from=node /out/node runtime/node
 # bun's isolated install links packages with relative symlinks, so the
 # workspace layout is kept as-is.
-COPY --from=app /src/node_modules api/node_modules
-COPY --from=app /src/packages/protocol api/packages/protocol
-COPY --from=app /src/apps/api api/apps/api
+COPY --from=prod-deps /src/node_modules api/node_modules
+COPY --from=prod-deps /src/apps/api/node_modules api/apps/api/node_modules
+COPY --from=app /src/packages/protocol/package.json api/packages/protocol/package.json
+COPY --from=app /src/packages/protocol/dist api/packages/protocol/dist
+COPY --from=app /src/apps/api/package.json api/apps/api/package.json
+COPY --from=app /src/apps/api/dist api/apps/api/dist
 COPY --from=app /src/apps/web/dist web
 COPY installer/systemd/panel-helper.service installer/systemd/panel-api.service installer/files/pam.d-panel share/
 COPY LICENSE ./
 RUN set -eu; \
     echo "${VERSION}" > VERSION; echo "${TARGETARCH}" > ARCH; \
-    rm -rf api/apps/api/src api/apps/api/node_modules/.cache; \
     chmod 0755 bin/panel-helper bin/panelctl runtime/node/bin/node; \
     mkdir -p /dist; \
     tar --owner=0 --group=0 --numeric-owner -C /stage -czf "/dist/panel-${VERSION}-linux-${TARGETARCH}.tar.gz" "panel-${VERSION}"
