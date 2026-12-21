@@ -28,7 +28,7 @@ umask 022
 # Ed25519 public key (PEM) that signs SHA256SUMS of every release. The
 # private half lives only in the repository's GitHub Actions secrets.
 readonly RELEASE_PUBKEY_PEM="-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAQJxVu1mzLYHUR20KQR/h1wwcrzYt8UDizxeJHRErYas=
+MCowBQYDK2VwAyEACYsgcIcqEU1KiXFJ3BtMY0RmkG/dFudyuP9HIQeeXa8=
 -----END PUBLIC KEY-----"
 # GitHub Releases of the project: <base>/download/v<version>/<file> and
 # <base>/latest/download/<file>.
