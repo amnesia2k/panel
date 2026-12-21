@@ -42,6 +42,22 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
 
+### Monitoring
+
+Any logged-in user (viewer or admin) may read these. The API reads `/proc`
+and `/sys` itself; only `system.info` goes through the helper.
+
+| Method | Path | Auth | Query | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/metrics/current` | session | | `{ available, snapshot }`: `available` is false when `/proc` can't be read (not Linux); `snapshot` is null for ~2 s after start. Snapshot: `{ at, intervalSeconds, cpu: { percent, iowaitPercent, stealPercent, cores[] }, memory: { totalBytes, availableBytes, usedBytes, swapTotalBytes, swapUsedBytes }, load: { one, five, fifteen }, uptimeSeconds, network: { rxBytesPerSecond, txBytesPerSecond, interfaces[] }, diskIo: { readBytesPerSecond, writeBytesPerSecond }, filesystems[] }` |
+| GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h` (default `1h`) | `{ range, resolutionSeconds: 60, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing |
+| GET | `/api/v1/processes` | session | `sort=cpu\|memory` (default `cpu`), `limit=1..50` (default 15) | `{ processes: [{ pid, name, user, state, cpuPercent, memoryBytes, memoryPercent, command }], total, restricted }`: `cpuPercent` is per core like top (one busy core = 100); `restricted` means `/proc` has `hidepid` and the list is partial |
+| GET | `/api/v1/system/info` | session | | `{ hostname, os, kernel, arch, virtualization, cpuModel, cpuCount, memoryTotalBytes, bootedAt, addresses: [{ address, family, isPublic }] }`. Without the helper, `virtualization` is `"unknown"` |
+
+The sampler reads every 60 s, and every 2 s while a live client is
+subscribed. History keeps one point a minute for 24 hours, each averaged over
+its whole minute.
+
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
 

@@ -30,4 +30,23 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX sessions_username ON sessions (username);
     `,
   },
+  {
+    id: 2,
+    name: 'metric history',
+    // One narrow row per metric per minute (TODO.md › Phase 2). No CHECK on
+    // metric: SQLite can't change a CHECK without rebuilding the table, and
+    // new metrics are added often; the repository skips names it doesn't know.
+    // The key starts with (server_id, ts) so chart reads walk it in order;
+    // metrics_ts serves the retention delete, which spans every server.
+    sql: `
+      CREATE TABLE metrics (
+        server_id TEXT NOT NULL,
+        ts        INTEGER NOT NULL,
+        metric    TEXT NOT NULL,
+        value     REAL NOT NULL,
+        PRIMARY KEY (server_id, ts, metric)
+      ) STRICT, WITHOUT ROWID;
+      CREATE INDEX metrics_ts ON metrics (ts);
+    `,
+  },
 ];
