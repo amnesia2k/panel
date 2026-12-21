@@ -87,8 +87,8 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (`installer/test/fixture-vm.sh`, run on GitHub's runner VMs). The Debian containers carry nginx, redis, a systemd app and active UFW
 - [x] `snapshot.sh`: record PIDs and start times of all non-panel services, container `StartedAt` values, `ss` connection counts, `nginx -T` hash, `/etc/docker/daemon.json` hash, `ufw status` output, and `dpkg -l` hash
 - [x] Test: snapshot, install, snapshot, compare (only additions owned by the panel are allowed). Repeat for uninstall, where the result must match the original snapshot
-- [ ] Run on Ubuntu 22.04, Ubuntu 24.04, Debian 12, and Debian 13
-- [ ] **Exit:** install, log in, and uninstall on every fixture with zero diffs
+- [x] Run on Ubuntu 22.04, Ubuntu 24.04, Debian 12, and Debian 13 (plus Ubuntu 24.04 on arm64), in CI on every change (`.github/workflows/install-test.yml`)
+- [x] **Exit:** install, log in, and uninstall on every fixture with zero diffs (also upgrade, rollback of a broken upgrade, and repair). First green run: PR #1, 2026-12-21
 
 ---
 
