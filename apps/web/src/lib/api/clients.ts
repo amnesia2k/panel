@@ -38,6 +38,11 @@ export function setSessionExpiredHandler(handler: SessionExpiredHandler): void {
   onSessionExpired = handler;
 }
 
+/** For non-HTTP channels (the live socket) that learn the session ended. */
+export function notifySessionExpired(): void {
+  onSessionExpired?.();
+}
+
 api.interceptors.response.use(undefined, (error: unknown) => {
   if (isAxiosError(error) && error.response?.status === 401 && hasCode(error.response.data, API_ERROR_CODES.unauthorized)) {
     onSessionExpired?.();

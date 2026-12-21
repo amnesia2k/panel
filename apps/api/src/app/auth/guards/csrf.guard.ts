@@ -6,6 +6,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import type { SessionRequest } from '../../../common/auth/request-session';
+import { isSameOrigin } from '../../../common/auth/same-origin.util';
 import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
 import { CSRF_HEADER } from '../auth.constants';
 import { safeEqual } from '../domain/tokens';
@@ -30,7 +31,7 @@ export class CsrfGuard implements CanActivate {
     if (SAFE_METHODS.has(request.method)) return true;
 
     const origin = request.headers.origin;
-    if (origin !== undefined && !sameHost(origin, request.host)) {
+    if (origin !== undefined && !isSameOrigin(origin, request.host)) {
       throw rejected('Cross-site request blocked.');
     }
 
@@ -43,14 +44,6 @@ export class CsrfGuard implements CanActivate {
       );
     }
     return true;
-  }
-}
-
-function sameHost(origin: string, host: string): boolean {
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
   }
 }
 

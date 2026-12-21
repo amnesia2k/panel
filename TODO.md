@@ -94,13 +94,13 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 
 ## Phase 2: Monitoring
 
-- [ ] Sampler service in the API: CPU (total and per core from `/proc/stat`), memory and swap (`/proc/meminfo`), load and uptime, network (`/proc/net/dev`), disk I/O (`/proc/diskstats`), filesystems (`statfs` on real mounts, skipping tmpfs/overlay/squashfs)
-- [ ] Adaptive rate: 2 s while any WebSocket client is subscribed, 60 s otherwise
-- [ ] WebSocket gateway with topic subscriptions (`metrics.live`), auth from the session cookie, and an Origin check
-- [ ] Process list: top N by CPU and memory from `/proc/<pid>`, handling `hidepid` mounts gracefully
-- [ ] System info: OS, kernel, hostname, virtualization (`systemd-detect-virt` through the helper), public IPs
-- [ ] History table `metrics(server_id, ts, metric, value)`, with 24 h at 60 s resolution in this phase
-- [ ] Dashboard UI: uPlot live charts (CPU, memory, network, disk I/O), disk usage bars, load and uptime tiles, process table
+- [x] Sampler service in the API: CPU (total and per core from `/proc/stat`), memory and swap (`/proc/meminfo`), load and uptime, network (`/proc/net/dev`), disk I/O (`/proc/diskstats`), filesystems (`statfs` on real mounts, skipping tmpfs/overlay/squashfs)
+- [x] Adaptive rate: 2 s while any WebSocket client is subscribed, 60 s otherwise
+- [x] WebSocket gateway with topic subscriptions (`metrics.live`), auth from the session cookie, and an Origin check
+- [x] Process list: top N by CPU and memory from `/proc/<pid>`, handling `hidepid` mounts gracefully
+- [x] System info: OS, kernel, hostname, virtualization (`systemd-detect-virt` through the helper), public IPs
+- [x] History table `metrics(server_id, ts, metric, value)`, with 24 h at 60 s resolution in this phase
+- [x] Dashboard UI: uPlot live charts (CPU, memory, network, disk I/O) with 1/6/24 h history and a table view, disk usage bars, load and uptime tiles, process table, hostname in the top bar. Falls back to polling while the socket is down
 - [ ] Measure the panel's own CPU and memory on a 1 vCPU / 1 GB VPS and confirm the budgets in `PLAN.md` section 2.4
 - [ ] **Exit:** 2 weeks of daily use on your own servers, with gaps logged as issues
 
@@ -239,7 +239,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
 - [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
-  - [ ] Make the repository public, or downloads need a GitHub login
+  - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)
 - [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta

@@ -133,6 +133,19 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     return { ...session, lastSeenAt: now };
   }
 
+  /**
+   * Whether a session is still live, without counting this as activity.
+   * Long-lived connections (the live dashboard socket) re-check with this,
+   * so a forgotten open tab still logs out after 30 idle minutes.
+   */
+  isActive(idHash: string): boolean {
+    const session = this.sessions.findByIdHash(idHash);
+    return (
+      session !== undefined &&
+      !isSessionExpired(session, this.now(), SESSION_IDLE_MS)
+    );
+  }
+
   destroy(idHash: string): void {
     this.sessions.delete(idHash);
   }

@@ -16,6 +16,23 @@ sudo bash install.sh
 
 It only adds its own files, user, two services and (if UFW is active) one firewall rule. Afterwards: `sudo panelctl status`, `sudo panelctl update`, `sudo panelctl repair`, `sudo panelctl uninstall`.
 
+Options: `--port 9443` (default 8443), `--path /p-mypanel` (default: a random `/p-` plus 6 hex characters; lowercase letters, digits and dashes only). Run `sudo bash install.sh --help` for the rest.
+
+### After installing
+
+The installer ends by printing everything you need. To see the URL again: `sudo panelctl url`.
+
+- **URL:** `https://<server-ip>:8443/p-xxxxxx/`. The random path keeps port scanners off the login page.
+- **Certificate:** self-signed, so the browser warns. Compare the SHA-256 fingerprint the installer printed with the one the browser shows.
+- **First login:** paste the claim token the installer printed. Lost it? `sudo panelctl reset-token`.
+- **Who can log in:** a server account with a password (PAM, not SSH keys; set one with `sudo passwd <user>` if you only use keys). Members of `sudo` get the admin role. Root may log in only to claim a fresh install; `sudo panelctl allow-root on` changes that.
+- **Firewall:** the installer opens the port only when UFW is active. A cloud provider's firewall (Hetzner, DigitalOcean, AWS…) you open yourself, or skip it with an SSH tunnel, which exposes nothing:
+
+  ```bash
+  ssh -L 8443:127.0.0.1:8443 <user>@<server-ip>
+  # then open https://127.0.0.1:8443/p-xxxxxx/ on your own computer
+  ```
+
 - **Plan and design:** [PLAN.md](PLAN.md)
 - **Implementation checklist:** [TODO.md](TODO.md)
 - **Original concept:** [docs/original-design.md](docs/original-design.md)
