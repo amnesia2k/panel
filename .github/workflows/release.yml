@@ -1,0 +1,98 @@
+name: Release
+
+# Push a tag like v0.2.0 (or v0.2.0-rc.1 for a pre-release) to publish a
+# GitHub Release: tarballs for amd64 and arm64, SHA256SUMS signed with the
+# release key, and install.sh. Installed panels find it through
+# releases/latest (pre-releases are skipped there).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Actions are pinned to commit SHAs (tag in the comment), as in ci.yml.
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - name: Build the release tarball
+        run: bun installer/release/build.mjs "${GITHUB_REF_NAME#v}" ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/release/*/panel-*.tar.gz
+
+  # The same install test as every push, on the exact tarball being shipped.
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - run: sh installer/test/run-install-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          path: out
+          merge-multiple: true
+      - name: Collect the files
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p publish
+          find out -name "panel-$version-linux-*.tar.gz" -exec cp {} publish/ \;
+          [ "$(ls publish | wc -l)" = 2 ] || { echo "expected 2 tarballs for $version"; ls -R out; exit 1; }
+          cp installer/install.sh publish/install.sh
+          (cd publish && sha256sum panel-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+      - name: Sign SHA256SUMS
+        env:
+          PANEL_SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}
+        run: |
+          set -eu
+          [ -n "$PANEL_SIGNING_KEY" ] || { echo "PANEL_SIGNING_KEY secret is not set"; exit 1; }
+          key="$RUNNER_TEMP/release.key"
+          (umask 077 && printf '%s\n' "$PANEL_SIGNING_KEY" > "$key")
+          openssl pkeyutl -sign -inkey "$key" -rawin -in publish/SHA256SUMS -out publish/SHA256SUMS.sig
+          shred -u "$key"
+      - name: The signature verifies with the key in install.sh
+        # Guards against a rotated secret that installers don't know about.
+        run: |
+          set -eu
+          sed -n '/-----BEGIN PUBLIC KEY-----/,/-----END PUBLIC KEY-----/p' installer/install.sh \
+            | sed 's/^readonly RELEASE_PUBKEY_PEM="//; s/"$//' > "$RUNNER_TEMP/release.pub"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/release.pub" -rawin \
+            -in publish/SHA256SUMS -sigfile publish/SHA256SUMS.sig
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" publish/* --verify-tag --generate-notes \
+            --title "Panel ${GITHUB_REF_NAME#v}" $prerelease

@@ -2,7 +2,19 @@
 
 A self-hosted control panel for a single Linux server. Install it with one command on a fresh VPS **or on a server that is already in production**, then set the server up, deploy apps, and monitor everything from the browser.
 
-> Status: early development (Phase 1 — install, log in, uninstall). Not ready for real servers yet: releases are not signed or hosted yet.
+> Status: early development (end of Phase 1 — install, log in, update, uninstall). It does nothing useful on a server yet: monitoring (Phase 2) and setup (Phase 3) come next.
+
+## Install
+
+On Ubuntu 22.04/24.04 or Debian 12/13 (amd64 or arm64), as root:
+
+```bash
+curl -fsSL https://github.com/amnesia2k/panel/releases/latest/download/install.sh -o install.sh
+sudo bash install.sh --dry-run   # what it would do; changes nothing
+sudo bash install.sh
+```
+
+It only adds its own files, user, two services and (if UFW is active) one firewall rule. Afterwards: `sudo panelctl status`, `sudo panelctl update`, `sudo panelctl repair`, `sudo panelctl uninstall`.
 
 - **Plan and design:** [PLAN.md](PLAN.md)
 - **Implementation checklist:** [TODO.md](TODO.md)
@@ -62,7 +74,13 @@ Other commands:
 
 The design system is at `/panel/dev/components` in development (never in a production build unless `VITE_SHOW_DEV_ROUTES=1`).
 
-## Building and testing a release
+## Releasing
+
+Push a tag (`git tag v0.2.0 && git push origin v0.2.0`; `v0.2.0-rc.1` makes a pre-release). [`release.yml`](.github/workflows/release.yml) builds both architectures, runs the install test on the tarball, signs `SHA256SUMS` with the `PANEL_SIGNING_KEY` secret, checks the signature against the public key in `install.sh`, and publishes the GitHub Release. Installed panels pick it up with `panelctl update`.
+
+The signing key exists only in that secret. If it is ever lost or leaked: generate a new pair (`openssl genpkey -algorithm ed25519`), replace the secret and the public key in `install.sh`, and tell existing installs to update with the new `install.sh` (the old one won't trust the new key).
+
+## Building and testing a release locally
 
 ```bash
 bun installer/release/build.mjs 0.1.0 amd64   # → dist/release/0.1.0/ (tarball + SHA256SUMS)

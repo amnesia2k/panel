@@ -62,7 +62,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Detection: nginx, docker, pm2, ufw (active/inactive), firewalld, nftables, certbot, and existing panels (Cockpit :9090, Webmin :10000, aaPanel, CloudPanel)
 - [x] Plan printout plus `--dry-run`, `--yes`, `--port`, `--path`, `--version` (also `--tarball`, `--sha256`, `--release-url`, `--force-os`)
 - [x] Download the tarball, verify the SHA-256 checksum and signature, abort on mismatch. The signature is Ed25519 over `SHA256SUMS`, checked with `openssl` (already on every server) instead of minisign
-  - [ ] Generate the real release signing key and set the public key and release URL in `install.sh` (both empty today, so only `--tarball --sha256` installs work)
+  - [x] Real release signing key (private half only in the `PANEL_SIGNING_KEY` Actions secret), its public key and the GitHub Releases URL in `install.sh`
 - [x] Write the manifest **before** each step (`/var/lib/panel/install-manifest`, one tab-separated `kind value` line per change, so bash can read it without jq)
 - [x] Create the `panel` system user (`--system --no-create-home --shell /usr/sbin/nologin`)
 - [x] Unpack to `/opt/panel/releases/<v>`, point the `current` symlink, set up the private Node runtime
@@ -72,7 +72,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] `systemctl daemon-reload && systemctl enable --now panel-helper panel-api`, touching no other unit
 - [x] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
 - [x] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
-- [ ] Idempotency: a re-run detects the existing install and offers repair or upgrade, never a second copy (today it detects the install, or data kept by `uninstall --keep-data`, and stops with a clear message)
+- [x] Idempotency: a re-run on an installed server upgrades to the newest release, says "nothing to upgrade" on the same one, or with `--repair` restores the panel's files and services. Installing over data kept by `uninstall --keep-data` still stops with a clear message
 - [x] Trim the release tarball: 156 MB → 58 MB by installing only the API's production dependencies in a clean stage
 - [x] Never call apt unless `--allow-apt` is given, and then use `DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l`
 
@@ -84,7 +84,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Remove the UFW rule only if the manifest says the panel added it
 
 ### Zero-disruption test harness (release gate)
-- [ ] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (driven by a script so it is reproducible). Started as a systemd Debian 12 container (`installer/test/`) with nginx, redis, a systemd app and active UFW; Docker, Postgres and PM2 need a real VM
+- [x] Fixture VM provisioning: nginx with a site, postgres, redis, docker with 3 containers, and a pm2 app (`installer/test/fixture-vm.sh`, run on GitHub's runner VMs). The Debian containers carry nginx, redis, a systemd app and active UFW
 - [x] `snapshot.sh`: record PIDs and start times of all non-panel services, container `StartedAt` values, `ss` connection counts, `nginx -T` hash, `/etc/docker/daemon.json` hash, `ufw status` output, and `dpkg -l` hash
 - [x] Test: snapshot, install, snapshot, compare (only additions owned by the panel are allowed). Repeat for uninstall, where the result must match the original snapshot
 - [ ] Run on Ubuntu 22.04, Ubuntu 24.04, Debian 12, and Debian 13
@@ -237,8 +237,9 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] Audit log viewer
 - [ ] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
 - [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
-- [ ] `panelctl update`: verify signature, install into a new release directory, migrate a copy of the database, swap the symlink, health check, automatic rollback
-- [ ] Release pipeline: reproducible tarballs per architecture, SHA256SUMS, minisign signature, and a hosted `get.<domain>` install script
+- [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
+- [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
+  - [ ] Make the repository public, or downloads need a GitHub login
 - [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta

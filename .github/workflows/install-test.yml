@@ -1,0 +1,98 @@
+name: Install test
+
+# The release gate from TODO.md: install, log in, upgrade, roll back, repair
+# and uninstall must leave everything that isn't the panel's untouched.
+# Debian 12 and 13 run in a systemd container; Ubuntu 22.04 and 24.04
+# (amd64 and arm64) run on the runner VM itself, next to Nginx, Postgres,
+# Redis, Docker containers and a PM2 app.
+on:
+  push:
+    branches: [master]
+    paths:
+      - installer/**
+      - apps/**
+      - packages/**
+      - bun.lock
+      - .github/workflows/install-test.yml
+  pull_request:
+    paths:
+      - installer/**
+      - apps/**
+      - packages/**
+      - bun.lock
+      - .github/workflows/install-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Actions are pinned to commit SHAs (tag in the comment), as in ci.yml.
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - name: Build the release tarball
+        run: bun installer/release/build.mjs 0.0.0-ci.${{ github.run_number }} ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/release/*/panel-*.tar.gz
+          retention-days: 7
+
+  container:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Install test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-install-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  vm:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, arch: amd64 }
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/ci
+      - name: PM2 for the fixture app
+        run: bun install -g pm2@7.1.4
+      - name: Workloads the panel must not disturb
+        run: sudo sh installer/test/fixture-vm.sh "$HOME/.bun/bin/pm2"
+      - name: Install test on this VM
+        env:
+          TARGET: local
+          # Units the runner starts and stops on its own (timers, on-demand
+          # D-Bus services); they change between snapshots without the panel.
+          SNAPSHOT_IGNORE: "^service (apt-daily|apt-daily-upgrade|man-db|packagekit|fwupd|udisks2|motd-news|update-notifier|systemd-hostnamed|systemd-timedated|systemd-localed|php[0-9.]*-fpm)"
+        run: sh installer/test/run-install-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
