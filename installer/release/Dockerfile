@@ -62,6 +62,18 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/helper/package.json apps/helper/
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter @panel/api
+# Drop what never runs on the server, to stay inside the disk budget
+# (PLAN.md 2.4): source maps, TypeScript sources and type definitions, docs,
+# and each package's own test folder (at the package root only, so a
+# runtime module that happens to be called "test" deeper down survives).
+# Licence files are kept. Saves about 45 MB.
+RUN set -eu; \
+    find /src/node_modules -type f \( -name '*.map' -o -name '*.ts' -o -name '*.mts' -o -name '*.cts' \
+      -o \( -iname '*.md' ! -iname 'licen[cs]e*' ! -iname 'copying*' ! -iname 'notice*' \) \) -delete; \
+    find /src/node_modules/.bun -mindepth 4 -maxdepth 4 -type d -path '*/node_modules/*/test*' \
+      \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +; \
+    find /src/node_modules/.bun -mindepth 5 -maxdepth 5 -type d -path '*/node_modules/@*/*/test*' \
+      \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
 
 # ── private Node runtime ──
 FROM ${UBUNTU_IMAGE} AS node
@@ -70,7 +82,7 @@ ARG NODE_VERSION=22.24.0
 ARG NODE_SHA256_amd64=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 ARG NODE_SHA256_arm64=2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl xz-utils \
+ && apt-get install -y --no-install-recommends binutils ca-certificates curl xz-utils \
  && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     case "$TARGETARCH" in amd64) arch=x64; sha="$NODE_SHA256_amd64" ;; arm64) arch=arm64; sha="$NODE_SHA256_arm64" ;; *) exit 1 ;; esac; \
@@ -80,6 +92,9 @@ RUN set -eu; \
     tar -xJf /tmp/node.txz -C /tmp; \
     # Only the binary and its licence: npm/npx/corepack are never used.
     cp "/tmp/node-v${NODE_VERSION}-linux-${arch}/bin/node" /out/node/bin/node; \
+    # Debug symbols are for profiling Node itself, never used here: 17 MB.
+    # Stripped after the checksum check, so the download is still verified.
+    strip /out/node/bin/node; \
     cp "/tmp/node-v${NODE_VERSION}-linux-${arch}/LICENSE" /out/node/LICENSE
 
 # ── assemble panel-<version>/ and the tarball ──

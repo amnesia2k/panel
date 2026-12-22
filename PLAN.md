@@ -93,6 +93,33 @@ Browser ──HTTPS + WSS (:8443)──▶ panel-api  (Node 22 LTS, user "panel"
 
 systemd limits as in the original design: `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle` on the API.
 
+**Measured (v0.2.1, 2026-12-22)** in the dev container limited to 1 vCPU and
+1 GB, with 250 extra processes so the process list has real work, and a
+simulated open dashboard (live socket, processes and health every 5 s,
+history every minute) for 30 minutes:
+
+| Component | Idle (no viewer) | Dashboard open (30 min) | Budget |
+|---|---|---|---|
+| panel-api memory | 99 MiB | 100 → 109 MiB, flat after ~15 min | ≤ 150 MB ✓ |
+| panel-api CPU | 0.02% of a core | 0.95% of a core | — |
+| panel-helper memory | 7 MiB | 7 → 9 MiB | ≤ 20 MB ✓ |
+| panel-helper CPU | 0% | 0.07% of a core | — |
+| Release on disk | 143 MB (Node 103, API deps 36, helper + panelctl 4, web 1) | | ≤ 150 MB ✓ |
+| History database | 0.8 MiB for a full 24 h | | — |
+
+Notes:
+- Each password check briefly lifts the helper to ~24 MiB: Debian and
+  Ubuntu hash passwords with yescrypt, which uses 16 MiB per check by design
+  (`sshd` and `sudo` pay the same). It is handed back right away.
+- Disk was 208 MB in v0.2.0. Node's official binary is 119 MB with debug
+  symbols (the ~90 MB estimate above was low); the release now strips it
+  and drops source maps, TypeScript sources, docs and test folders from the
+  API's dependencies. Upgrades keep the previous release for rollback, so
+  expect about twice that under `/opt/panel`.
+- Still to confirm on a real 1 vCPU / 1 GB VPS (`sudo panelctl status` shows
+  memory and disk), and to watch over the two weeks of use: the helper's
+  slow climb from 7 to 9 MiB, in case it doesn't level off.
+
 ---
 
 ## 3. Tech stack (decided)

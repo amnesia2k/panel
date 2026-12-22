@@ -33,7 +33,7 @@ as `panelctl update`). You never need to uninstall to upgrade.
 
 | Command | What it does |
 |---|---|
-| `sudo panelctl status` | Services, version, whether it's claimed, URL |
+| `sudo panelctl status` | Services with their memory, version, whether it's claimed, URL, and disk used by releases and data |
 | `sudo panelctl url` | The panel's URL again |
 | `sudo panelctl doctor` | Health checks, with a hint for each failure (services, socket, certificate expiry, claim) |
 | `sudo panelctl reset-token` | New claim token; the next login must use it (re-opens first login) |

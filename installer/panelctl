@@ -60,10 +60,20 @@ cmd_status() {
   say "${BOLD}Panel $(cat "$OPT_DIR/current/VERSION" 2>/dev/null || echo '?')${RESET}"
   local unit
   for unit in "${UNITS[@]}"; do
-    printf '  %-22s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
+    printf '  %-22s %s%s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)" "$(unit_memory "$unit")"
   done
   if [ -e "$STATE_DIR/claimed" ]; then say "  claimed                yes"; else say "  claimed                no (first login needs the claim token)"; fi
   say "  url                    $(panel_url)"
+  # Releases (current + the one kept for rollback) and data, to check the disk budget.
+  say "  disk                   $(du -sh "$OPT_DIR" 2>/dev/null | cut -f1) in $OPT_DIR, $(du -sh "$STATE_DIR" 2>/dev/null | cut -f1) in $STATE_DIR"
+}
+
+# " · 98 MiB": the unit's memory as systemd counts it, or nothing if unknown.
+unit_memory() {
+  local bytes
+  bytes=$(systemctl show -p MemoryCurrent --value "$1" 2>/dev/null || true)
+  case "$bytes" in '' | *[!0-9]*) return 0 ;; esac
+  printf ' · %s MiB' "$((bytes / 1048576))"
 }
 
 cmd_url() {
