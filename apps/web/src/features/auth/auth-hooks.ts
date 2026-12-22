@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { setCsrfToken } from "@/lib/api/csrf";
-import { getCurrentSession, getLoginStatus, login, logout } from "./auth-api";
+import { getCurrentSession, getLoginStatus, login, logout, reauth } from "./auth-api";
 import { authKeys } from "./auth-keys";
 
 export const loginStatusQueryOptions = () =>
@@ -53,5 +53,16 @@ export function useLogout() {
       setCsrfToken(undefined);
       queryClient.clear();
     },
+  });
+}
+
+/** Confirms the password before a destructive action. */
+export function useReauth() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [...authKeys.all, "reauth"],
+    mutationFn: reauth,
+    // lastAuthAt changed.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.session() }),
   });
 }

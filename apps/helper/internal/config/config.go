@@ -1,5 +1,6 @@
 // Package config reads the helper's settings from the shared panel config
-// file. Only the [auth] table belongs to the helper; the rest is the API's.
+// file. The [auth] table belongs to the helper; it also reads the panel's
+// port from [server], so the firewall recipe never shuts the panel out.
 package config
 
 import (
@@ -25,20 +26,32 @@ type Auth struct {
 	AdminGroups []string `toml:"admin_groups"`
 }
 
+// DefaultPort is the installer's default panel port.
+const DefaultPort = 8443
+
+// Server is the part of the API's [server] table the helper needs.
+type Server struct {
+	Port int `toml:"port"`
+}
+
 // Config is what the helper reads.
 type Config struct {
-	Auth Auth `toml:"auth"`
+	Auth   Auth   `toml:"auth"`
+	Server Server `toml:"server"`
 }
 
 // Load reads path. A missing file gives the defaults, so the helper still
 // starts in development without a config.
 func Load(path string) (Config, error) {
-	cfg := Config{Auth: Auth{AdminGroups: DefaultAdminGroups}}
+	cfg := Config{Auth: Auth{AdminGroups: DefaultAdminGroups}, Server: Server{Port: DefaultPort}}
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return cfg, nil
 		}
 		return Config{}, fmt.Errorf("read %s: %w", path, err)
+	}
+	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
+		return Config{}, fmt.Errorf("server.port: %d is not a port", cfg.Server.Port)
 	}
 	if len(cfg.Auth.AdminGroups) == 0 {
 		return Config{}, errors.New("auth.admin_groups must list at least one group")

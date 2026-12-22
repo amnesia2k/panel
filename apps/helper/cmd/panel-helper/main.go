@@ -21,7 +21,11 @@ import (
 	"panel/helper/internal/audit"
 	"panel/helper/internal/auth"
 	"panel/helper/internal/config"
+	"panel/helper/internal/jobs"
+	"panel/helper/internal/ops/recipe"
+	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/system"
+	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
 )
 
@@ -38,7 +42,7 @@ func main() {
 func run() error {
 	socketPath := flag.String("socket", "/run/panel/helper.sock", "Unix socket path")
 	clientUser := flag.String("client-user", "panel", "the only user allowed to connect (the panel-api user)")
-	configPath := flag.String("config", "/etc/panel/config.toml", "panel config file (the helper reads only [auth])")
+	configPath := flag.String("config", "/etc/panel/config.toml", "panel config file (the helper reads [auth] and the [server] port)")
 	stateDir := flag.String("state-dir", "/var/lib/panel", "root-owned state: claim token, claimed marker, audit log")
 	pamService := flag.String("pam-service", "panel", "PAM service name (/etc/pam.d/<name>)")
 	showVersion := flag.Bool("version", false, "print version and exit")
@@ -95,6 +99,7 @@ func run() error {
 	srv.PeerCheck = rpc.RequirePeerUID(uint32(uid), 0)
 	srv.OnCall = auth.AuditCalls(auditLog)
 	system.New(version).Register(srv)
+	security.New().Register(srv)
 	authService := &auth.Service{
 		Passwords:   &auth.PAM{Service: *pamService},
 		Tickets:     tickets,
@@ -107,13 +112,51 @@ func run() error {
 		IsRoot:      auth.IsRootUser,
 	}
 	authService.Register(srv)
+	recipeService, err := recipe.New(recipes.SystemProber{
+		PanelPortNumber: cfg.Server.Port,
+		AdminGroups:     cfg.Auth.AdminGroups,
+	})
+	if err != nil {
+		return fmt.Errorf("built-in recipes: %w", err)
+	}
+	journal, err := jobs.OpenJournal(filepath.Join(*stateDir, "journal.jsonl"), time.Now())
+	if err != nil {
+		return fmt.Errorf("change journal: %w", err)
+	}
+	recipeService.Jobs = &jobs.Runner{
+		Journal: journal,
+		Probe:   recipeService.Probe,
+		NewExecutor: func(jobID string) recipes.Executor {
+			// Not backups/: the installer prunes that folder (database copies
+			// per release) on every update.
+			return recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: jobID}
+		},
+		Audit: func(j *jobs.Job) {
+			action := "recipe.apply"
+			if j.UndoOf != "" {
+				action = "job.undo"
+			}
+			auditLog.Record(audit.Event{
+				Action: action, User: j.User, OK: j.State == jobs.StateSucceeded,
+				Detail: fmt.Sprintf("%s job %s %s", j.RecipeID, j.ID, j.State),
+			})
+		},
+		OnFinish: func(j *jobs.Job) {
+			// The admin account now exists, so root's setup session has
+			// done its one job.
+			if j.RecipeID == recipe.AdminUserRecipe && j.UndoOf == "" && j.State == jobs.StateSucceeded {
+				authService.EndSetup(j.User, "admin-user job "+j.ID+" succeeded")
+			}
+		},
+	}
+	recipeService.Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed())
+	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed(), "setup_mode", authService.Claim.SetupMode())
 	err = srv.Serve(ctx, ln)
 	_ = os.Remove(*socketPath)
 	log.Info("panel-helper stopped")

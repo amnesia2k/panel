@@ -32,6 +32,11 @@ export enum ErrorCodes {
   // ─── 3xxx Resources ──────────────────────────────────────
   RESOURCE_NOT_FOUND = 3001,
   RESOURCE_ALREADY_EXISTS = 3002,
+  /**
+   * The action clashes with the server's current state (another job is
+   * running, or the server changed since the plan): show the message and
+   * offer to plan again.
+   */
   RESOURCE_CONFLICT = 3003,
 
   // ─── 4xxx Providers ──────────────────────────────────────

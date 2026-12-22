@@ -16,6 +16,7 @@ function setup() {
         user: 'alice',
         role: 'admin',
         expiresAt: '2099-01-01T00:00:00.000Z',
+        setupOnly: false,
       };
     }
     throw new HelperRpcError('unauthenticated', 'Wrong username or password.');
@@ -53,6 +54,7 @@ describe('AuthService.login', () => {
       role: 'admin',
       expiresAt: expect.any(String) as unknown,
       csrfToken: expect.any(String) as unknown,
+      setupOnly: false,
     });
     expect(JSON.stringify(outcome.view)).not.toContain('tk');
     expect(helper.calls[0]?.params).toMatchObject({ remoteIp: '203.0.113.7' });

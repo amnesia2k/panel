@@ -1,0 +1,7 @@
+id: build-tools
+title: Build tools
+description: Compilers and headers that npm, pip and gem packages with native code need to build.
+group: software
+steps:
+  - kind: apt.install
+    packages: [build-essential, pkg-config, libssl-dev]

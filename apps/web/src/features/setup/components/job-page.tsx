@@ -1,0 +1,84 @@
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
+import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useSession } from "@/features/auth/auth-hooks";
+import { formatDateTime, formatDuration } from "../setup-format";
+import { useJobOutput } from "../setup-hooks";
+import { JOB_STATE_LABELS } from "../setup-labels";
+import { JobOutput } from "./job-output";
+import { JobSteps } from "./job-steps";
+import { UndoJob } from "./undo-job";
+
+/** An undo stops at its first failure; nothing is rolled back. */
+const UNDO_FAILED =
+  "An undo step failed, so the steps after it didn't run. The steps below show what was put back and what wasn't.";
+
+/** A job as it runs: what it is doing, each step's state, and the live output. */
+export function JobPage({ jobId }: { jobId: string }) {
+  const { job, lines, error } = useJobOutput(jobId);
+  const session = useSession();
+  // Only a finished, successful job that isn't itself an undo; the helper
+  // checks the rest (newest for its recipe, nothing changed since).
+  const canUndo =
+    job?.state === "succeeded" &&
+    job.undoOf === undefined &&
+    job.steps.some((step) => step.undo !== undefined) &&
+    session.data?.role === "admin" &&
+    !session.data.setupOnly;
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <Link to="/setup" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft aria-hidden className="h-4 w-4" />
+        Server setup
+      </Link>
+      {!job && !error ? <LoadingState label="Loading the job…" /> : null}
+      {error ? <ErrorState message={error.message} /> : null}
+      {job ? (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-semibold">{job.title}</h1>
+              <p className="text-sm text-muted-foreground">
+                Started {formatDateTime(job.startedAt)} by <span className="font-mono">{job.user}</span>
+                {job.finishedAt ? <>, took {formatDuration(job.startedAt, job.finishedAt)}</> : null}
+              </p>
+            </div>
+            <StatusBadge tone={JOB_STATE_LABELS[job.state].tone}>{JOB_STATE_LABELS[job.state].label}</StatusBadge>
+          </div>
+
+          <p role="status" className="text-sm">
+            {job.undoOf && job.state === "failed" ? UNDO_FAILED : JOB_STATE_LABELS[job.state].explain}
+          </p>
+          {job.undoOf ? (
+            <p className="text-sm text-muted-foreground">
+              This job undid{" "}
+              <Link to="/setup/jobs/$jobId" params={{ jobId: job.undoOf }} className="font-mono underline">
+                {job.undoOf}
+              </Link>
+              .
+            </p>
+          ) : null}
+          {job.error ? <p className="rounded-md bg-danger-soft px-3 py-2 font-mono text-xs text-danger">{job.error}</p> : null}
+          {canUndo ? <UndoJob job={job} /> : null}
+
+          <Panel>
+            <PanelHeader title="Steps" />
+            <PanelBody>
+              <JobSteps steps={job.steps} />
+            </PanelBody>
+          </Panel>
+
+          <Panel>
+            <PanelHeader title="Output" />
+            <PanelBody>
+              <JobOutput lines={lines} running={job.state === "running"} />
+            </PanelBody>
+          </Panel>
+        </>
+      ) : null}
+    </div>
+  );
+}

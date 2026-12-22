@@ -5,8 +5,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,17 +27,42 @@ type Service struct {
 	started time.Time
 	// Root is prepended to file paths; tests point it at a fake filesystem.
 	Root string
+	// run runs a command; tests replace it.
+	run func(ctx context.Context, path string, args ...string) (execx.Result, error)
 }
 
 // New creates the service.
 func New(version string) *Service {
-	return &Service{Version: version, started: time.Now()}
+	return &Service{Version: version, started: time.Now(), run: runCmd}
+}
+
+func runCmd(ctx context.Context, path string, args ...string) (execx.Result, error) {
+	return execx.Run(ctx, execx.Cmd{Path: path, Args: args, Timeout: 15 * time.Second, MaxOutput: 4096})
 }
 
 // Register adds the system.* methods to the server.
 func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodSystemPing, s.Ping)
 	rpc.Register(srv, protocol.MethodSystemInfo, s.Info)
+	rpc.Register(srv, protocol.MethodSystemReboot, s.Reboot)
+}
+
+// rebootDelay lets the answer (and the audit entry) get out before the
+// restart begins.
+const rebootDelay = 5
+
+// Reboot schedules a restart in a transient timer, outside the helper's
+// sandbox, so it runs even though the helper is stopped on the way down.
+func (s *Service) Reboot(ctx context.Context, _ rpc.Caller, _ NoParams) (protocol.SystemRebootResult, error) {
+	res, err := s.run(ctx, "/usr/bin/systemd-run", "--quiet", "--collect", "--unit=panel-reboot",
+		"--on-active="+strconv.Itoa(rebootDelay), "/usr/bin/systemctl", "reboot")
+	if err != nil {
+		return protocol.SystemRebootResult{}, err
+	}
+	if res.ExitCode != 0 {
+		return protocol.SystemRebootResult{}, fmt.Errorf("schedule the restart: %s", strings.TrimSpace(string(res.Stderr)))
+	}
+	return protocol.SystemRebootResult{DelaySeconds: rebootDelay}, nil
 }
 
 // Ping reports that the helper is alive.
@@ -54,7 +82,32 @@ func (s *Service) Info(ctx context.Context, _ rpc.Caller, _ NoParams) (protocol.
 		Kernel:         s.readTrim("/proc/sys/kernel/osrelease"),
 		Arch:           runtime.GOARCH,
 		Virtualization: detectVirt(ctx),
+		RebootRequired: s.exists("/run/reboot-required"),
+		RebootPackages: s.rebootPackages(),
 	}, nil
+}
+
+func (s *Service) exists(path string) bool {
+	_, err := os.Stat(s.Root + path)
+	return err == nil
+}
+
+// rebootPackages lists /run/reboot-required.pkgs, one package a line.
+func (s *Service) rebootPackages() []string {
+	b, err := os.ReadFile(s.Root + "/run/reboot-required.pkgs")
+	if err != nil {
+		return []string{}
+	}
+	var out []string
+	for _, line := range strings.Fields(string(b)) {
+		if !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
 }
 
 func (s *Service) readTrim(path string) string {

@@ -1,0 +1,16 @@
+id: essentials
+title: Essential tools
+description: The command-line tools most setups and deploy scripts expect to find.
+group: base
+inputs:
+  - name: extras
+    label: Also install
+    help: Optional tools on top of curl, git, ca-certificates and unzip.
+    type: choices
+    options: [htop, jq, ncdu, rsync, tmux, vim]
+    default: [htop, jq]
+steps:
+  - kind: apt.install
+    packages: [ca-certificates, curl, git, unzip]
+  - kind: apt.install
+    packages: ["{{ extras }}"]

@@ -1,0 +1,6 @@
+id: system-upgrade
+title: Install updates
+description: Bring every installed package up to date. The first thing to do on a new server, and worth repeating now and then.
+group: base
+steps:
+  - kind: apt.upgrade

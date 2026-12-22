@@ -19,6 +19,8 @@ export interface RpcError {
     | "reauth_required"
     | "claim_required"
     | "rate_limited"
+    | "not_found"
+    | "conflict"
     | "timeout"
     | "internal";
   message: string;
@@ -40,9 +42,64 @@ export interface SystemPingResult {
   uptimeSeconds: number;
 }
 
+export interface SecuritySshParams {}
+
+export interface SecuritySshSource {
+  address: string;
+  count: number;
+}
+
+/**
+ * SSH login attempts that failed in the last windowHours (sshd's journal), the addresses they came from most, and what fail2ban has banned.
+ */
+export interface SecuritySshResult {
+  windowHours: number;
+  /**
+   * Wrong passwords and unknown user names.
+   */
+  failedLogins: number;
+  /**
+   * @maxItems 5
+   */
+  topSources:
+    | []
+    | [SecuritySshSource]
+    | [SecuritySshSource, SecuritySshSource]
+    | [SecuritySshSource, SecuritySshSource, SecuritySshSource]
+    | [SecuritySshSource, SecuritySshSource, SecuritySshSource, SecuritySshSource]
+    | [SecuritySshSource, SecuritySshSource, SecuritySshSource, SecuritySshSource, SecuritySshSource];
+  /**
+   * sshd still accepts passwords.
+   */
+  passwordLogin: boolean;
+  fail2ban: "running" | "stopped" | "missing";
+  /**
+   * Addresses fail2ban's sshd jail bans now (at most 50).
+   */
+  banned: string[];
+  bannedTotal: number;
+}
+
+export interface SystemRebootParams {}
+
+export interface SystemRebootResult {
+  /**
+   * The restart starts this many seconds after the answer.
+   */
+  delaySeconds: number;
+}
+
 export interface SystemInfoParams {}
 
 export interface SystemInfoResult {
+  /**
+   * An upgrade needs a restart to take effect (/run/reboot-required).
+   */
+  rebootRequired: boolean;
+  /**
+   * The packages asking for it (/run/reboot-required.pkgs).
+   */
+  rebootPackages: string[];
   hostname: string;
   /**
    * PRETTY_NAME from /etc/os-release
@@ -85,6 +142,10 @@ export interface AuthLoginResult {
    * Absolute expiry. The ticket also expires after 30 minutes without use.
    */
   expiresAt: string;
+  /**
+   * See AuthSessionResult.setupOnly.
+   */
+  setupOnly: boolean;
 }
 
 export interface AuthLogoutParams {}
@@ -109,6 +170,10 @@ export interface AuthSessionResult {
    * Last password check. Destructive methods need this within 5 minutes.
    */
   lastAuthAt: string;
+  /**
+   * A root session in setup mode: it may only run setup recipes.
+   */
+  setupOnly: boolean;
 }
 
 export interface AuthStatusParams {}
@@ -118,6 +183,280 @@ export interface AuthStatusResult {
    * False until the first successful login with the claim token.
    */
   claimed: boolean;
+  /**
+   * A fresh server where root may log in, with the claim token, until an admin user exists.
+   */
+  setupMode: boolean;
+}
+
+/**
+ * Derived from a plan, never stored, using the inputs of the last successful job (or the defaults). done: nothing to change. partial: some steps already match. todo: nothing matches yet. needs-input: required inputs have no default, so there is nothing to compare. blocked: something on the server must change first (see the plan's blocked reason).
+ */
+export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
+
+/**
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name.
+ */
+export type RecipeInputType =
+  | "hostname"
+  | "username"
+  | "timezone"
+  | "choice"
+  | "choices"
+  | "port"
+  | "integer"
+  | "bool"
+  | "password"
+  | "sshkey"
+  | "identifier";
+
+export type RecipeStepKind =
+  | "apt.install"
+  | "apt.upgrade"
+  | "apt.repo"
+  | "timezone.set"
+  | "file.write"
+  | "service.enable"
+  | "service.reload"
+  | "service.restart"
+  | "hostname.set"
+  | "swap.file"
+  | "user.create"
+  | "user.groups"
+  | "ssh.key"
+  | "firewall.allow"
+  | "firewall.limit"
+  | "firewall.enable"
+  | "guard.admin-user"
+  | "guard.ssh-key-login"
+  | "guard.docker-idle"
+  | "go.install"
+  | "nvm.install"
+  | "node.install"
+  | "pm2.install"
+  | "postgres.database"
+  | "mariadb.database"
+  | "ssh.port"
+  | "ssh.socket-restart"
+  | "file.symlink"
+  | "file.remove"
+  | "dir.ensure"
+  | "sysctl.set"
+  | "nginx.test"
+  | "nginx.reload"
+  | "certbot.cert"
+  | "certbot.delete"
+  | "http.check"
+  | "dns.check";
+
+export interface RecipeSummary {
+  id: string;
+  title: string;
+  description: string;
+  group: string;
+  state: RecipeState;
+  /**
+   * Why the recipe is blocked, when state is blocked.
+   */
+  blocked?: string;
+}
+
+export interface RecipeInput {
+  name: string;
+  label: string;
+  help: string;
+  type: RecipeInputType;
+  /**
+   * Default value, typed by the input type: string, string[], integer or boolean.
+   */
+  default?: {
+    [k: string]: unknown;
+  };
+  options?: string[];
+  min?: number;
+  max?: number;
+}
+
+export interface RecipeDetail {
+  id: string;
+  title: string;
+  description: string;
+  group: string;
+  inputs: RecipeInput[];
+}
+
+export interface RecipeChange {
+  kind: RecipeStepKind;
+  summary: string;
+  packages?: string[];
+  path?: string;
+  /**
+   * file.write: the full new file.
+   */
+  content?: string;
+  /**
+   * file.write: the current file; absent when there is none.
+   */
+  previous?: string;
+  /**
+   * file.write: octal permissions, like 0644.
+   */
+  mode?: string;
+  timezone?: string;
+  unit?: string;
+}
+
+export interface RecipeFieldError {
+  field: string;
+  message: string;
+}
+
+export interface RecipeListParams {}
+
+export interface RecipeListResult {
+  recipes: RecipeSummary[];
+}
+
+export interface RecipeGetParams {
+  id: string;
+}
+
+export interface RecipeGetResult {
+  recipe: RecipeDetail;
+  /**
+   * The inputs of the last job that applied this recipe successfully, so the form starts from what is on the server rather than the defaults.
+   */
+  lastInputs?: {};
+}
+
+export interface RecipePlanParams {
+  id: string;
+  /**
+   * Input values by name. Missing ones take their default.
+   */
+  inputs: {
+    [k: string]: unknown;
+  };
+}
+
+/**
+ * What applying the recipe would change. Planning only reads the machine.
+ */
+export interface RecipePlanResult {
+  id: string;
+  state: RecipeState;
+  changes: RecipeChange[];
+  unchanged: string[];
+  /**
+   * Rejected inputs, one per field. When not empty, changes and unchanged are empty.
+   */
+  inputErrors: RecipeFieldError[];
+  /**
+   * Fingerprint of the changes. recipe.apply re-plans and refuses to run if it no longer matches, so nothing runs that the person didn't preview.
+   */
+  planHash: string;
+  /**
+   * Why the recipe can't run on this server as it is (a conflicting package, no SSH key login yet). When set, changes is empty.
+   */
+  blocked?: string;
+}
+
+export interface RecipeApplyParams {
+  id: string;
+  inputs: {
+    [k: string]: unknown;
+  };
+  planHash: string;
+}
+
+export interface RecipeApplyResult {
+  job: Job;
+}
+
+/**
+ * rolled-back: a step failed and every completed step was undone. failed: a step failed and the rollback did too, or couldn't run. interrupted: the helper stopped mid-job.
+ */
+export type JobState = "running" | "succeeded" | "failed" | "rolled-back" | "interrupted";
+
+export type JobStepState = "pending" | "running" | "done" | "failed" | "undone" | "undo-failed";
+
+export interface JobStep {
+  summary: string;
+  kind: string;
+  state: JobStepState;
+  error?: string;
+  /**
+   * What undoing this step does, once it has run.
+   */
+  undo?: string;
+  /**
+   * Plain-English advice for a failed step, when the error is a known one.
+   */
+  hint?: string;
+}
+
+export interface Job {
+  id: string;
+  recipeId: string;
+  title: string;
+  /**
+   * Who applied it.
+   */
+  user: string;
+  inputs: {
+    [k: string]: unknown;
+  };
+  state: JobState;
+  steps: JobStep[];
+  error?: string;
+  startedAt: string;
+  finishedAt?: string;
+  /**
+   * For an undo job: the id of the job it undid.
+   */
+  undoOf?: string;
+}
+
+export interface JobLine {
+  seq: number;
+  text: string;
+}
+
+export interface JobGetParams {
+  id: string;
+  /**
+   * Return output lines with seq greater than this; 0 for all.
+   */
+  after: number;
+}
+
+export interface JobGetResult {
+  job: Job;
+  /**
+   * Empty for jobs from before the helper last started: output is kept in memory only.
+   */
+  lines: JobLine[];
+  /**
+   * Pass as after on the next call.
+   */
+  next: number;
+}
+
+export interface JobListParams {}
+
+export interface JobListResult {
+  /**
+   * Newest first, from the change journal.
+   */
+  jobs: Job[];
+}
+
+export interface JobUndoParams {
+  id: string;
+}
+
+export interface JobUndoResult {
+  job: Job;
 }
 
 export type Role = "public" | "viewer" | "admin";
@@ -125,21 +464,39 @@ export type Role = "public" | "viewer" | "admin";
 export interface RpcMethods {
   "system.ping": { params: SystemPingParams; result: SystemPingResult };
   "system.info": { params: SystemInfoParams; result: SystemInfoResult };
+  "system.reboot": { params: SystemRebootParams; result: SystemRebootResult };
+  "security.ssh": { params: SecuritySshParams; result: SecuritySshResult };
   "auth.status": { params: AuthStatusParams; result: AuthStatusResult };
   "auth.login": { params: AuthLoginParams; result: AuthLoginResult };
   "auth.logout": { params: AuthLogoutParams; result: AuthLogoutResult };
   "auth.reauth": { params: AuthReauthParams; result: AuthReauthResult };
   "auth.session": { params: AuthSessionParams; result: AuthSessionResult };
+  "recipe.list": { params: RecipeListParams; result: RecipeListResult };
+  "recipe.get": { params: RecipeGetParams; result: RecipeGetResult };
+  "recipe.plan": { params: RecipePlanParams; result: RecipePlanResult };
+  "recipe.apply": { params: RecipeApplyParams; result: RecipeApplyResult };
+  "job.get": { params: JobGetParams; result: JobGetResult };
+  "job.list": { params: JobListParams; result: JobListResult };
+  "job.undo": { params: JobUndoParams; result: JobUndoResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
 
 export const METHODS = {
-  "system.ping": { role: "public", destructive: false },
-  "system.info": { role: "viewer", destructive: false },
-  "auth.status": { role: "public", destructive: false },
-  "auth.login": { role: "public", destructive: false },
-  "auth.logout": { role: "viewer", destructive: false },
-  "auth.reauth": { role: "viewer", destructive: false },
-  "auth.session": { role: "viewer", destructive: false },
-} as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean }>;
+  "system.ping": { role: "public", destructive: false, setup: true },
+  "system.info": { role: "viewer", destructive: false, setup: true },
+  "system.reboot": { role: "admin", destructive: true, setup: false },
+  "security.ssh": { role: "viewer", destructive: false, setup: false },
+  "auth.status": { role: "public", destructive: false, setup: true },
+  "auth.login": { role: "public", destructive: false, setup: true },
+  "auth.logout": { role: "viewer", destructive: false, setup: true },
+  "auth.reauth": { role: "viewer", destructive: false, setup: true },
+  "auth.session": { role: "viewer", destructive: false, setup: true },
+  "recipe.list": { role: "viewer", destructive: false, setup: true },
+  "recipe.get": { role: "viewer", destructive: false, setup: true },
+  "recipe.plan": { role: "admin", destructive: false, setup: true },
+  "recipe.apply": { role: "admin", destructive: true, setup: true },
+  "job.get": { role: "admin", destructive: false, setup: true },
+  "job.list": { role: "admin", destructive: false, setup: true },
+  "job.undo": { role: "admin", destructive: true, setup: false },
+} as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

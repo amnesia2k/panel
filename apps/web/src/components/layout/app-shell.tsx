@@ -1,4 +1,5 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
+import { SetupBanner } from "@/features/auth/components/setup-banner";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
 import { SITE } from "@/lib/site";
@@ -29,6 +30,7 @@ export function AppShell() {
             <UserMenu onLoggedOut={() => void navigate({ to: "/login", replace: true })} />
           </div>
         </header>
+        <SetupBanner />
         <main id="main" className="flex-1 p-4 md:p-6">
           <Outlet />
         </main>

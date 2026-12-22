@@ -11,5 +11,8 @@ export const API_ERROR_CODES = {
   loginNotAllowed: 1007,
   csrfRejected: 1008,
   ipNotAllowed: 1009,
+  notFound: 3001,
+  /** Clashes with the server's state (another job running, or the server changed since the preview). */
+  conflict: 3003,
   rateLimited: 9001,
 } as const;

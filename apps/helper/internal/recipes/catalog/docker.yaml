@@ -1,0 +1,35 @@
+id: docker
+title: Docker
+description: Docker Engine and Compose from Docker's own repository, signed with Docker's key (built into the panel and checked).
+group: software
+inputs:
+  - name: log_limits
+    label: Cap container logs
+    help: Keep at most 3 files of 10 MB per container. Without this, a chatty container can fill the disk.
+    type: bool
+    default: true
+steps:
+  - kind: apt.repo
+    repo: docker
+  - kind: apt.install
+    packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+    conflicts: [docker.io, docker-compose, docker-doc, podman-docker, containerd, runc]
+  # Debian's postinst usually starts Docker, but not where policy-rc.d
+  # forbids it; this makes sure it runs and starts at boot either way.
+  - kind: service.enable
+    unit: docker.service
+  - kind: file.write
+    when: log_limits
+    parents: true
+    comment: none
+    path: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "local",
+        "log-opts": { "max-size": "10m", "max-file": "3" }
+      }
+  # Docker only reads daemon.json at start. On a server already running
+  # containers, the restart would restart them, so the plan stops instead.
+  - kind: guard.docker-idle
+  - kind: service.restart
+    unit: docker.service

@@ -7,4 +7,5 @@ export const monitoringKeys = {
   history: (range: HistoryRange) => [...monitoringKeys.all, "history", range] as const,
   processes: (sort: ProcessSort, limit: number) => [...monitoringKeys.all, "processes", sort, limit] as const,
   systemInfo: () => [...monitoringKeys.all, "system-info"] as const,
+  sshActivity: () => [...monitoringKeys.all, "ssh-activity"] as const,
 };

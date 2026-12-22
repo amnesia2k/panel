@@ -2,7 +2,7 @@
 
 A self-hosted control panel for a single Linux server. Install it with one command on a fresh VPS **or on a server that is already in production**, then set the server up, deploy apps, and monitor everything from the browser.
 
-> Status: early development (end of Phase 1 — install, log in, update, uninstall). It does nothing useful on a server yet: monitoring (Phase 2) and setup (Phase 3) come next.
+> Status: early development. Install, log in, update, uninstall and monitoring (Phases 1 and 2) are released. Guided server setup (Phase 3: recipes with a preview of every change, undo, and a first-login setup mode for servers with only root) is in progress.
 
 ## Install
 

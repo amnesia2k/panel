@@ -1,0 +1,348 @@
+package recipes
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// knownZone reports whether the server's tz database has the zone, so a
+// typo is caught in the form instead of failing the job. "Local" is Go's
+// name for the current zone, not a tz name, so it is refused.
+func knownZone(name string) bool {
+	if name == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// InputType is the kind of value an input holds. Each type has one strict
+// validator; there is no free-text type, so nothing a user types can carry
+// syntax into a config file or a command.
+type InputType string
+
+// The input types.
+const (
+	InputHostname InputType = "hostname"
+	InputUsername InputType = "username"
+	InputTimezone InputType = "timezone"
+	InputChoice   InputType = "choice"
+	InputChoices  InputType = "choices"
+	InputPort     InputType = "port"
+	InputInteger  InputType = "integer"
+	InputBool     InputType = "bool"
+	// InputPassword is a new account's password. It is never journaled,
+	// never returned, and only used by user.create. Empty means "not
+	// given": user.create asks for it only when it creates the account.
+	InputPassword InputType = "password"
+	// InputSSHKey is one OpenSSH public key line. Empty means "no key".
+	InputSSHKey InputType = "sshkey"
+	// InputIdentifier is a database or database account name.
+	InputIdentifier InputType = "identifier"
+)
+
+// optionalWhenEmpty are the types whose empty value means "not given"
+// rather than "missing": they never have defaults.
+var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey}
+
+// EmptyMeansNotGiven reports whether an empty value is allowed and means
+// "not given" (a password or key), so a form without one is still complete.
+func (t InputType) EmptyMeansNotGiven() bool { return slices.Contains(optionalWhenEmpty, t) }
+
+// Password limits. 12 characters is the floor current guidance (NIST
+// 800-63B for user-chosen secrets that guard admin access) settles on;
+// 128 keeps chpasswd and PAM well inside their buffers.
+const (
+	minPasswordLength = 12
+	maxPasswordLength = 128
+)
+
+var (
+	// RFC 1123 host name: dot-separated labels of letters, digits and dashes.
+	hostnamePattern = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+	// The portable Linux user name shape (useradd's default NAME_REGEX).
+	usernamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	// IANA zone names: "UTC", "Africa/Lagos", "America/Argentina/Buenos_Aires".
+	timezonePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`)
+	// Choice options are shown in forms and may land in files: keep them plain.
+	optionPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+._:-]{0,62}$`)
+	// Database and account names that need no quoting in PostgreSQL or
+	// MariaDB. 32 is MySQL's account-name limit, the tightest of them.
+	identifierPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,31}$`)
+)
+
+// maxHostnameLength is the DNS limit on a full name.
+const maxHostnameLength = 253
+
+// FieldError is one rejected input, so the form can show it under the field.
+type FieldError struct {
+	Field   string `json:"field"`
+	Message string `json:"message"`
+}
+
+// InputErrors is every rejected input of one request.
+type InputErrors []FieldError
+
+func (e InputErrors) Error() string {
+	parts := make([]string, len(e))
+	for i, f := range e {
+		parts[i] = f.Field + ": " + f.Message
+	}
+	return "invalid inputs: " + strings.Join(parts, "; ")
+}
+
+// Values are resolved inputs: string, []string, int or bool by input type.
+type Values map[string]any
+
+// ResolveInputs checks the given values against the recipe's inputs and
+// fills in defaults. Unknown names and missing required values are errors;
+// a value is never trimmed, lower-cased or otherwise rewritten.
+func (r *Recipe) ResolveInputs(given map[string]any) (Values, error) {
+	var errs InputErrors
+	known := map[string]bool{}
+	out := Values{}
+	for i := range r.Inputs {
+		in := &r.Inputs[i]
+		known[in.Name] = true
+		raw, ok := given[in.Name]
+		if !ok || raw == nil {
+			raw = in.Default
+		}
+		if raw == nil && slices.Contains(optionalWhenEmpty, in.Type) {
+			raw = ""
+		}
+		if raw == nil {
+			errs = append(errs, FieldError{in.Name, "is required"})
+			continue
+		}
+		v, err := in.Coerce(raw)
+		if err != nil {
+			errs = append(errs, FieldError{in.Name, err.Error()})
+			continue
+		}
+		out[in.Name] = v
+	}
+	for name := range given {
+		if !known[name] {
+			errs = append(errs, FieldError{name, "isn't an input of this recipe"})
+		}
+	}
+	if len(errs) > 0 {
+		slices.SortFunc(errs, func(a, b FieldError) int { return strings.Compare(a.Field, b.Field) })
+		return nil, errs
+	}
+	return out, nil
+}
+
+// Coerce validates one value (decoded from JSON or YAML) and returns it as
+// the input type's Go value.
+func (in *Input) Coerce(raw any) (any, error) {
+	switch in.Type {
+	case InputHostname:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if len(s) > maxHostnameLength || !hostnamePattern.MatchString(s) {
+			return nil, errors.New("must be a host name: letters, digits, dashes and dots")
+		}
+		return s, nil
+	case InputUsername:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !usernamePattern.MatchString(s) {
+			return nil, errors.New("must start with a lower-case letter or _, then up to 31 lower-case letters, digits, _ or -")
+		}
+		return s, nil
+	case InputIdentifier:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !identifierPattern.MatchString(s) {
+			return nil, errors.New("must start with a lower-case letter or _, then up to 31 lower-case letters, digits or _")
+		}
+		return s, nil
+	case InputTimezone:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !timezonePattern.MatchString(s) || strings.Contains(s, "..") {
+			return nil, errors.New("must be a time zone name like Africa/Lagos")
+		}
+		if !knownZone(s) {
+			return nil, fmt.Errorf("%q is not a time zone this server knows", s)
+		}
+		return s, nil
+	case InputChoice:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(in.Options, s) {
+			return nil, fmt.Errorf("must be one of %s", strings.Join(in.Options, ", "))
+		}
+		return s, nil
+	case InputChoices:
+		list, ok := raw.([]any)
+		if !ok {
+			if strs, isStrs := raw.([]string); isStrs {
+				list = make([]any, len(strs))
+				for i, s := range strs {
+					list[i] = s
+				}
+			} else {
+				return nil, errors.New("must be a list")
+			}
+		}
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			s, isStr := item.(string)
+			if !isStr || !slices.Contains(in.Options, s) {
+				return nil, fmt.Errorf("each item must be one of %s", strings.Join(in.Options, ", "))
+			}
+			if slices.Contains(out, s) {
+				return nil, fmt.Errorf("%s is listed twice", s)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	case InputPort:
+		n, err := asInt(raw)
+		if err != nil {
+			return nil, err
+		}
+		if n < 1 || n > 65535 {
+			return nil, errors.New("must be a port from 1 to 65535")
+		}
+		return n, nil
+	case InputInteger:
+		n, err := asInt(raw)
+		if err != nil {
+			return nil, err
+		}
+		if in.Min != nil && n < *in.Min {
+			return nil, fmt.Errorf("must be at least %d", *in.Min)
+		}
+		if in.Max != nil && n > *in.Max {
+			return nil, fmt.Errorf("must be at most %d", *in.Max)
+		}
+		return n, nil
+	case InputBool:
+		b, ok := raw.(bool)
+		if !ok {
+			return nil, errors.New("must be true or false")
+		}
+		return b, nil
+	case InputPassword:
+		s, err := asString(raw)
+		if err != nil || s == "" {
+			return s, err
+		}
+		n := utf8.RuneCountInString(s)
+		if n < minPasswordLength || n > maxPasswordLength {
+			return nil, fmt.Errorf("must be %d to %d characters", minPasswordLength, maxPasswordLength)
+		}
+		if !utf8.ValidString(s) || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+			return nil, errors.New("can't contain line breaks or control characters")
+		}
+		return s, nil
+	case InputSSHKey:
+		s, err := asString(raw)
+		if err != nil || s == "" {
+			return s, err
+		}
+		return ParseSSHKey(s)
+	}
+	return nil, fmt.Errorf("unknown input type %q", in.Type)
+}
+
+func (in *Input) validate() error {
+	if !inputNamePattern.MatchString(in.Name) {
+		return errors.New("name: lower-case letters, digits and _")
+	}
+	if in.Label == "" {
+		return errors.New("label is required")
+	}
+	takesOptions := in.Type == InputChoice || in.Type == InputChoices
+	if takesOptions && len(in.Options) == 0 {
+		return errors.New("options are required")
+	}
+	if !takesOptions && len(in.Options) > 0 {
+		return fmt.Errorf("%s inputs don't take options", in.Type)
+	}
+	for _, o := range in.Options {
+		if !optionPattern.MatchString(o) {
+			return fmt.Errorf("option %q: use lower-case letters, digits and the characters + . _ : -", o)
+		}
+	}
+	if slices.Contains(optionalWhenEmpty, in.Type) && in.Default != nil {
+		return fmt.Errorf("%s inputs can't have a default", in.Type)
+	}
+	if in.Type != InputInteger && (in.Min != nil || in.Max != nil) {
+		return fmt.Errorf("%s inputs don't take min or max", in.Type)
+	}
+	if in.Default != nil {
+		if _, err := in.Coerce(in.Default); err != nil {
+			return fmt.Errorf("default: %w", err)
+		}
+	}
+	// Coerce on a probe value reports unknown types without a default too.
+	if _, err := in.Coerce(nil); err != nil && strings.HasPrefix(err.Error(), "unknown input type") {
+		return err
+	}
+	return nil
+}
+
+func asString(raw any) (string, error) {
+	s, ok := raw.(string)
+	if !ok {
+		return "", errors.New("must be text")
+	}
+	return s, nil
+}
+
+// asInt accepts YAML's int and JSON's float64, but only whole numbers.
+func asInt(raw any) (int, error) {
+	switch n := raw.(type) {
+	case int:
+		return n, nil
+	case int64:
+		if n < math.MinInt32 || n > math.MaxInt32 {
+			return 0, errors.New("is out of range")
+		}
+		return int(n), nil
+	case float64:
+		if n != math.Trunc(n) || n < math.MinInt32 || n > math.MaxInt32 {
+			return 0, errors.New("must be a whole number")
+		}
+		return int(n), nil
+	}
+	return 0, errors.New("must be a number")
+}
+
+// Redact returns the inputs with every password replaced by "", for the
+// journal and anything the API returns. "" is also what ResolveInputs
+// reads as "not given", so redacted inputs still plan.
+func (r *Recipe) Redact(given map[string]any) map[string]any {
+	out := make(map[string]any, len(given))
+	for k, v := range given {
+		out[k] = v
+	}
+	for _, in := range r.Inputs {
+		if _, ok := out[in.Name]; ok && in.Type == InputPassword {
+			out[in.Name] = ""
+		}
+	}
+	return out
+}

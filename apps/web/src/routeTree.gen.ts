@@ -14,6 +14,9 @@ import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as DevComponentsRouteImport } from './routes/dev/components'
+import { Route as AppSetupIndexRouteImport } from './routes/_app/setup/index'
+import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/$jobId'
+import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -38,16 +41,37 @@ const DevComponentsRoute = DevComponentsRouteImport.update({
   path: '/dev/components',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppSetupIndexRoute = AppSetupIndexRouteImport.update({
+  id: '/setup/',
+  path: '/setup/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSetupJobsJobIdRoute = AppSetupJobsJobIdRouteImport.update({
+  id: '/setup/jobs/$jobId',
+  path: '/setup/jobs/$jobId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSetupRecipesRecipeIdRoute = AppSetupRecipesRecipeIdRouteImport.update({
+  id: '/setup/recipes/$recipeId',
+  path: '/setup/recipes/$recipeId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
+  '/setup/': typeof AppSetupIndexRoute
+  '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
+  '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
+  '/setup': typeof AppSetupIndexRoute
+  '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
+  '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -56,12 +80,27 @@ export interface FileRoutesById {
   '/_guest/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/setup/': typeof AppSetupIndexRoute
+  '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
+  '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/dev/components'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/dev/components'
+    | '/setup/'
+    | '/setup/jobs/$jobId'
+    | '/setup/recipes/$recipeId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/dev/components'
+  to:
+    | '/'
+    | '/login'
+    | '/dev/components'
+    | '/setup'
+    | '/setup/jobs/$jobId'
+    | '/setup/recipes/$recipeId'
   id:
     | '__root__'
     | '/_app'
@@ -69,6 +108,9 @@ export interface FileRouteTypes {
     | '/_guest/login'
     | '/dev/components'
     | '/_app/'
+    | '/_app/setup/'
+    | '/_app/setup/jobs/$jobId'
+    | '/_app/setup/recipes/$recipeId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -114,15 +156,42 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevComponentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/setup/': {
+      id: '/_app/setup/'
+      path: '/setup'
+      fullPath: '/setup/'
+      preLoaderRoute: typeof AppSetupIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/setup/jobs/$jobId': {
+      id: '/_app/setup/jobs/$jobId'
+      path: '/setup/jobs/$jobId'
+      fullPath: '/setup/jobs/$jobId'
+      preLoaderRoute: typeof AppSetupJobsJobIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/setup/recipes/$recipeId': {
+      id: '/_app/setup/recipes/$recipeId'
+      path: '/setup/recipes/$recipeId'
+      fullPath: '/setup/recipes/$recipeId'
+      preLoaderRoute: typeof AppSetupRecipesRecipeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
+  AppSetupIndexRoute: typeof AppSetupIndexRoute
+  AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
+  AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
+  AppSetupIndexRoute: AppSetupIndexRoute,
+  AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
+  AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

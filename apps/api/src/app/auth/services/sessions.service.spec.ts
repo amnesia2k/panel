@@ -13,6 +13,7 @@ function setup() {
     role: 'admin',
     expiresAt: later(12 * 3_600_000).toISOString(),
     lastAuthAt: T0.toISOString(),
+    setupOnly: false,
   }));
   const service = new SessionsService(repo, helper, TEST_CONFIG);
   let now = T0;

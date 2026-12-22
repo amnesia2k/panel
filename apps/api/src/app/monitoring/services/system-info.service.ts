@@ -1,6 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { arch, cpus, hostname, release } from 'node:os';
-import type { SystemInfoResult } from '@panel/protocol';
+import type {
+  SystemInfoResult,
+  SystemRebootResult,
+} from '@panel/protocol';
 import {
   HELPER_RPC,
   type HelperRpc,
@@ -24,6 +27,10 @@ export interface SystemInfo {
   arch: string;
   /** systemd-detect-virt output ("kvm", "none"), or "unknown" without the helper. */
   virtualization: string;
+  /** An upgrade needs a restart (false without the helper). */
+  rebootRequired: boolean;
+  /** The packages that asked for it. */
+  rebootPackages: string[];
   cpuModel: string;
   cpuCount: number;
   memoryTotalBytes: number;
@@ -76,6 +83,17 @@ export class SystemInfoService {
     };
   }
 
+  /**
+   * Restarts the server a few seconds from now. Admin only, and the helper
+   * wants a fresh password (it answers 1006). Forgets the cached facts so
+   * the reboot notice goes once the server is back.
+   */
+  async reboot(ticket: string): Promise<SystemRebootResult> {
+    const result = await this.helper.call('system.reboot', {}, ticket);
+    this.cached = undefined;
+    return result;
+  }
+
   private async staticInfo(ticket: string): Promise<SystemInfoResult> {
     const now = this.reader.now();
     if (this.cached && now - this.cached.at < SYSTEM_INFO_CACHE_MS)
@@ -103,6 +121,8 @@ export class SystemInfoService {
       kernel: release(),
       arch: ARCH_NAMES[arch()] ?? arch(),
       virtualization: 'unknown',
+      rebootRequired: false,
+      rebootPackages: [],
     };
   }
 }

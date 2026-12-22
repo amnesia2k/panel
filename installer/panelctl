@@ -80,6 +80,7 @@ cmd_status() {
     printf '  %-22s %s%s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)" "$(unit_memory "$unit")"
   done
   if [ -e "$STATE_DIR/claimed" ]; then say "  claimed                yes"; else say "  claimed                no (first login needs the claim token)"; fi
+  if [ -e "$STATE_DIR/setup-mode" ]; then say "  setup mode             yes (root may log in with the claim token, only to create an admin account)"; fi
   say "  url                    $(panel_url)"
   # Releases (current + the one kept for rollback) and data, to check the disk budget.
   say "  disk                   $(du -sh "$OPT_DIR" 2>/dev/null | cut -f1) in $OPT_DIR, $(du -sh "$STATE_DIR" 2>/dev/null | cut -f1) in $STATE_DIR"
@@ -212,7 +213,8 @@ cmd_uninstall() {
   say "${BOLD}This removes Panel:${RESET} its services, files, user and firewall rule."
   if [ "$keep_data" = 1 ]; then say "Config, certificate, database and audit log in $ETC_DIR and $STATE_DIR are kept."
   else say "Config, certificate, database and audit log are deleted too (use --keep-data to keep them)."; fi
-  say "Nothing else on the server is touched."
+  say "Nothing else on the server is touched: changes you applied with setup recipes"
+  say "(installed packages, settings files) stay as they are."
   if [ "$assume_yes" != 1 ]; then
     [ -t 0 ] || die "not a terminal; add --yes"
     local answer; read -r -p "Uninstall? [y/N] " answer

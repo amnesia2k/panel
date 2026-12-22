@@ -6,6 +6,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os/user"
 	"regexp"
@@ -53,7 +54,23 @@ func (s *Service) Register(srv *rpc.Server) {
 }
 
 func (s *Service) status(context.Context, rpc.Caller, rpc.NoParams) (protocol.AuthStatusResult, error) {
-	return protocol.AuthStatusResult{Claimed: s.Claim.Claimed()}, nil
+	return protocol.AuthStatusResult{Claimed: s.Claim.Claimed(), SetupMode: s.Claim.SetupMode()}, nil
+}
+
+// EndSetup leaves setup mode (an admin account now exists) and logs out
+// root's setup sessions. It is safe to call when not in setup mode.
+func (s *Service) EndSetup(user, reason string) {
+	ended, err := s.Claim.EndSetup()
+	if !ended && err == nil {
+		return
+	}
+	revoked := s.Tickets.RevokeSetupOnly()
+	event := audit.Event{Action: "setup.end", User: user, OK: err == nil,
+		Detail: fmt.Sprintf("%s; %d setup session(s) logged out", reason, revoked)}
+	if err != nil {
+		event.Detail += "; " + err.Error()
+	}
+	s.Audit.Record(event)
 }
 
 var errLogin = rpc.Errorf(protocol.RpcErrorCodeUnauthenticated, "Wrong username or password.")
@@ -71,19 +88,21 @@ func (s *Service) login(ctx context.Context, _ rpc.Caller, p protocol.AuthLoginP
 	}
 
 	claimed := s.Claim.Claimed()
-	if !claimed {
-		if err := s.checkClaimToken(p, event); err != nil {
-			return protocol.AuthLoginResult{}, err
-		}
-	}
-
+	isRoot := s.IsRoot(p.Username)
 	// Root is refused before PAM runs, so the web login can't be used to
-	// guess root's password. Before the claim, root may log in (with the
-	// claim token) because a fresh server often has no other user yet.
-	if s.IsRoot(p.Username) && claimed && !s.AllowRoot {
+	// guess root's password. The one exception is setup mode: a fresh
+	// server has no other account yet, so root may log in with the claim
+	// token, but only to create one (setupOnly).
+	setupOnly := isRoot && !s.AllowRoot && s.Claim.SetupMode()
+	if isRoot && !s.AllowRoot && !setupOnly {
 		event.Detail = "root login disabled"
 		s.Audit.Record(event)
 		return protocol.AuthLoginResult{}, rpc.Errorf(protocol.RpcErrorCodeForbidden, "Root can't log in to the panel. Log in as a user in the sudo group.")
+	}
+	if !claimed || setupOnly {
+		if err := s.checkClaimToken(p, event); err != nil {
+			return protocol.AuthLoginResult{}, err
+		}
 	}
 
 	if err := s.Passwords.Check(ctx, p.Username, p.Password, p.RemoteIp); err != nil {
@@ -102,14 +121,24 @@ func (s *Service) login(ctx context.Context, _ rpc.Caller, p protocol.AuthLoginP
 		s.Audit.Record(audit.Event{Action: "claim", User: p.Username, RemoteIP: p.RemoteIp, OK: true})
 	}
 
+	if role == protocol.AuthRoleAdmin && !isRoot {
+		// An admin account exists and works: setup is over.
+		s.EndSetup(p.Username, "an admin logged in")
+	}
+
 	s.Limiter.Reset(p.Username)
-	ticket, t, err := s.Tickets.Issue(p.Username, role)
+	ticket, t, err := s.Tickets.Issue(p.Username, role, setupOnly)
 	if err != nil {
 		return protocol.AuthLoginResult{}, err
 	}
 	event.OK, event.Detail = true, "role="+string(role)
+	if setupOnly {
+		event.Detail += " setup-only"
+	}
 	s.Audit.Record(event)
-	return protocol.AuthLoginResult{Ticket: ticket, User: t.User, Role: t.Role, ExpiresAt: t.ExpiresAt().UTC()}, nil
+	return protocol.AuthLoginResult{
+		Ticket: ticket, User: t.User, Role: t.Role, ExpiresAt: t.ExpiresAt().UTC(), SetupOnly: t.SetupOnly,
+	}, nil
 }
 
 func (s *Service) checkClaimToken(p protocol.AuthLoginParams, event audit.Event) error {
@@ -181,7 +210,9 @@ func (s *Service) session(_ context.Context, c rpc.Caller, _ rpc.NoParams) (prot
 	if !ok {
 		return protocol.AuthSessionResult{}, rpc.Errorf(protocol.RpcErrorCodeUnauthenticated, "not logged in")
 	}
-	return protocol.AuthSessionResult{User: t.User, Role: t.Role, ExpiresAt: t.ExpiresAt().UTC(), LastAuthAt: t.LastAuthAt.UTC()}, nil
+	return protocol.AuthSessionResult{
+		User: t.User, Role: t.Role, ExpiresAt: t.ExpiresAt().UTC(), LastAuthAt: t.LastAuthAt.UTC(), SetupOnly: t.SetupOnly,
+	}, nil
 }
 
 func validateLogin(p protocol.AuthLoginParams) error {

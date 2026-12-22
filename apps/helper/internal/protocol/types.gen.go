@@ -27,6 +27,9 @@ type AuthLoginResult struct {
 	// Role corresponds to the JSON schema field "role".
 	Role AuthRole `json:"role"`
 
+	// See AuthSessionResult.setupOnly.
+	SetupOnly bool `json:"setupOnly"`
+
 	// Opaque privilege ticket. Sent with every non-public call.
 	Ticket string `json:"ticket"`
 
@@ -59,6 +62,9 @@ type AuthSessionResult struct {
 	// Role corresponds to the JSON schema field "role".
 	Role AuthRole `json:"role"`
 
+	// A root session in setup mode: it may only run setup recipes.
+	SetupOnly bool `json:"setupOnly"`
+
 	// User corresponds to the JSON schema field "user".
 	User string `json:"user"`
 }
@@ -66,6 +72,357 @@ type AuthSessionResult struct {
 type AuthStatusResult struct {
 	// False until the first successful login with the claim token.
 	Claimed bool `json:"claimed"`
+
+	// A fresh server where root may log in, with the claim token, until an admin user
+	// exists.
+	SetupMode bool `json:"setupMode"`
+}
+
+type Job struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty"`
+
+	// FinishedAt corresponds to the JSON schema field "finishedAt".
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Inputs corresponds to the JSON schema field "inputs".
+	Inputs map[string]interface{} `json:"inputs"`
+
+	// RecipeID corresponds to the JSON schema field "recipeId".
+	RecipeID string `json:"recipeId"`
+
+	// StartedAt corresponds to the JSON schema field "startedAt".
+	StartedAt time.Time `json:"startedAt"`
+
+	// State corresponds to the JSON schema field "state".
+	State JobState `json:"state"`
+
+	// Steps corresponds to the JSON schema field "steps".
+	Steps []JobStep `json:"steps"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// For an undo job: the id of the job it undid.
+	UndoOf *string `json:"undoOf,omitempty"`
+
+	// Who applied it.
+	User string `json:"user"`
+}
+
+type JobGetParams struct {
+	// Return output lines with seq greater than this; 0 for all.
+	After int `json:"after"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type JobGetResult struct {
+	// Job corresponds to the JSON schema field "job".
+	Job Job `json:"job"`
+
+	// Empty for jobs from before the helper last started: output is kept in memory
+	// only.
+	Lines []JobLine `json:"lines"`
+
+	// Pass as after on the next call.
+	Next int `json:"next"`
+}
+
+type JobLine struct {
+	// Seq corresponds to the JSON schema field "seq".
+	Seq int `json:"seq"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type JobListResult struct {
+	// Newest first, from the change journal.
+	Jobs []Job `json:"jobs"`
+}
+
+type JobState string
+
+const JobStateFailed JobState = "failed"
+const JobStateInterrupted JobState = "interrupted"
+const JobStateRolledBack JobState = "rolled-back"
+const JobStateRunning JobState = "running"
+const JobStateSucceeded JobState = "succeeded"
+
+type JobStep struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty"`
+
+	// Plain-English advice for a failed step, when the error is a known one.
+	Hint *string `json:"hint,omitempty"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind string `json:"kind"`
+
+	// State corresponds to the JSON schema field "state".
+	State JobStepState `json:"state"`
+
+	// Summary corresponds to the JSON schema field "summary".
+	Summary string `json:"summary"`
+
+	// What undoing this step does, once it has run.
+	Undo *string `json:"undo,omitempty"`
+}
+
+type JobStepState string
+
+const JobStepStateDone JobStepState = "done"
+const JobStepStateFailed JobStepState = "failed"
+const JobStepStatePending JobStepState = "pending"
+const JobStepStateRunning JobStepState = "running"
+const JobStepStateUndoFailed JobStepState = "undo-failed"
+const JobStepStateUndone JobStepState = "undone"
+
+type JobUndoParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type JobUndoResult struct {
+	// Job corresponds to the JSON schema field "job".
+	Job Job `json:"job"`
+}
+
+type RecipeApplyParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Inputs corresponds to the JSON schema field "inputs".
+	Inputs map[string]interface{} `json:"inputs"`
+
+	// PlanHash corresponds to the JSON schema field "planHash".
+	PlanHash string `json:"planHash"`
+}
+
+type RecipeApplyResult struct {
+	// Job corresponds to the JSON schema field "job".
+	Job Job `json:"job"`
+}
+
+type RecipeChange struct {
+	// file.write: the full new file.
+	Content *string `json:"content,omitempty"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind RecipeStepKind `json:"kind"`
+
+	// file.write: octal permissions, like 0644.
+	Mode *string `json:"mode,omitempty"`
+
+	// Packages corresponds to the JSON schema field "packages".
+	Packages []string `json:"packages,omitempty"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty"`
+
+	// file.write: the current file; absent when there is none.
+	Previous *string `json:"previous,omitempty"`
+
+	// Summary corresponds to the JSON schema field "summary".
+	Summary string `json:"summary"`
+
+	// Timezone corresponds to the JSON schema field "timezone".
+	Timezone *string `json:"timezone,omitempty"`
+
+	// Unit corresponds to the JSON schema field "unit".
+	Unit *string `json:"unit,omitempty"`
+}
+
+type RecipeDetail struct {
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Inputs corresponds to the JSON schema field "inputs".
+	Inputs []RecipeInput `json:"inputs"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+}
+
+type RecipeFieldError struct {
+	// Field corresponds to the JSON schema field "field".
+	Field string `json:"field"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+}
+
+type RecipeGetParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type RecipeGetResult struct {
+	// The inputs of the last job that applied this recipe successfully, so the form
+	// starts from what is on the server rather than the defaults.
+	LastInputs map[string]interface{} `json:"lastInputs,omitempty"`
+
+	// Recipe corresponds to the JSON schema field "recipe".
+	Recipe RecipeDetail `json:"recipe"`
+}
+
+type RecipeInput struct {
+	// Default value, typed by the input type: string, string[], integer or boolean.
+	Default interface{} `json:"default,omitempty"`
+
+	// Help corresponds to the JSON schema field "help".
+	Help string `json:"help"`
+
+	// Label corresponds to the JSON schema field "label".
+	Label string `json:"label"`
+
+	// Max corresponds to the JSON schema field "max".
+	Max *int `json:"max,omitempty"`
+
+	// Min corresponds to the JSON schema field "min".
+	Min *int `json:"min,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Options corresponds to the JSON schema field "options".
+	Options []string `json:"options,omitempty"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type RecipeInputType `json:"type"`
+}
+
+type RecipeInputType string
+
+const RecipeInputTypeBool RecipeInputType = "bool"
+const RecipeInputTypeChoice RecipeInputType = "choice"
+const RecipeInputTypeChoices RecipeInputType = "choices"
+const RecipeInputTypeHostname RecipeInputType = "hostname"
+const RecipeInputTypeIdentifier RecipeInputType = "identifier"
+const RecipeInputTypeInteger RecipeInputType = "integer"
+const RecipeInputTypePassword RecipeInputType = "password"
+const RecipeInputTypePort RecipeInputType = "port"
+const RecipeInputTypeSshkey RecipeInputType = "sshkey"
+const RecipeInputTypeTimezone RecipeInputType = "timezone"
+const RecipeInputTypeUsername RecipeInputType = "username"
+
+type RecipeListResult struct {
+	// Recipes corresponds to the JSON schema field "recipes".
+	Recipes []RecipeSummary `json:"recipes"`
+}
+
+type RecipePlanParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Input values by name. Missing ones take their default.
+	Inputs map[string]interface{} `json:"inputs"`
+}
+
+// What applying the recipe would change. Planning only reads the machine.
+type RecipePlanResult struct {
+	// Why the recipe can't run on this server as it is (a conflicting package, no SSH
+	// key login yet). When set, changes is empty.
+	Blocked *string `json:"blocked,omitempty"`
+
+	// Changes corresponds to the JSON schema field "changes".
+	Changes []RecipeChange `json:"changes"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Rejected inputs, one per field. When not empty, changes and unchanged are
+	// empty.
+	InputErrors []RecipeFieldError `json:"inputErrors"`
+
+	// Fingerprint of the changes. recipe.apply re-plans and refuses to run if it no
+	// longer matches, so nothing runs that the person didn't preview.
+	PlanHash string `json:"planHash"`
+
+	// State corresponds to the JSON schema field "state".
+	State RecipeState `json:"state"`
+
+	// Unchanged corresponds to the JSON schema field "unchanged".
+	Unchanged []string `json:"unchanged"`
+}
+
+type RecipeState string
+
+const RecipeStateBlocked RecipeState = "blocked"
+const RecipeStateDone RecipeState = "done"
+const RecipeStateNeedsInput RecipeState = "needs-input"
+const RecipeStatePartial RecipeState = "partial"
+const RecipeStateTodo RecipeState = "todo"
+
+type RecipeStepKind string
+
+const RecipeStepKindAptInstall RecipeStepKind = "apt.install"
+const RecipeStepKindAptRepo RecipeStepKind = "apt.repo"
+const RecipeStepKindAptUpgrade RecipeStepKind = "apt.upgrade"
+const RecipeStepKindCertbotCert RecipeStepKind = "certbot.cert"
+const RecipeStepKindCertbotDelete RecipeStepKind = "certbot.delete"
+const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
+const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
+const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
+const RecipeStepKindFileSymlink RecipeStepKind = "file.symlink"
+const RecipeStepKindFileWrite RecipeStepKind = "file.write"
+const RecipeStepKindFirewallAllow RecipeStepKind = "firewall.allow"
+const RecipeStepKindFirewallEnable RecipeStepKind = "firewall.enable"
+const RecipeStepKindFirewallLimit RecipeStepKind = "firewall.limit"
+const RecipeStepKindGoInstall RecipeStepKind = "go.install"
+const RecipeStepKindGuardAdminUser RecipeStepKind = "guard.admin-user"
+const RecipeStepKindGuardDockerIdle RecipeStepKind = "guard.docker-idle"
+const RecipeStepKindGuardSshKeyLogin RecipeStepKind = "guard.ssh-key-login"
+const RecipeStepKindHostnameSet RecipeStepKind = "hostname.set"
+const RecipeStepKindHttpCheck RecipeStepKind = "http.check"
+const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
+const RecipeStepKindNginxReload RecipeStepKind = "nginx.reload"
+const RecipeStepKindNginxTest RecipeStepKind = "nginx.test"
+const RecipeStepKindNodeInstall RecipeStepKind = "node.install"
+const RecipeStepKindNvmInstall RecipeStepKind = "nvm.install"
+const RecipeStepKindPm2Install RecipeStepKind = "pm2.install"
+const RecipeStepKindPostgresDatabase RecipeStepKind = "postgres.database"
+const RecipeStepKindServiceEnable RecipeStepKind = "service.enable"
+const RecipeStepKindServiceReload RecipeStepKind = "service.reload"
+const RecipeStepKindServiceRestart RecipeStepKind = "service.restart"
+const RecipeStepKindSshKey RecipeStepKind = "ssh.key"
+const RecipeStepKindSshPort RecipeStepKind = "ssh.port"
+const RecipeStepKindSshSocketRestart RecipeStepKind = "ssh.socket-restart"
+const RecipeStepKindSwapFile RecipeStepKind = "swap.file"
+const RecipeStepKindSysctlSet RecipeStepKind = "sysctl.set"
+const RecipeStepKindTimezoneSet RecipeStepKind = "timezone.set"
+const RecipeStepKindUserCreate RecipeStepKind = "user.create"
+const RecipeStepKindUserGroups RecipeStepKind = "user.groups"
+
+type RecipeSummary struct {
+	// Why the recipe is blocked, when state is blocked.
+	Blocked *string `json:"blocked,omitempty"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// State corresponds to the JSON schema field "state".
+	State RecipeState `json:"state"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
 }
 
 type RpcError struct {
@@ -80,8 +437,10 @@ type RpcErrorCode string
 
 const RpcErrorCodeBadRequest RpcErrorCode = "bad_request"
 const RpcErrorCodeClaimRequired RpcErrorCode = "claim_required"
+const RpcErrorCodeConflict RpcErrorCode = "conflict"
 const RpcErrorCodeForbidden RpcErrorCode = "forbidden"
 const RpcErrorCodeInternal RpcErrorCode = "internal"
+const RpcErrorCodeNotFound RpcErrorCode = "not_found"
 const RpcErrorCodeRateLimited RpcErrorCode = "rate_limited"
 const RpcErrorCodeReauthRequired RpcErrorCode = "reauth_required"
 const RpcErrorCodeTimeout RpcErrorCode = "timeout"
@@ -114,6 +473,45 @@ type RpcResponse struct {
 	Result interface{} `json:"result,omitempty"`
 }
 
+// SSH login attempts that failed in the last windowHours (sshd's journal), the
+// addresses they came from most, and what fail2ban has banned.
+type SecuritySshResult struct {
+	// Addresses fail2ban's sshd jail bans now (at most 50).
+	Banned []string `json:"banned"`
+
+	// BannedTotal corresponds to the JSON schema field "bannedTotal".
+	BannedTotal int `json:"bannedTotal"`
+
+	// Fail2Ban corresponds to the JSON schema field "fail2ban".
+	Fail2Ban SecuritySshResultFail2Ban `json:"fail2ban"`
+
+	// Wrong passwords and unknown user names.
+	FailedLogins int `json:"failedLogins"`
+
+	// sshd still accepts passwords.
+	PasswordLogin bool `json:"passwordLogin"`
+
+	// TopSources corresponds to the JSON schema field "topSources".
+	TopSources []SecuritySshSource `json:"topSources"`
+
+	// WindowHours corresponds to the JSON schema field "windowHours".
+	WindowHours int `json:"windowHours"`
+}
+
+type SecuritySshResultFail2Ban string
+
+const SecuritySshResultFail2BanMissing SecuritySshResultFail2Ban = "missing"
+const SecuritySshResultFail2BanRunning SecuritySshResultFail2Ban = "running"
+const SecuritySshResultFail2BanStopped SecuritySshResultFail2Ban = "stopped"
+
+type SecuritySshSource struct {
+	// Address corresponds to the JSON schema field "address".
+	Address string `json:"address"`
+
+	// Count corresponds to the JSON schema field "count".
+	Count int `json:"count"`
+}
+
 type SystemInfoResult struct {
 	// Arch corresponds to the JSON schema field "arch".
 	Arch string `json:"arch"`
@@ -127,6 +525,12 @@ type SystemInfoResult struct {
 	// PRETTY_NAME from /etc/os-release
 	Os string `json:"os"`
 
+	// The packages asking for it (/run/reboot-required.pkgs).
+	RebootPackages []string `json:"rebootPackages"`
+
+	// An upgrade needs a restart to take effect (/run/reboot-required).
+	RebootRequired bool `json:"rebootRequired"`
+
 	// Output of systemd-detect-virt, or "none".
 	Virtualization string `json:"virtualization"`
 }
@@ -137,4 +541,9 @@ type SystemPingResult struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
+}
+
+type SystemRebootResult struct {
+	// The restart starts this many seconds after the answer.
+	DelaySeconds int `json:"delaySeconds"`
 }

@@ -4,14 +4,14 @@ import { Boxes, FileText, Gauge, Globe, Rocket, Server, Settings, Wand2, type Lu
 export interface NavItem {
   label: string;
   icon: LucideIcon;
-  to?: "/";
+  to?: "/" | "/setup";
   /** Roadmap phase where the page arrives (TODO.md). */
   phase?: number;
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Dashboard", icon: Gauge, to: "/" },
-  { label: "Server setup", icon: Wand2, phase: 3 },
+  { label: "Server setup", icon: Wand2, to: "/setup" },
   { label: "Apps", icon: Rocket, phase: 4 },
   { label: "Sites", icon: Globe, phase: 4 },
   { label: "Services", icon: Server, phase: 5 },

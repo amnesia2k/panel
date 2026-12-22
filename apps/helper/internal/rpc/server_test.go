@@ -203,3 +203,31 @@ func (a *lastAuthAuth) Authorize(_ context.Context, ticket string) (Caller, erro
 	}
 	return Caller{User: "alice", Role: protocol.RoleAdmin, LastAuthAt: a.at}, nil
 }
+
+type setupAuth struct{}
+
+func (setupAuth) Authorize(_ context.Context, ticket string) (Caller, error) {
+	return Caller{User: "root", Role: protocol.RoleAdmin, SetupOnly: true, LastAuthAt: time.Now()}, nil
+}
+
+func TestSetupOnlySessionIsLimitedToSetupMethods(t *testing.T) {
+	const blocked, allowed = "test.not-setup", "test.setup"
+	protocol.Methods[blocked] = protocol.MethodMeta{Role: protocol.RoleViewer}
+	protocol.Methods[allowed] = protocol.MethodMeta{Role: protocol.RoleViewer, Setup: true}
+	t.Cleanup(func() { delete(protocol.Methods, blocked); delete(protocol.Methods, allowed) })
+
+	s := NewServer(setupAuth{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := func(context.Context, Caller, NoParams) (Empty, error) { return Empty{}, nil }
+	Register(s, blocked, handler)
+	Register(s, allowed, handler)
+
+	resps := call(t, s,
+		`{"id":"1","method":"test.not-setup","params":{},"ticket":"x"}`,
+		`{"id":"2","method":"test.setup","params":{},"ticket":"x"}`)
+	if errCode(resps[0]) != protocol.RpcErrorCodeForbidden {
+		t.Fatalf("non-setup method: %+v", resps[0])
+	}
+	if resps[1].Error != nil {
+		t.Fatalf("setup method: %+v", resps[1].Error)
+	}
+}

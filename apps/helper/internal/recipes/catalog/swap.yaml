@@ -1,0 +1,15 @@
+id: swap
+title: Swap file
+description: Disk space the server can use when memory runs out, so a busy moment slows things down instead of killing a process.
+group: base
+inputs:
+  - name: size
+    label: Size in MiB
+    help: 0 sizes it to this server's memory (twice the memory up to 2 GiB of it, then the same; 1 to 4 GiB). A server that already has this much swap is left alone.
+    type: integer
+    default: 0
+    min: 0
+    max: 16384
+steps:
+  - kind: swap.file
+    size: "{{ size }}"

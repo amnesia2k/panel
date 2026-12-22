@@ -1,0 +1,9 @@
+id: web-server
+title: Web server
+description: Nginx to serve your sites, and Certbot for free HTTPS certificates from Let's Encrypt.
+group: software
+steps:
+  - kind: apt.install
+    packages: [nginx, certbot, python3-certbot-nginx]
+  - kind: service.enable
+    unit: nginx.service

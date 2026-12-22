@@ -1,0 +1,21 @@
+id: mariadb-database
+title: MariaDB database
+description: A MariaDB database and an account with full rights on it, for one app. The account can only connect from this server. Undo leaves both in place, since they may hold data by then.
+group: software
+inputs:
+  - name: database
+    label: Database name
+    type: identifier
+  - name: user
+    label: Account name
+    help: Often the same as the database name.
+    type: identifier
+  - name: password
+    label: Account password
+    help: Your app's connection settings need it; the panel doesn't keep it. Only used when the account is new.
+    type: password
+steps:
+  - kind: mariadb.database
+    database: "{{ database }}"
+    user: "{{ user }}"
+    password: "{{ password }}"

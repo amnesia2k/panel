@@ -71,3 +71,10 @@ export const SYSTEM_INFO_CACHE_MS = 10 * 60_000;
 
 /** /etc/passwd is re-read at most this often when naming process owners. */
 export const USER_NAMES_CACHE_MS = 60_000;
+
+/**
+ * How long the dashboard's SSH activity (security.ssh) is reused: scanning
+ * a day of sshd's journal on a server bots hammer takes a moment, and the
+ * numbers barely move in a minute.
+ */
+export const SSH_SECURITY_CACHE_MS = 60_000;
