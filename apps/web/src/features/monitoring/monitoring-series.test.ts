@@ -72,12 +72,19 @@ describe("appendLive", () => {
   });
 
   it("marks a hole after a long silence, so the chart doesn't draw a line across it", () => {
-    const next = appendLive([point(1_000)], point(1_000 + LIVE_GAP_MS + 1), 1_000 + LIVE_GAP_MS + 1);
+    const later = 3_000 + LIVE_GAP_MS + 1;
+    const next = appendLive([point(1_000), point(3_000)], point(later), later);
     expect(next.map((p) => [p.ts, p.cpu])).toEqual([
       [1_000, 1],
-      [1_001, null],
-      [1_000 + LIVE_GAP_MS + 1, 1],
+      [3_000, 1],
+      [3_001, null],
+      [later, 1],
     ]);
+  });
+
+  it("drops a lone stale first snapshot instead of leaving a hole that hides stored history", () => {
+    const later = 1_000 + LIVE_GAP_MS + 1;
+    expect(appendLive([point(1_000)], point(later), later).map((p) => p.ts)).toEqual([later]);
   });
 
   it("joins points that arrive at the fallback poll rate", () => {
