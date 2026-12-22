@@ -446,6 +446,33 @@ public_ips() {
     | awk '{print $4}' | cut -d/ -f1 | sort -u
 }
 
+# The address people reach this server on, for the printed URL. Asks the
+# kernel which source address it would use for the internet (a route
+# lookup: nothing is sent), so a Docker or VM bridge (docker0 is
+# 172.17.0.1) never wins just by being listed first. Falls back to the first
+# address that isn't on a container or VM bridge.
+primary_ip() {
+  local ip
+  ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
+  if [ -z "$ip" ]; then
+    ip=$(ip -o -4 addr show scope global 2>/dev/null \
+      | awk '$2 !~ /^(docker|br-|veth|virbr|lxcbr|lxdbr|cni|flannel|cali|vxlan|kube)/ {print $4}' \
+      | cut -d/ -f1 | head -n 1)
+  fi
+  printf '%s' "$ip"
+}
+
+# Private, CGNAT or loopback: behind the provider's NAT, the public address
+# isn't on the server at all (AWS, GCP, Oracle), so the user must use the one
+# their provider shows.
+is_private_ip() {
+  case "$1" in
+    10.* | 127.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
+    100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) return 0 ;;
+  esac
+  return 1
+}
+
 write_tls() {
   make_dir "$ETC_DIR/tls" 0750 root:"$PANEL_USER"
   local host cn sans ip err
@@ -570,7 +597,7 @@ wait_healthy() {
 print_summary() {
   local fp ip
   fp=$(openssl x509 -in "$ETC_DIR/tls/cert.pem" -noout -fingerprint -sha256 | cut -d= -f2)
-  ip=$(public_ips | grep -v ':' | head -n 1)
+  ip=$(primary_ip)
   step "Panel $VERSION is installed"
   cat <<SUMMARY
 
@@ -589,6 +616,10 @@ print_summary() {
 
   Status: sudo panelctl status      Remove: sudo panelctl uninstall
 SUMMARY
+  if [ -n "$ip" ] && is_private_ip "$ip"; then
+    warn "$ip is a private address. If your provider gives this server a public IP"
+    warn "(shown in its dashboard), use that instead in the URL above."
+  fi
 }
 
 # ───────────────────────── upgrade and repair ─────────────────────────
