@@ -116,6 +116,10 @@ Notes:
   and drops source maps, TypeScript sources, docs and test folders from the
   API's dependencies. Upgrades keep the previous release for rollback, so
   expect about twice that under `/opt/panel`.
+- On a real server (4 vCPU / 8 GB, Ubuntu 24.04, running Docker and Nginx
+  in production), `panelctl status` showed panel-api 54 MiB, panel-helper
+  2 MiB and 143 MB on disk. systemd counts a service's memory differently
+  from the per-process figures above, hence the lower numbers.
 - Still to confirm on a real 1 vCPU / 1 GB VPS (`sudo panelctl status` shows
   memory and disk), and to watch over the two weeks of use: the helper's
   slow climb from 7 to 9 MiB, in case it doesn't level off.

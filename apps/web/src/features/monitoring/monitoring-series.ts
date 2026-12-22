@@ -77,8 +77,14 @@ export function appendLive(points: readonly MetricPoint[], next: MetricPoint, no
   const last = points.at(-1);
   if (last && next.ts <= last.ts) return points as MetricPoint[];
   const since = now - LIVE_WINDOW_MS;
-  const kept = points.filter((p) => p.ts >= since);
-  return last && next.ts - last.ts > LIVE_GAP_MS ? [...kept, gapAfter(last.ts), next] : [...kept, next];
+  if (last && next.ts - last.ts > LIVE_GAP_MS) {
+    // A lone old point is the snapshot the server already had when the page
+    // connected (up to a minute old while nobody watches). Drop it: stored
+    // history fills that stretch, and a gap marker would only hide it.
+    if (points.length === 1) return [next];
+    return [...points.filter((p) => p.ts >= since), gapAfter(last.ts), next];
+  }
+  return [...points.filter((p) => p.ts >= since), next];
 }
 
 /** uPlot's columns: seconds on x (uPlot's time unit), one array per series. */

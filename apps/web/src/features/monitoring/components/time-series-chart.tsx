@@ -26,6 +26,12 @@ interface TimeSeriesChartProps {
   yFloor?: number;
   /** Show seconds in the readout (the live view moves every 2 s). */
   withSeconds?: boolean;
+  /**
+   * The time span the x axis covers (ms since epoch), whatever the data. A
+   * 24 h chart on a panel installed 10 minutes ago then shows 10 minutes of
+   * line at the right edge, not 10 minutes stretched to look like a day.
+   */
+  timeWindow?: { from: number; to: number };
 }
 
 const CHART_HEIGHT = 160;
@@ -38,17 +44,46 @@ const LINE_WIDTH = 2;
  */
 const SMOOTH_PATHS = uPlot.paths.spline?.();
 const AXIS_FONT = "11px 'Inter Variable', ui-sans-serif, system-ui, sans-serif";
+/** Gap between the cursor and the tooltip. */
+const TOOLTIP_OFFSET_PX = 12;
+/** Past this share of the width, the tooltip flips to the cursor's left so it stays on screen. */
+const TOOLTIP_FLIP_AT = 0.6;
+/**
+ * The nearest reading must be this close to the pointer (px) to show. Over a
+ * stretch with no data (before the panel was installed, a gap) the tooltip
+ * stays hidden instead of showing a reading from somewhere else.
+ */
+const TOOLTIP_SNAP_PX = 24;
+
+/** Where the pointer is on the chart: the nearest point, and the cursor in px within the chart box. */
+interface Hover {
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+}
 
 /**
  * A line chart over time, drawn with uPlot (canvas, light enough for a
  * 1 vCPU box's browser tab). The legend under it doubles as the hover
  * readout, and a table view gives the same numbers without the chart.
  */
-export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 1, withSeconds = false }: TimeSeriesChartProps) {
+export function TimeSeriesChart({
+  title,
+  points,
+  series,
+  format,
+  yMax,
+  yFloor = 1,
+  withSeconds = false,
+  timeWindow,
+}: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const dataRef = useRef<uPlot.AlignedData>([[]]);
-  const [cursorIndex, setCursorIndex] = useState<number | null>(null);
+  // Read by the x scale on every redraw, so a moving window doesn't rebuild the chart.
+  const windowRef = useRef<[number, number] | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   const [showTable, setShowTable] = useState(false);
 
   const series1 = useCssVariable("--series-1");
@@ -61,11 +96,16 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
     [points, series],
   );
 
+  const windowFrom = timeWindow?.from;
+  const windowTo = timeWindow?.to;
+
   // Declared before the build effect so a rebuild (theme change) starts from current data.
   useEffect(() => {
+    // uPlot's time unit is seconds.
+    windowRef.current = windowFrom !== undefined && windowTo !== undefined ? [windowFrom / 1000, windowTo / 1000] : null;
     dataRef.current = data;
     plotRef.current?.setData(data);
-  }, [data]);
+  }, [data, windowFrom, windowTo]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -86,7 +126,7 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
         legend: { show: false },
         cursor: { drag: { x: false, y: false, setScale: false }, points: { size: 8 } },
         scales: {
-          x: { time: true },
+          x: { time: true, range: (_u, min, max) => windowRef.current ?? [min, max] },
           y: { range: (_u, _min, max) => [0, yMax ?? Math.max(max, yFloor)] },
         },
         axes: [axis(), axis((_u, splits) => splits.map((value) => format(value)))],
@@ -94,7 +134,7 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
           {},
           ...series.map((s) => ({ label: s.label, stroke: colorOf(s.color), width: LINE_WIDTH, paths: SMOOTH_PATHS, points: { show: false } })),
         ],
-        hooks: { setCursor: [(u) => setCursorIndex(u.cursor.idx ?? null)] },
+        hooks: { setCursor: [(u) => setHover(hoverOf(u, container))] },
       },
       dataRef.current,
       container,
@@ -112,7 +152,7 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
     };
   }, [series, format, yMax, yFloor, series1, series2, axisInk, gridInk, showTable]);
 
-  const readoutIndex = cursorIndex ?? lastIndex(points);
+  const readoutIndex = hover?.index ?? lastIndex(points);
   const readoutPoint = readoutIndex === null ? undefined : points[readoutIndex];
 
   return (
@@ -137,6 +177,33 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
           {points.length < 2 ? (
             <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Collecting data…</p>
           ) : null}
+          {hover && readoutPoint ? (
+            // Hidden from screen readers: the readout under the chart says the same.
+            <div
+              aria-hidden
+              className="pointer-events-none absolute z-10 flex flex-col gap-1 whitespace-nowrap rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs shadow-md"
+              style={{
+                left: hover.left,
+                top: hover.top,
+                transform:
+                  hover.left > hover.width * TOOLTIP_FLIP_AT
+                    ? `translate(calc(-100% - ${TOOLTIP_OFFSET_PX}px), -50%)`
+                    : `translate(${TOOLTIP_OFFSET_PX}px, -50%)`,
+              }}
+            >
+              <span className="font-mono text-muted-foreground">{formatClock(readoutPoint.ts, withSeconds)}</span>
+              {series.map((s) => {
+                const value = readoutPoint[s.field];
+                return (
+                  <span key={s.field} className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-3 rounded-full" style={{ background: `var(${s.color})` }} />
+                    <span className="text-muted-foreground">{s.label}</span>
+                    <span className="ml-auto pl-3 font-mono tabular-nums">{value == null ? "–" : format(value)}</span>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       )}
 
@@ -160,6 +227,20 @@ export function TimeSeriesChart({ title, points, series, format, yMax, yFloor = 
       </dl>
     </figure>
   );
+}
+
+/** The reading under the pointer, in px within the chart's box; null when there is none nearby. */
+function hoverOf(u: uPlot, container: HTMLElement): Hover | null {
+  const { idx, left, top } = u.cursor;
+  const ts = idx == null ? undefined : u.data[0][idx];
+  if (idx == null || ts === undefined || left == null || top == null || left < 0) return null;
+  // Anchor to the reading itself, not the pointer, so the tooltip and the line agree.
+  const pointLeft = u.valToPos(ts, "x");
+  if (Math.abs(pointLeft - left) > TOOLTIP_SNAP_PX) return null;
+  // The plot area sits inside the axes, so offset by where it starts.
+  const plotBox = u.over.getBoundingClientRect();
+  const box = container.getBoundingClientRect();
+  return { index: idx, left: plotBox.left - box.left + pointLeft, top: plotBox.top - box.top + top, width: box.width };
 }
 
 /** The newest point, for the readout while the cursor is off the chart. */

@@ -5,11 +5,20 @@ import { cn } from "@/lib/cn";
 import { HISTORY_RANGES, type HistoryRange } from "../monitoring-contracts";
 import { formatBytes, formatPercent, formatRate } from "../monitoring-format";
 import { useMetricHistory, type LiveMetrics } from "../monitoring-hooks";
-import { historyToPoints, liveWindow } from "../monitoring-series";
+import { historyToPoints, LIVE_WINDOW_MS, liveWindow } from "../monitoring-series";
 import { LiveStatusBadge } from "./live-status-badge";
 import { TimeSeriesChart, type ChartSeries } from "./time-series-chart";
 
 type ChartRange = "live" | HistoryRange;
+
+const HOUR_MS = 3_600_000;
+/** How much time each range button shows on the x axis. */
+const RANGE_SPAN_MS: Record<ChartRange, number> = {
+  live: LIVE_WINDOW_MS,
+  "1h": HOUR_MS,
+  "6h": 6 * HOUR_MS,
+  "24h": 24 * HOUR_MS,
+};
 
 const RANGE_LABELS: Record<ChartRange, string> = { live: "Live", "1h": "1 h", "6h": "6 h", "24h": "24 h" };
 const CHART_RANGES: readonly ChartRange[] = ["live", ...HISTORY_RANGES];
@@ -47,6 +56,9 @@ export function MetricCharts({ live }: MetricChartsProps) {
   }, [history.data, live.points, live.latest?.at, range]);
 
   const isLive = range === "live";
+  // Ends at the newest reading (server time), so the newest point sits at the right edge.
+  const windowEnd = live.latest?.at ?? points.at(-1)?.ts;
+  const timeWindow = windowEnd === undefined ? undefined : { from: windowEnd - RANGE_SPAN_MS[range], to: windowEnd };
   const memoryTotal = live.latest?.memory.totalBytes;
 
   return (
@@ -76,10 +88,10 @@ export function MetricCharts({ live }: MetricChartsProps) {
       <PanelBody className="pt-4">
         {history.isError && !isLive ? <ErrorState message={history.error.message} /> : null}
         <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-          <TimeSeriesChart title="CPU" points={points} series={CPU_SERIES} format={formatPercent} yMax={PERCENT_MAX} withSeconds={isLive} />
-          <TimeSeriesChart title="Memory used" points={points} series={MEMORY_SERIES} format={formatBytes} yMax={memoryTotal} withSeconds={isLive} />
-          <TimeSeriesChart title="Network" points={points} series={NETWORK_SERIES} format={formatRate} yFloor={RATE_FLOOR_BYTES} withSeconds={isLive} />
-          <TimeSeriesChart title="Disk I/O" points={points} series={DISK_SERIES} format={formatRate} yFloor={RATE_FLOOR_BYTES} withSeconds={isLive} />
+          <TimeSeriesChart title="CPU" points={points} series={CPU_SERIES} format={formatPercent} yMax={PERCENT_MAX} withSeconds={isLive} timeWindow={timeWindow} />
+          <TimeSeriesChart title="Memory used" points={points} series={MEMORY_SERIES} format={formatBytes} yMax={memoryTotal} withSeconds={isLive} timeWindow={timeWindow} />
+          <TimeSeriesChart title="Network" points={points} series={NETWORK_SERIES} format={formatRate} yFloor={RATE_FLOOR_BYTES} withSeconds={isLive} timeWindow={timeWindow} />
+          <TimeSeriesChart title="Disk I/O" points={points} series={DISK_SERIES} format={formatRate} yFloor={RATE_FLOOR_BYTES} withSeconds={isLive} timeWindow={timeWindow} />
         </div>
       </PanelBody>
     </Panel>
