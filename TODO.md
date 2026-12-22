@@ -101,6 +101,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] System info: OS, kernel, hostname, virtualization (`systemd-detect-virt` through the helper), public IPs
 - [x] History table `metrics(server_id, ts, metric, value)`, with 24 h at 60 s resolution in this phase
 - [x] Dashboard UI: uPlot live charts (CPU, memory, network, disk I/O) with 1/6/24 h history and a table view, disk usage bars, load and uptime tiles, process table, hostname in the top bar. Falls back to polling while the socket is down
+- [x] Storage tile next to Memory: how full `/` is (or the biggest disk when `/` isn't listed), with "Getting full" / "Almost full" at 80 / 90%
 - [ ] Measure the panel's own CPU and memory on a 1 vCPU / 1 GB VPS and confirm the budgets in `PLAN.md` section 2.4
 - [ ] **Exit:** 2 weeks of daily use on your own servers, with gaps logged as issues
 
