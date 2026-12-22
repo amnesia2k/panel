@@ -104,7 +104,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Storage tile next to Memory: how full `/` is (or the biggest disk when `/` isn't listed), with "Getting full" / "Almost full" at 80 / 90%
 - [x] Measure the panel's own CPU and memory on a 1 vCPU / 1 GB machine and confirm the budgets in `PLAN.md` section 2.4 (measured in a container limited to 1 vCPU / 1 GB with a 30-minute dashboard soak; all within budget after trimming the release from 208 to 143 MB)
   - [x] Confirm on a real VPS with `sudo panelctl status`: a 4 vCPU / 8 GB Ubuntu 24.04 production server (Docker, Nginx) showed panel-api 54 MiB, panel-helper 2 MiB, 143 MB on disk (2026-12-22)
-- [ ] **Exit:** 2 weeks of daily use on your own servers, with gaps logged as issues
+- [x] **Exit:** 2 weeks of daily use on your own servers, with gaps logged as issues. Closed early by the owner on 2026-12-22, after the panel ran on two real servers (one in production) and the gaps found there were fixed in v0.2.2. Keep logging new gaps as issues
 
 ---
 
