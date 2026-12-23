@@ -261,7 +261,7 @@ func TestDockerPlanBlocksOnConflicts(t *testing.T) {
 	m := newStepMachine()
 	m.packages["docker.io"] = true
 	var blocked *BlockedError
-	if _, err := plan(t, "docker", nil, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "docker.io") {
+	if _, err := plan(t, "docker", nil, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "docker.io") || !strings.Contains(blocked.Reason, "keep it") {
 		t.Fatalf("docker.io installed: %v", err)
 	}
 }

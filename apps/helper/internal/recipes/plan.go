@@ -242,12 +242,28 @@ func (pl *planner) apt(s Step) error {
 	}
 	for _, c := range s.Conflicts {
 		if installed[c] {
-			return &BlockedError{Reason: fmt.Sprintf(
-				"%s is installed, and it conflicts with what this recipe installs. Remove it first (sudo apt-get remove %s), or keep using it.", c, c)}
+			return &BlockedError{Reason: conflictReason(c)}
 		}
 	}
 	planApt(pl.plan, s, pl.values, installed)
 	return nil
+}
+
+// dockerConflicts come from the distribution's own Docker. Removing them
+// stops every running container, so the advice must never read as a
+// casual "just remove it" on a server that is in use.
+var dockerConflicts = []string{"docker.io", "docker-compose", "docker-doc", "podman-docker", "containerd", "runc"}
+
+// conflictReason explains why a conflicting package blocks the recipe, and
+// what removing it would cost.
+func conflictReason(pkg string) string {
+	if slices.Contains(dockerConflicts, pkg) {
+		return fmt.Sprintf("Docker is already installed from your distribution's packages (%s), and this recipe would replace it with Docker's own. "+
+			"Nothing here is wrong: if containers run on this server, keep it. Removing it stops every container until Docker is reinstalled. "+
+			"Docker without sudo and the rest of the panel work with it as it is.", pkg)
+	}
+	return fmt.Sprintf("%s is installed, and it conflicts with what this recipe installs. If something on this server uses it, keep it: "+
+		"removing it (sudo apt-get remove %s) stops whatever depends on it.", pkg, pkg)
 }
 
 func (pl *planner) file(s Step) error {

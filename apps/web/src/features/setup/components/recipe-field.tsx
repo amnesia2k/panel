@@ -3,12 +3,15 @@ import { TextField } from "@/components/ui/text-field";
 import type { FieldValue } from "../recipe-form";
 import type { RecipeInput } from "../setup-contracts";
 import { PasswordField } from "./password-field";
+import { SshKeyHelp } from "./ssh-key-help";
 
 interface RecipeFieldProps {
   input: RecipeInput;
   value: FieldValue;
   error?: string;
   disabled?: boolean;
+  /** The form's username, for the SSH key guide's login command. */
+  username?: string;
   onChange: (value: FieldValue) => void;
 }
 
@@ -22,7 +25,7 @@ const TIME_ZONES: readonly string[] = (() => {
 })();
 
 /** One recipe input, drawn by its type. Every type maps to a plain control. */
-export function RecipeField({ input, value, error, disabled, onChange }: RecipeFieldProps) {
+export function RecipeField({ input, value, error, disabled, username, onChange }: RecipeFieldProps) {
   const id = useId();
   const hint = input.help || undefined;
 
@@ -151,6 +154,7 @@ export function RecipeField({ input, value, error, disabled, onChange }: RecipeF
             </p>
           ) : null}
           {error ? <p className="text-xs text-danger">{error}</p> : null}
+          <SshKeyHelp username={username} />
         </div>
       );
     case "timezone":

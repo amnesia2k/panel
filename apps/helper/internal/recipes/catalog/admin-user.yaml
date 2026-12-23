@@ -14,7 +14,7 @@ inputs:
     type: password
   - name: ssh_key
     label: SSH public key
-    help: Optional. One line from your computer's ~/.ssh/id_ed25519.pub (never the file without .pub), so you can log in without a password.
+    help: Optional. The public key of the computer you log in from over SSH (ssh username@server), so it logs in without a password. One line from ~/.ssh/id_ed25519.pub, never the file without .pub.
     type: sshkey
 steps:
   - kind: user.create

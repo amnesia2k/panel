@@ -138,6 +138,7 @@ function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
                 value={values[input.name] ?? ""}
                 error={fieldErrors[input.name]}
                 disabled={!isAdmin || busy}
+                username={typeof values.username === "string" ? values.username : undefined}
                 onChange={(value) => change(input.name, value)}
               />
             ))}
