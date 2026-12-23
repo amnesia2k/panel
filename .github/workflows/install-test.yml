@@ -6,6 +6,8 @@ name: Install test
 # (amd64 and arm64) run on the runner VM itself, next to Nginx, Postgres,
 # Redis, Docker containers and a PM2 app. The setup job runs the server
 # setup recipes from a root-only server on all four (run-setup-test.sh).
+# The apps and sites jobs deploy real apps from a local Git server and get
+# real certificates from Pebble, Let's Encrypt's test server.
 on:
   push:
     branches: [master]
@@ -118,3 +120,45 @@ jobs:
         env:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-setup-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Phase 4: deploy a PM2 app and a Compose app from a local SSH Git
+  # server (deploy key, unknown host fingerprints, a broken commit rolled
+  # back, .env, webhook), put a site in front, delete both.
+  apps:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Apps test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-apps-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Phase 4: HTTPS sites with certificates from Pebble: www and extra
+  # domains on one certificate, a login, renew now, adopting an existing
+  # site and undoing that, delete.
+  sites:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Sites test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-sites-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"

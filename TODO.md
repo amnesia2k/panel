@@ -223,24 +223,27 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ### Sites
 - [x] Site model: domains, upstream type (local port, remote ip:port, static folder), options, certificate, state. Changed from the plan: no SQLite table. A site is the `site` recipe applied to a domain, and its record is a `# panel-site: {json}` line in its own vhost file, so the list can never disagree with what Nginx serves (`sites.list`, `GET /sites`). The app and Docker-container upstreams come with Apps
 - [x] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
-- [ ] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
+- [x] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
   - [x] Domain, www redirect, upstream (port, address, folder), HTTPS on by default, WebSocket, upload size, on/off, staging certificate; fields that don't apply are hidden
   - [x] gzip (`compress`, on by default for new sites; existing sites keep their settings line and show no change)
   - [x] Ports in use (`system.ports`, `ss -ltnp`) shown next to the Sites and Apps forms. Running containers show up there as `docker-proxy`
-  - [ ] Basic auth, extra domains
-- [ ] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)
+  - [x] Basic auth, extra domains
+    - Extra domains (`aliases`) redirect to the main domain and share its certificate (expanded in place when one is added). A login (`auth_user`, `auth_password`) is one user per site: the password is hashed with SHA-512 crypt when the job runs and kept in `/etc/nginx/panel-auth/<domain>.htpasswd` (0440, the Nginx worker's), never in the plan or the journal; editing the site with the password left empty keeps it. Certificate renewals still reach the challenge folder
+- [x] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)
   - [x] Nginx installed (the Sites page links the Web server recipe), DNS points here (`dns.check`, also for www), no unmanaged vhost already serves the domain
   - [x] Nothing else on 80/443 (blocked, naming the program; the panel never stops it), upstream reachable (a plan warning, shown in the preview and kept out of the plan hash: the check at the end would otherwise fail and undo the site)
 - [x] Templates: HTTP-only vhost with ACME challenge location; full vhost with HTTPS, redirect, proxy headers (`Host`, `X-Forwarded-*`), WebSocket upgrade headers, sensible TLS settings
 - [x] Flow: write HTTP vhost in `sites-available` → symlink to `sites-enabled` → test → reload → staging dry-run → real certificate → write HTTPS vhost → test → reload → verify over HTTPS
-- [ ] Site actions: enable/disable, edit (re-plan + diff), delete (keep or remove certificate and web root), renew certificate now
-  - [x] Enable/disable and edit (the site recipe again, domain locked, diff in the preview), delete (`site-remove`: only vhosts with the panel's line; certificate optional, web root always kept). Adding www expands the certificate in place. Still to do: renew now
-- [ ] Existing sites: list unmanaged sites read-only from `nginx -T`, with an "Adopt" action (backup + confirm)
-  - [x] Listed read-only from the config files (sites-enabled or conf.d, following links), not `nginx -T`. Still to do: Adopt
+- [x] Site actions: enable/disable, edit (re-plan + diff), delete (keep or remove certificate and web root), renew certificate now
+  - [x] Enable/disable and edit (the site recipe again, domain locked, diff in the preview), delete (`site-remove`: only vhosts with the panel's line; certificate optional, web root always kept). Adding www expands the certificate in place. Renew now: the `site-renew` recipe (`certbot renew --cert-name <domain> --force-renewal`), linked from each HTTPS site
+- [x] Existing sites: list unmanaged sites read-only from `nginx -T`, with an "Adopt" action (backup + confirm)
+  - [x] Listed read-only from the config files (sites-enabled or conf.d, following links), not `nginx -T`. Adopt: the site form filled from the file (names, and the port when it forwards to one on this server), applied with `replace_existing`. A link in sites-enabled is removed (its file stays in sites-available); a conf.d file is removed with its content kept in the job, so undoing the job puts the old site back. A file that also serves other names is refused
 - [x] Static site: create `/var/www/<domain>` with correct ownership and a placeholder page (never replaces an existing index.html)
-- [ ] CI test matrix: each upstream type × HTTPS on/off × Debian/nginx.org layout, using Pebble (a local ACME test server) instead of real Let's Encrypt
+- [x] CI test matrix: each upstream type × HTTPS on/off × Debian/nginx.org layout, using Pebble (a local ACME test server) instead of real Let's Encrypt
+  - CI job `sites` (`installer/test/run-sites-test.sh`, all four distros): certificates from Pebble through certbot's own `cli.ini` (nothing in the product knows about Pebble), for a site with www and an extra domain, the redirects, a login, renew now, adopting the fixture's site and undoing that, delete. HTTP-only sites, folder sites and every upstream type are covered by the apps and setup tests and the unit tests. Not covered in CI: the nginx.org `conf.d` layout (unit-tested only)
+  - CI job `apps` (`installer/test/run-apps-test.sh`, Debian 12 and Ubuntu 24.04): a local SSH Git server with an unknown host key, a PM2 app (deploy, nothing to do, redeploy, a broken commit rolled back, .env, logs, webhook), a site in front, a Compose app, deleting both
 
-- [ ] **Exit:** the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers
+- [ ] **Exit:** (everything but the hand test is done; to confirm by hand on a real fresh VPS with a real domain) the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers
 
 ---
 
