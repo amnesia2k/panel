@@ -12,8 +12,8 @@
 #
 # Left out, because a container can't show them working: hostname (Docker
 # owns /etc/hostname and /etc/hosts), swap (it would turn swap on for the
-# host) and applying ssh-hardening (it would cut off the test's own login;
-# its plan and guards are checked). sshd is installed late, for ssh-port.
+# host) and applying ssh-hardening (its plan and guards are checked, before
+# sshd exists). sshd is installed late, only for the ssh-port checks.
 set -eu
 
 TARBALL="${1:?usage: run-setup-test.sh <release tarball>}"
