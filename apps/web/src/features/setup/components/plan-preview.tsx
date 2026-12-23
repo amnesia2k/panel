@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { RecipeChange, RecipePlan } from "../setup-contracts";
+import { PreviewGuide } from "../guides/page-guides";
 import { FileDiff } from "./file-diff";
 
 const KIND_ICON: Readonly<Record<string, ReactNode>> = {
@@ -85,6 +86,7 @@ export function PlanPreview({ plan }: PlanPreviewProps) {
           </ol>
         </div>
       )}
+      {plan.changes.length > 0 ? <PreviewGuide /> : null}
       {plan.unchanged.length > 0 ? (
         <div>
           <h3 className="mb-2 text-sm font-medium">Already in place</h3>

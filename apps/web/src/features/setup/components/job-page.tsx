@@ -9,6 +9,7 @@ import { useJobOutput } from "../setup-hooks";
 import { JOB_STATE_LABELS } from "../setup-labels";
 import { JobOutput } from "./job-output";
 import { JobSteps } from "./job-steps";
+import { JobGuide } from "../guides/page-guides";
 import { UndoJob } from "./undo-job";
 
 /** An undo stops at its first failure; nothing is rolled back. */
@@ -63,6 +64,7 @@ export function JobPage({ jobId }: { jobId: string }) {
           ) : null}
           {job.error ? <p className="rounded-md bg-danger-soft px-3 py-2 font-mono text-xs text-danger">{job.error}</p> : null}
           {canUndo ? <UndoJob job={job} /> : null}
+          {job.state !== "running" ? <JobGuide /> : null}
 
           <Panel>
             <PanelHeader title="Steps" />

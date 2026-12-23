@@ -5,6 +5,7 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { cn } from "@/lib/cn";
 import { PROCESS_SORTS, type ProcessSort } from "../monitoring-contracts";
 import { formatBytes, formatPercent } from "../monitoring-format";
+import { ProcessGuide } from "./monitoring-guides";
 import { useProcesses } from "../monitoring-hooks";
 
 const SORT_LABELS: Record<ProcessSort, string> = { cpu: "CPU", memory: "Memory" };
@@ -78,6 +79,9 @@ export function ProcessTable() {
             </table>
           </div>
         ) : null}
+        <div className="mt-4">
+          <ProcessGuide />
+        </div>
       </PanelBody>
     </Panel>
   );

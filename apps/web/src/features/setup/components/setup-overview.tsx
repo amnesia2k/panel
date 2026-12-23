@@ -3,6 +3,7 @@ import { ArrowRight } from "lucide-react";
 import { useSession } from "@/features/auth/auth-hooks";
 import { useRecipes } from "../setup-hooks";
 import { nextRecipe } from "../setup-order";
+import { SetupOverviewGuide } from "../guides/page-guides";
 import { JobHistory } from "./job-history";
 import { RecipeCatalog } from "./recipe-catalog";
 
@@ -20,6 +21,7 @@ export function SetupOverview() {
           runs; steps already done are left alone.
         </p>
       </div>
+      <SetupOverviewGuide />
       {next ? (
         <Link
           to="/setup/recipes/$recipeId"
