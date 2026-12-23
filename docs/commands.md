@@ -33,7 +33,7 @@ as `panelctl update`). You never need to uninstall to upgrade.
 
 | Command | What it does |
 |---|---|
-| `sudo panelctl status` | Services with their memory, version, whether it's claimed, URL, and disk used by releases and data |
+| `sudo panelctl status` | Services with their memory, version, whether it's claimed (and in setup mode), URL, and disk used by releases and data |
 | `sudo panelctl url` | The panel's URL again |
 | `sudo panelctl doctor` | Health checks, with a hint for each failure (services, socket, certificate expiry, claim) |
 | `sudo panelctl reset-token` | New claim token; the next login must use it (re-opens first login) |
@@ -50,10 +50,13 @@ as `panelctl update`). You never need to uninstall to upgrade.
   don't work for the web login.
 - Members of `sudo`, `admin` or `wheel` are admins. Other accounts with a
   password log in as viewers (read-only).
-- Root may log in only to claim a fresh install. Why: see
+- Root can't log in. The exception is **setup mode**, on a server whose only
+  admin is root: log in as root with the claim token, open Server setup >
+  Admin user, and create your account. Root is then logged out for good and
+  you log in as that account. Why: see
   [SECURITY.md › Root login](../SECURITY.md#root-login).
 
-Make an admin account (as root):
+Or make an admin account over SSH (as root):
 
 ```bash
 adduser <name>             # asks for a password
@@ -76,8 +79,8 @@ ssh -L 8443:127.0.0.1:8443 <user>@<server-ip>
 
 | Setting | Meaning |
 |---|---|
-| `[server] port`, `base_path` | Where the panel listens and its URL path |
-| `[auth] allow_root` | Root login after the claim (`panelctl allow-root` sets it) |
+| `[server] port`, `base_path` | Where the panel listens and its URL path. The Firewall recipe always lets this port in |
+| `[auth] allow_root` | Root may always log in (`panelctl allow-root` sets it). Off: only in setup mode |
 | `[auth] admin_groups` | Groups whose members are admins |
 | `[access] ip_allowlist` | Only these IPs/CIDRs reach the panel at all, e.g. `["203.0.113.7", "10.0.0.0/8"]` |
 
@@ -89,6 +92,7 @@ sudo systemctl status panel-api panel-helper      # are both running?
 sudo journalctl -u panel-api -u panel-helper -n 100 --no-pager
 sudo journalctl -u panel-api -f                   # follow live
 sudo cat /var/lib/panel/audit.log                 # every change the panel and panelctl made
+sudo cat /var/lib/panel/journal.jsonl             # every setup recipe applied: steps, undo actions, result
 ```
 
 | Problem | Try |
@@ -107,7 +111,8 @@ sudo cat /var/lib/panel/audit.log                 # every change the panel and p
 | `/opt/panel/releases/<version>` | Installed releases (`/opt/panel/current` points at the running one; the previous one is kept for rollback) |
 | `/etc/panel/config.toml` | Configuration |
 | `/etc/panel/tls/` | The panel's certificate and key |
-| `/var/lib/panel/` | Database, claim token, audit log, install manifest, upgrade backups |
+| `/var/lib/panel/` | Database, claim token, audit log, change journal (`journal.jsonl`), install manifest, upgrade backups |
+| `/var/lib/panel/job-backups/<job>/` | Copies of files a setup recipe replaced, one folder per job (kept across updates) |
 | `/usr/local/bin/panelctl` | This CLI |
 
 ## Development and releases

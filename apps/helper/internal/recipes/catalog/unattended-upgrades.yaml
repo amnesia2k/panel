@@ -1,0 +1,29 @@
+id: unattended-upgrades
+title: Automatic security updates
+description: Install security updates every day without waiting for you to log in.
+group: base
+inputs:
+  - name: auto_reboot
+    label: Reboot when an update needs it
+    help: Some updates (the kernel, glibc) only take effect after a reboot. The reboot happens at the time below.
+    type: bool
+    default: false
+  - name: reboot_time
+    label: Reboot time
+    help: Server time, when a reboot is needed and allowed.
+    type: choice
+    options: ["02:00", "03:00", "04:00", "05:00"]
+    default: "04:00"
+steps:
+  - kind: apt.install
+    packages: [unattended-upgrades]
+  - kind: file.write
+    path: /etc/apt/apt.conf.d/52panel-unattended-upgrades
+    comment: "//"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "{{ auto_reboot }}";
+      Unattended-Upgrade::Automatic-Reboot-Time "{{ reboot_time }}";
+  - kind: service.enable
+    unit: unattended-upgrades.service

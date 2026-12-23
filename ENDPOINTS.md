@@ -21,12 +21,14 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 |---|---|---|
 | 1001 | Not logged in / session ended | Go to the login page |
 | 1002 | Wrong username or password | Show the message |
-| 1004 | Role too low | Hide the action |
+| 1004 | Role too low, or a setup-mode root session tried something other than creating the admin account | Hide the action |
 | 1005 | Panel not claimed yet | Show the claim-token field |
 | 1006 | Destructive action needs a fresh password | `POST /auth/reauth`, then retry |
-| 1007 | This account may not log in (root while `allow_root` is off) | Show the message |
+| 1007 | This account may not log in (root while `allow_root` is off and the server isn't in setup mode) | Show the message |
 | 1008 | CSRF token missing/wrong or cross-site request | Reload the session |
 | 1009 | IP not in the allowlist | Show the message |
+| 3001 | No such recipe or job (404) | Show the message |
+| 3003 | Conflicts with the server's state: another job is running, the server changed since the plan, nothing is left to do, the recipe is blocked, or a job can't be undone (409) | Show the message and plan again |
 | 9001 | Too many attempts (`details.retryAfterSeconds`) | Wait, then retry |
 | 4003 | The root helper isn't running (503) | Show "helper offline" |
 
@@ -36,27 +38,68 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 |---|---|---|---|---|
 | GET | `/api/v1/health` | public, no envelope | | `{ status: "ok" \| "degraded", version, helper: { reachable, version?, uptimeSeconds? } }` |
 | GET | `/api/v1/liveness` | public, no envelope | | `{ status: "ok" }` |
-| GET | `/api/v1/auth/status` | public | | `{ claimed }` |
-| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken? }` | `{ user, role, expiresAt, csrfToken }` and sets the session cookie |
-| GET | `/api/v1/auth/session` | session | | `{ user, role, expiresAt, csrfToken, lastAuthAt }` |
+| GET | `/api/v1/auth/status` | public | | `{ claimed, setupMode }` |
+| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken? }` | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
+| GET | `/api/v1/auth/session` | session | | `{ user, role, expiresAt, csrfToken, setupOnly, lastAuthAt }` |
+
+**Setup mode.** The installer turns it on when the server has no account
+besides root in an admin group (`sudo`, `admin`, `wheel`) that has a
+password (Ubuntu's key-only `ubuntu` account can't log in to the panel, so it
+doesn't count): a fresh VPS.
+While it is on, root may log in, always with the claim token (kept until
+setup mode ends, so a closed tab can come back), and the session has
+`setupOnly: true`: it can read the panel and plan anything, but only apply
+the `admin-user` recipe (anything else is 403, 1004). Setup mode ends, for
+good, when that recipe's job succeeds or any other admin logs in: the claim
+token is deleted and every setup-only session is logged out (its next
+request gets 401, 1001). Outside setup mode root can't log in unless
+`allow_root` is on.
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
 
 ### Monitoring
 
 Any logged-in user (viewer or admin) may read these. The API reads `/proc`
-and `/sys` itself; only `system.info` goes through the helper.
+and `/sys` itself; only `system.info` and `security.ssh` go through the
+helper.
 
 | Method | Path | Auth | Query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/metrics/current` | session | | `{ available, snapshot }`: `available` is false when `/proc` can't be read (not Linux); `snapshot` is null for ~2 s after start. Snapshot: `{ at, intervalSeconds, cpu: { percent, iowaitPercent, stealPercent, cores[] }, memory: { totalBytes, availableBytes, usedBytes, swapTotalBytes, swapUsedBytes }, load: { one, five, fifteen }, uptimeSeconds, network: { rxBytesPerSecond, txBytesPerSecond, interfaces[] }, diskIo: { readBytesPerSecond, writeBytesPerSecond }, filesystems[] }` |
 | GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h` (default `1h`) | `{ range, resolutionSeconds: 60, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing |
 | GET | `/api/v1/processes` | session | `sort=cpu\|memory` (default `cpu`), `limit=1..50` (default 15) | `{ processes: [{ pid, name, user, state, cpuPercent, memoryBytes, memoryPercent, command }], total, restricted }`: `cpuPercent` is per core like top (one busy core = 100); `restricted` means `/proc` has `hidepid` and the list is partial |
-| GET | `/api/v1/system/info` | session | | `{ hostname, os, kernel, arch, virtualization, cpuModel, cpuCount, memoryTotalBytes, bootedAt, addresses: [{ address, family, isPublic }] }`. Without the helper, `virtualization` is `"unknown"` |
+| GET | `/api/v1/system/info` | session | | `{ hostname, os, kernel, arch, virtualization, rebootRequired, rebootPackages, cpuModel, cpuCount, memoryTotalBytes, bootedAt, addresses: [{ address, family, isPublic }] }`. `rebootRequired` is true after an upgrade that needs a restart (`/run/reboot-required`); `rebootPackages` names the packages that asked. Without the helper, `virtualization` is `"unknown"` and `rebootRequired` false |
+| POST | `/api/v1/system/reboot` | admin + CSRF + password within 5 min (1006); not a setup-mode session | `{}` | 202 `{ delaySeconds }`: the server restarts that many seconds later |
+| GET | `/api/v1/security/ssh` | session; not a setup-mode session | | `{ windowHours: 24, failedLogins, topSources: [{ address, count }], passwordLogin, fail2ban: "running" \| "stopped" \| "missing", banned: string[], bannedTotal }`: failed SSH logins over the last day (wrong passwords and unknown users, from sshd's journal), the five addresses trying most, whether sshd still accepts passwords, and the addresses fail2ban's sshd jail bans now (at most 50 listed). Cached for a minute |
 
 The sampler reads every 60 s, and every 2 s while a live client is
 subscribed. History keeps one point a minute for 24 hours, each averaged over
 its whole minute.
+
+### Setup recipes and jobs
+
+The helper owns the recipe catalog, plans against the live machine and runs
+jobs; these routes pass the caller's helper ticket through, so the helper
+checks every role and re-auth again. Recipes are read-only until applied:
+planning never changes the server.
+
+| Method | Path | Auth | Body / query | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/recipes` | session | | `{ recipes: [{ id, title, description, group, state, blocked? }] }`. `state` is `done`, `partial`, `todo`, `needs-input` (an input has no default, so there is nothing to compare) or `blocked` (it can't run on this server as it is; `blocked` says why, such as a conflicting package or no admin user yet). It is judged against the inputs of the recipe's last successful job, or the defaults if it was never applied |
+| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs? }`. `lastInputs` is what the last successful job used, with passwords blank. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (12 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line) or `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`). An empty `password` or `sshkey` means "not given" |
+| POST | `/api/v1/recipes/:id/plan` | admin + CSRF | `{ inputs: { <name>: string \| string[] \| integer \| boolean } }` (missing inputs take their default) | `{ id, state, changes: [{ kind, summary, packages?, path?, content?, previous?, mode?, timezone?, unit? }], unchanged: string[], inputErrors: [{ field, message }], planHash, blocked? }`. Rejected inputs come back in `inputErrors` with a 200; a blocked recipe comes back with `state: "blocked"`, the reason in `blocked`, no changes and an empty `planHash` |
+| POST | `/api/v1/recipes/:id/apply` | admin + CSRF + password within 5 min (1006) | `{ inputs, planHash }` | 202 `{ job }`. The helper plans again and refuses (409, 3003) if the changes differ from the previewed `planHash` |
+| GET | `/api/v1/jobs` | admin | | `{ jobs: Job[] }`, newest first, from the helper's change journal |
+| GET | `/api/v1/jobs/:id` | admin | `after=<seq>` (default 0) | `{ job, lines: [{ seq, text }], next }`. Poll with `after=next` while `job.state` is `running` to get only new lines. Output is kept in memory, so jobs from before the helper last started have no lines |
+| POST | `/api/v1/jobs/:id/undo` | admin + CSRF + password within 5 min (1006); not a setup-mode session | `{}` | 202 `{ job }`: a new job (with `undoOf`) that reverses the finished one, newest change first. Refused (409, 3003) unless the job succeeded, isn't itself an undo, hasn't been undone, is the newest job for its recipe, and nothing it wrote was changed since |
+
+`Job` is `{ id, recipeId, title, user, inputs, state, steps: [{ summary, kind, state, error?, undo?, hint? }], error?, startedAt, finishedAt?, undoOf? }`.
+`hint` is plain-English advice for a known failure (apt locked, no DNS, disk
+full…). Passwords are never in `inputs`.
+Job states: `running`, `succeeded`, `failed` (a step failed and so did
+undoing it), `rolled-back` (a step failed and every finished step was undone),
+`interrupted` (the helper stopped mid-job). Step states: `pending`, `running`,
+`done`, `failed`, `undone`, `undo-failed`. One job runs at a time.
 
 ### Live socket
 

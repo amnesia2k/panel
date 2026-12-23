@@ -1,47 +1,117 @@
 {
-  "$comment": "Every helper RPC method. role: minimum role (public | viewer | admin). destructive: needs re-authentication within the last 5 minutes.",
+  "$comment": "Every helper RPC method. role: minimum role (public | viewer | admin). destructive: needs re-authentication within the last 5 minutes. setup: allowed for a setup-mode root session (which may only run server setup).",
   "methods": {
     "system.ping": {
       "params": "SystemPingParams",
       "result": "SystemPingResult",
       "role": "public",
-      "destructive": false
+      "destructive": false,
+      "setup": true
     },
     "system.info": {
       "params": "SystemInfoParams",
       "result": "SystemInfoResult",
       "role": "viewer",
-      "destructive": false
+      "destructive": false,
+      "setup": true
+    },
+    "system.reboot": {
+      "params": "SystemRebootParams",
+      "result": "SystemRebootResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "security.ssh": {
+      "params": "SecuritySshParams",
+      "result": "SecuritySshResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     },
     "auth.status": {
       "params": "AuthStatusParams",
       "result": "AuthStatusResult",
       "role": "public",
-      "destructive": false
+      "destructive": false,
+      "setup": true
     },
     "auth.login": {
       "params": "AuthLoginParams",
       "result": "AuthLoginResult",
       "role": "public",
-      "destructive": false
+      "destructive": false,
+      "setup": true
     },
     "auth.logout": {
       "params": "AuthLogoutParams",
       "result": "AuthLogoutResult",
       "role": "viewer",
-      "destructive": false
+      "destructive": false,
+      "setup": true
     },
     "auth.reauth": {
       "params": "AuthReauthParams",
       "result": "AuthReauthResult",
       "role": "viewer",
-      "destructive": false
+      "destructive": false,
+      "setup": true
     },
     "auth.session": {
       "params": "AuthSessionParams",
       "result": "AuthSessionResult",
       "role": "viewer",
-      "destructive": false
+      "destructive": false,
+      "setup": true
+    },
+    "recipe.list": {
+      "params": "RecipeListParams",
+      "result": "RecipeListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": true
+    },
+    "recipe.get": {
+      "params": "RecipeGetParams",
+      "result": "RecipeGetResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": true
+    },
+    "recipe.plan": {
+      "params": "RecipePlanParams",
+      "result": "RecipePlanResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": true
+    },
+    "recipe.apply": {
+      "params": "RecipeApplyParams",
+      "result": "RecipeApplyResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": true
+    },
+    "job.get": {
+      "params": "JobGetParams",
+      "result": "JobGetResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": true
+    },
+    "job.list": {
+      "params": "JobListParams",
+      "result": "JobListResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": true
+    },
+    "job.undo": {
+      "params": "JobUndoParams",
+      "result": "JobUndoResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
     }
   }
 }

@@ -28,6 +28,11 @@ export function login(input: LoginInput): Promise<SessionView> {
   return requestData(api.post<unknown>("/auth/login", input), sessionViewSchema);
 }
 
+/** Confirms the password; destructive actions accept it for 5 minutes. */
+export function reauth(password: string): Promise<{ reauthenticatedAt: string }> {
+  return requestData(api.post<unknown>("/auth/reauth", { password }), z.object({ reauthenticatedAt: z.string() }));
+}
+
 export function logout(): Promise<null> {
   return requestData(api.post<unknown>("/auth/logout", {}), z.null());
 }

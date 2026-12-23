@@ -7,6 +7,7 @@ import { API_ERROR_CODES } from "@/lib/api/error-codes";
 import { ApiRequestError } from "@/lib/api/request";
 import { useLogin, useLoginStatus } from "../auth-hooks";
 import { loginSchema, type LoginFields } from "../schemas/login.schema";
+import { forgetSetupUser, readSetupUser } from "../setup-mode";
 
 interface LoginFormProps {
   onLoggedIn: () => void;
@@ -18,7 +19,12 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
   const loginMutation = useLogin();
   const [formError, setFormError] = useState<string>();
   const [claimAsked, setClaimAsked] = useState(false);
-  const needsClaim = claimAsked || status.data?.claimed === false;
+  const setupMode = status.data?.setupMode === true;
+  // In setup mode root needs the token on every login, claimed or not.
+  const needsClaim = claimAsked || setupMode || status.data?.claimed === false;
+  // The admin account root just created, once setup mode has ended.
+  const [setupUser] = useState(readSetupUser);
+  const justSetUp = status.data !== undefined && !setupMode && setupUser !== undefined;
 
   const {
     register,
@@ -27,7 +33,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
     formState: { errors },
   } = useForm<LoginFields>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: "", password: "", claimToken: "" },
+    defaultValues: { username: setupUser ?? "", password: "", claimToken: "" },
   });
 
   const onSubmit = async (fields: LoginFields) => {
@@ -38,6 +44,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
         password: fields.password,
         ...(fields.claimToken ? { claimToken: fields.claimToken } : {}),
       });
+      forgetSetupUser();
       onLoggedIn();
     } catch (error: unknown) {
       if (!(error instanceof ApiRequestError)) {
@@ -55,6 +62,17 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
 
   return (
     <form noValidate onSubmit={(event) => void handleSubmit(onSubmit)(event)} className="flex flex-col gap-4">
+      {setupMode ? (
+        <p className="rounded-md bg-amber-soft px-3 py-2 text-sm">
+          This server has no admin account besides root yet. Log in as <span className="font-mono">root</span> with the claim
+          token to create one; after that, root can't log in here.
+        </p>
+      ) : null}
+      {justSetUp ? (
+        <p role="status" className="rounded-md bg-signal-soft px-3 py-2 text-sm">
+          Setup is done. Log in as <span className="font-mono">{setupUser}</span> with the password you chose.
+        </p>
+      ) : null}
       <TextField
         label="Username"
         autoComplete="username"
@@ -76,7 +94,11 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
           autoComplete="off"
           spellCheck={false}
           className="font-mono"
-          hint="Printed by the installer. Needed only for the first login; lost it? Run sudo panelctl reset-token."
+          hint={
+            setupMode
+              ? "Printed by the installer. Root needs it until the admin account exists; lost it? Run sudo panelctl reset-token."
+              : "Printed by the installer. Needed only for the first login; lost it? Run sudo panelctl reset-token."
+          }
           error={errors.claimToken?.message}
           {...register("claimToken")}
         />

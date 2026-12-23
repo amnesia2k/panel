@@ -1,0 +1,159 @@
+#!/bin/sh
+# Server setup test (Phase 3's exit check): on a server whose only admin is
+# root, install the panel (setup mode), create the admin account as root,
+# then, as that account, apply every recipe that can run in a container and
+# check each one ends up done. Undo two jobs, then uninstall.
+#
+#   BASE=ubuntu:24.04 sh installer/test/run-setup-test.sh dist/release/<v>/panel-<v>-linux-amd64.tar.gz
+#
+# BASE: debian:12 (default), debian:13, ubuntu:22.04 or ubuntu:24.04, in a
+# privileged systemd container built from systemd.Dockerfile. Not run on a
+# VM: it changes the firewall, users and SSH settings.
+#
+# Left out, because a container can't show them working: hostname (Docker
+# owns /etc/hostname and /etc/hosts), swap (it would turn swap on for the
+# host) and applying ssh-hardening (its plan and guards are checked, before
+# sshd exists). sshd is installed late, only for the ssh-port checks.
+set -eu
+
+TARBALL="${1:?usage: run-setup-test.sh <release tarball>}"
+NAME=panel-setup-test
+# Base images pinned by digest, like every other image the project builds on.
+case "${BASE:-debian:12}" in
+  debian:12) BASE=debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 ;;
+  debian:13) BASE=debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c ;;
+  ubuntu:22.04) BASE=ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f ;;
+  ubuntu:24.04) BASE=ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 ;;
+  *) echo "BASE must be debian:12, debian:13, ubuntu:22.04 or ubuntu:24.04" >&2; exit 1 ;;
+esac
+IMAGE="panel-install-test:$(echo "$BASE" | tr ':/@' '---' | cut -c1-40)"
+cd "$(dirname "$0")/../.."
+
+docker build -q --build-arg "BASE=$BASE" -f installer/test/systemd.Dockerfile -t "$IMAGE" . >/dev/null
+docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker run -d --name "$NAME" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+  --tmpfs /run --tmpfs /run/lock "$IMAGE" >/dev/null
+# KEEP=1 leaves the container running for debugging.
+[ "${KEEP:-0}" = 1 ] || trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+box() { docker exec "$NAME" "$@"; }
+api() { box python3 /root/setup-api.py "$@"; }
+check() {
+  msg="$1"; shift
+  if "$@"; then echo "$msg ✓"; else echo "$msg ✗"; exit 1; fi
+}
+# applied SESSION RECIPE INPUTS: apply, require success, print the job id.
+applied() {
+  out=$(api run "$1" "$2" "$3")
+  case "$out" in
+    "succeeded "*) echo "$2 applied ✓" >&2; echo "${out#succeeded }" ;;
+    *) echo "$2: $out ✗" >&2; exit 1 ;;
+  esac
+}
+for _ in $(seq 1 60); do
+  state=$(box systemctl is-system-running 2>/dev/null || true)
+  case "$state" in running|degraded) break ;; esac
+  sleep 1
+done
+echo "systemd: $state ($BASE)"
+
+docker cp "$TARBALL" "$NAME:/root/panel.tar.gz"
+docker cp installer/install.sh "$NAME:/root/install.sh"
+docker cp installer/test/setup-api.py "$NAME:/root/setup-api.py"
+SUM=$(sha256sum "$TARBALL" | cut -d' ' -f1)
+
+echo "== install on a server whose only admin is root"
+box gpasswd --delete ops sudo >/dev/null
+box bash /root/install.sh --yes --path /p-test --tarball /root/panel.tar.gz --sha256 "$SUM" >/tmp/panel-setup-install.txt
+check "setup mode is on" box test -f /var/lib/panel/setup-mode
+TOKEN=$(box cat /var/lib/panel/claim-token)
+
+echo "== root creates the admin account"
+check "root logs in with the claim token" [ "$(api login root root root-test-password "$TOKEN")" = 200 ]
+check "root can't apply other recipes" [ "$(api run root essentials '{}')" = "refused-403 -" ]
+# A well-formed ed25519 public key (32 zero-ish bytes), enough for the format checks.
+KEY="ssh-ed25519 $(python3 -c 'import base64,struct;k=b"ssh-ed25519";print(base64.b64encode(struct.pack(">I",len(k))+k+struct.pack(">I",32)+bytes(range(32))).decode())') setup-test"
+OUT=$(api run root admin-user "{\"username\":\"admin1\",\"password\":\"setup test password\",\"ssh_key\":\"$KEY\"}")
+check "root is logged out when the account exists" [ "${OUT%% *}" = logged-out ]
+check "setup mode has ended" sh -c "docker exec $NAME python3 /root/setup-api.py status x | grep -q '\"setupMode\": false'"
+check "root is logged out" sh -c "! docker exec $NAME python3 /root/setup-api.py state root admin-user 2>/dev/null"
+check "admin1 is in sudo" sh -c "docker exec $NAME id -nG admin1 | grep -qw sudo"
+check "admin1's key is in place, 0600" [ "$(box stat -c '%a %U' /home/admin1/.ssh/authorized_keys)" = "600 admin1" ]
+check "the password is in no panel file" sh -c "! docker exec $NAME grep -rqs 'setup test password' /var/lib/panel"
+check "admin1 logs in" [ "$(api login admin admin1 'setup test password')" = 200 ]
+check "the admin-user job succeeded" [ "$(api job admin "${OUT#* }")" = succeeded ]
+check "root is refused now" [ "$(api login root root root-test-password "$TOKEN")" = 403 ]
+
+echo "== admin1 sets the server up"
+applied admin system-upgrade '{}' >/dev/null
+applied admin timezone '{"timezone":"Africa/Lagos"}' >/dev/null
+applied admin essentials '{}' >/dev/null
+applied admin unattended-upgrades '{}' >/dev/null
+FAIL2BAN=$(applied admin fail2ban '{}')
+FIREWALL=$(applied admin firewall '{}')
+applied admin web-server '{}' >/dev/null
+applied admin build-tools '{}' >/dev/null
+applied admin python '{}' >/dev/null
+applied admin docker '{}' >/dev/null
+applied admin docker-access '{"username":"admin1"}' >/dev/null
+for r in admin-user timezone essentials unattended-upgrades fail2ban firewall web-server build-tools python docker docker-access; do
+  check "$r is done" [ "$(api state admin "$r")" = done ]
+done
+# timedatectl writes a relative link (../usr/share/zoneinfo/...).
+check "the timezone is set" sh -c "docker exec $NAME readlink /etc/localtime | grep -q 'zoneinfo/Africa/Lagos\$'"
+check "the firewall is on" sh -c "docker exec $NAME ufw status | grep -q 'Status: active'"
+check "the panel still answers through it" [ "$(api login admin admin1 'setup test password')" = 200 ]
+check "fail2ban runs" box systemctl is-active --quiet fail2ban
+check "Docker runs, with log limits" sh -c "docker exec $NAME docker info --format '{{.LoggingDriver}}' | grep -qx local"
+check "the docker repository is Docker's" box grep -q download.docker.com /etc/apt/sources.list.d/docker.sources
+check "SSH hardening can block root now" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin ssh-hardening '{}' | grep -q 10-panel-root.conf"
+check "turning passwords off waits for a key login" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin ssh-hardening '{\"disable_passwords\":true}' | grep -q 'logged in over SSH with a key'"
+
+echo "== undo"
+check "undo the firewall" [ "$(api undo admin "$FIREWALL" | cut -d' ' -f1)" = succeeded ]
+check "the firewall is off again" sh -c "docker exec $NAME ufw status | grep -q 'Status: inactive'"
+check "undo fail2ban" [ "$(api undo admin "$FAIL2BAN" | cut -d' ' -f1)" = succeeded ]
+check "fail2ban is removed" sh -c "! docker exec $NAME dpkg-query -W -f '\${Status}' fail2ban 2>/dev/null | grep -q 'install ok installed'"
+
+echo "== software, databases, SSH port"
+# After the firewall undo, so the new SSH port's rule isn't drift there.
+applied admin node '{"user":"admin1"}' >/dev/null
+check "Node.js runs for admin1" sh -c "docker exec $NAME runuser -u admin1 -- bash -c '. ~/.nvm/nvm.sh && node --version' | grep -q '^v26\\.'"
+applied admin pm2 '{"user":"admin1"}' >/dev/null
+check "PM2 starts at boot as admin1" box systemctl is-active --quiet pm2-admin1.service
+check "PM2's daemon runs as admin1" box pgrep -u admin1 -f PM2
+applied admin go '{}' >/dev/null
+check "Go is installed" sh -c "docker exec $NAME /usr/local/go/bin/go version | grep -q go1.27.5"
+applied admin postgresql '{}' >/dev/null
+applied admin postgres-database '{"database":"shop","user":"shop","password":"db test password 1"}' >/dev/null
+check "the PostgreSQL account logs in over TCP" sh -c "docker exec -e PGPASSWORD='db test password 1' $NAME psql -h 127.0.0.1 -U shop -d shop -tAc 'select 1' | grep -qx 1"
+applied admin mariadb '{}' >/dev/null
+applied admin mariadb-database '{"database":"shop","user":"shop","password":"db test password 2"}' >/dev/null
+check "the MariaDB account logs in" sh -c "docker exec $NAME mariadb -ushop '-pdb test password 2' shop -NBe 'select 1' | grep -qx 1"
+# The test image already runs redis-server (the "server in use" fixture), so
+# nothing-to-do is the right answer there; a bare image installs it.
+case "$(api run admin redis '{}')" in
+  succeeded*|nothing-to-do*) echo "redis applied or already there ✓" ;;
+  *) echo "redis ✗"; exit 1 ;;
+esac
+check "Redis answers" sh -c "docker exec $NAME redis-cli ping | grep -qx PONG"
+for r in node pm2 go postgresql postgres-database mariadb mariadb-database redis; do
+  check "$r is done" [ "$(api state admin "$r")" = done ]
+done
+check "no database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'db test password' /var/lib/panel"
+# The fixture has no sshd; a real server always does. Installing it here
+# also covers Ubuntu 24.04's socket-activated sshd (ssh.socket).
+box sh -c 'apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends openssh-server >/dev/null'
+check "sshd is installed" box test -x /usr/sbin/sshd
+SSHPORT=$(applied admin ssh-port '{"port":2222}')
+check "sshd listens on 22 and 2222" sh -c "docker exec $NAME sshd -T | grep -c '^port \\(22\\|2222\\)\$' | grep -qx 2"
+check "closing 22 waits for a login on 2222" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin ssh-port '{\"port\":2222,\"close_old\":true}' | grep -q 'Nobody has connected'"
+check "undo the SSH port" [ "$(api undo admin "$SSHPORT" | cut -d' ' -f1)" = succeeded ]
+check "sshd is back on 22 only" sh -c "docker exec $NAME sshd -T | grep '^port ' | grep -qx 'port 22'"
+check "the dashboard reads SSH activity" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /security/ssh | grep -q '\"fail2ban\"'"
+check "the dashboard knows about restarts" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /system/info | grep -q '\"rebootRequired\"'"
+
+echo "== uninstall"
+box panelctl uninstall --yes >/dev/null
+check "the panel is gone" box test ! -e /opt/panel
+check "admin1 stays" box id admin1
+echo "PASS"

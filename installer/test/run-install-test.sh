@@ -171,4 +171,33 @@ if box bash /root/install.sh --yes --tarball "$TB" --sha256 "$SUM" >/tmp/panel-r
   echo "install over kept data should refuse ✗"; exit 1
 fi
 check "install over kept data refuses clearly" grep -q 'data from an earlier install' /tmp/panel-reinstall.txt
+
+echo "== setup mode (a server with no admin account besides root)"
+box rm -rf /etc/panel /var/lib/panel
+box gpasswd --delete ops sudo >/dev/null
+box bash /root/install.sh --yes --path /p-test --tarball "$TB" --sha256 "$SUM" >/tmp/panel-setup.txt
+# CI runner images ship their own sudoer with a password (GitHub's "packer"),
+# and the panel rightly doesn't start in setup mode there. Only a box we own
+# can be made admin-less.
+if others=$(grep -o 'Admin accounts with a password: .*' /tmp/panel-setup.txt); then
+  echo "setup mode skipped: this machine has other admins (${others#*: }) -"
+  box gpasswd --add ops sudo >/dev/null
+  box panelctl uninstall --yes >/dev/null
+  echo "PASS"; exit 0
+fi
+check "the installer says so" grep -q 'setup mode' /tmp/panel-setup.txt
+check "setup mode is on" box test -f /var/lib/panel/setup-mode
+box panelctl status >/tmp/panel-status.txt
+check "status reports it" grep -q 'setup mode' /tmp/panel-status.txt
+TOKEN=$(box cat /var/lib/panel/claim-token)
+check "root needs the claim token" [ "$(login root root-test-password)" = 401 ]
+check "root with the token gets in" [ "$(login root root-test-password "$TOKEN")" = 200 ]
+check "the token is kept for a second visit" box test -f /var/lib/panel/claim-token
+check "and works again" [ "$(login root root-test-password "$TOKEN")" = 200 ]
+box gpasswd --add ops sudo >/dev/null
+check "an admin's login ends setup mode" [ "$(login ops ops-test-password)" = 200 ]
+check "the marker is gone" box test ! -e /var/lib/panel/setup-mode
+check "so is the token" box test ! -e /var/lib/panel/claim-token
+check "root is refused again" [ "$(login root root-test-password "$TOKEN")" = 403 ]
+box panelctl uninstall --yes >/dev/null
 echo "PASS"

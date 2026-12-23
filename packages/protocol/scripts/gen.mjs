@@ -41,9 +41,9 @@ for (const [name, m] of Object.entries(methods)) {
 ts += "}\n\nexport type RpcMethodName = keyof RpcMethods;\n\n";
 ts += "export const METHODS = {\n";
 for (const [name, m] of Object.entries(methods)) {
-  ts += `  ${JSON.stringify(name)}: { role: ${JSON.stringify(m.role)}, destructive: ${m.destructive} },\n`;
+  ts += `  ${JSON.stringify(name)}: { role: ${JSON.stringify(m.role)}, destructive: ${m.destructive}, setup: ${m.setup} },\n`;
 }
-ts += "} as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean }>;\n";
+ts += "} as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;\n";
 mkdirSync(join(pkgDir, "src", "generated"), { recursive: true });
 writeFileSync(join(pkgDir, "src", "generated", "protocol.ts"), ts);
 
@@ -62,11 +62,11 @@ go += "// Method names.\nconst (\n";
 for (const name of Object.keys(methods)) go += `\tMethod${goName(name)} = ${JSON.stringify(name)}\n`;
 go += ")\n\n";
 go += "// Role is the minimum role needed to call a method.\ntype Role string\n\nconst (\n\tRolePublic Role = \"public\"\n\tRoleViewer Role = \"viewer\"\n\tRoleAdmin  Role = \"admin\"\n)\n\n";
-go += "// MethodMeta describes access rules for a method.\ntype MethodMeta struct {\n\tRole        Role\n\tDestructive bool\n}\n\n";
+go += "// MethodMeta describes access rules for a method. Setup: a setup-mode\n// root session may call it.\ntype MethodMeta struct {\n\tRole        Role\n\tDestructive bool\n\tSetup       bool\n}\n\n";
 go += "// Methods lists every method the helper may serve. Anything not listed is rejected.\nvar Methods = map[string]MethodMeta{\n";
 for (const [name, m] of Object.entries(methods)) {
   const role = { public: "RolePublic", viewer: "RoleViewer", admin: "RoleAdmin" }[m.role];
-  go += `\tMethod${goName(name)}: {Role: ${role}, Destructive: ${m.destructive}},\n`;
+  go += `\tMethod${goName(name)}: {Role: ${role}, Destructive: ${m.destructive}, Setup: ${m.setup}},\n`;
 }
 go += "}\n";
 writeFileSync(join(helperProtocolDir, "methods.gen.go"), go);

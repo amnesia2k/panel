@@ -1,0 +1,27 @@
+id: firewall
+title: Firewall
+description: Turn on UFW so only the ports you use are open. SSH and the panel are always let in first, so you can't lock yourself out.
+group: security
+inputs:
+  - name: web
+    label: Allow web traffic
+    help: Ports 80 and 443, for websites on this server.
+    type: bool
+    default: true
+  - name: ssh_limit
+    label: Rate-limit SSH
+    help: Refuse an address that opens more than 6 SSH connections in 30 seconds, which slows password guessing to a crawl.
+    type: bool
+    default: true
+steps:
+  - kind: apt.install
+    packages: [ufw]
+  - kind: firewall.limit
+    when: ssh_limit
+    ports: [ssh]
+  - kind: firewall.allow
+    ports: [ssh, panel]
+  - kind: firewall.allow
+    when: web
+    ports: [80/tcp, 443/tcp]
+  - kind: firewall.enable

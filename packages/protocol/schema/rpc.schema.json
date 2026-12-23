@@ -51,6 +51,8 @@
             "reauth_required",
             "claim_required",
             "rate_limited",
+            "not_found",
+            "conflict",
             "timeout",
             "internal"
           ]
@@ -99,6 +101,48 @@
         }
       }
     },
+    "SecuritySshParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "SecuritySshSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "count"],
+      "properties": {
+        "address": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SecuritySshResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "SSH login attempts that failed in the last windowHours (sshd's journal), the addresses they came from most, and what fail2ban has banned.",
+      "required": ["windowHours", "failedLogins", "topSources", "passwordLogin", "fail2ban", "banned", "bannedTotal"],
+      "properties": {
+        "windowHours": { "type": "integer" },
+        "failedLogins": { "type": "integer", "minimum": 0, "description": "Wrong passwords and unknown user names." },
+        "topSources": { "type": "array", "items": { "$ref": "#/$defs/SecuritySshSource" }, "maxItems": 5 },
+        "passwordLogin": { "type": "boolean", "description": "sshd still accepts passwords." },
+        "fail2ban": { "type": "string", "enum": ["running", "stopped", "missing"] },
+        "banned": { "type": "array", "items": { "type": "string" }, "description": "Addresses fail2ban's sshd jail bans now (at most 50)." },
+        "bannedTotal": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SystemRebootParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "SystemRebootResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delaySeconds"],
+      "properties": {
+        "delaySeconds": { "type": "integer", "description": "The restart starts this many seconds after the answer." }
+      }
+    },
     "SystemInfoParams": {
       "type": "object",
       "additionalProperties": false,
@@ -112,9 +156,20 @@
         "os",
         "kernel",
         "arch",
-        "virtualization"
+        "virtualization",
+        "rebootRequired",
+        "rebootPackages"
       ],
       "properties": {
+        "rebootRequired": {
+          "type": "boolean",
+          "description": "An upgrade needs a restart to take effect (/run/reboot-required)."
+        },
+        "rebootPackages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The packages asking for it (/run/reboot-required.pkgs)."
+        },
         "hostname": {
           "type": "string"
         },
@@ -180,7 +235,8 @@
         "ticket",
         "user",
         "role",
-        "expiresAt"
+        "expiresAt",
+        "setupOnly"
       ],
       "properties": {
         "ticket": {
@@ -197,6 +253,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Absolute expiry. The ticket also expires after 30 minutes without use."
+        },
+        "setupOnly": {
+          "type": "boolean",
+          "description": "See AuthSessionResult.setupOnly."
         }
       }
     },
@@ -249,7 +309,8 @@
         "user",
         "role",
         "expiresAt",
-        "lastAuthAt"
+        "lastAuthAt",
+        "setupOnly"
       ],
       "properties": {
         "user": {
@@ -266,6 +327,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Last password check. Destructive methods need this within 5 minutes."
+        },
+        "setupOnly": {
+          "type": "boolean",
+          "description": "A root session in setup mode: it may only run setup recipes."
         }
       }
     },
@@ -278,12 +343,609 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "claimed"
+        "claimed",
+        "setupMode"
       ],
       "properties": {
         "claimed": {
           "type": "boolean",
           "description": "False until the first successful login with the claim token."
+        },
+        "setupMode": {
+          "type": "boolean",
+          "description": "A fresh server where root may log in, with the claim token, until an admin user exists."
+        }
+      }
+    },
+    "RecipeState": {
+      "type": "string",
+      "enum": [
+        "done",
+        "partial",
+        "todo",
+        "needs-input",
+        "blocked"
+      ],
+      "description": "Derived from a plan, never stored, using the inputs of the last successful job (or the defaults). done: nothing to change. partial: some steps already match. todo: nothing matches yet. needs-input: required inputs have no default, so there is nothing to compare. blocked: something on the server must change first (see the plan's blocked reason)."
+    },
+    "RecipeInputType": {
+      "type": "string",
+      "enum": [
+        "hostname",
+        "username",
+        "timezone",
+        "choice",
+        "choices",
+        "port",
+        "integer",
+        "bool",
+        "password",
+        "sshkey",
+        "identifier"
+      ],
+      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name."
+    },
+    "RecipeStepKind": {
+      "type": "string",
+      "enum": [
+        "apt.install",
+        "apt.upgrade",
+        "apt.repo",
+        "timezone.set",
+        "file.write",
+        "service.enable",
+        "service.reload",
+        "service.restart",
+        "hostname.set",
+        "swap.file",
+        "user.create",
+        "user.groups",
+        "ssh.key",
+        "firewall.allow",
+        "firewall.limit",
+        "firewall.enable",
+        "guard.admin-user",
+        "guard.ssh-key-login",
+        "guard.docker-idle",
+        "go.install",
+        "nvm.install",
+        "node.install",
+        "pm2.install",
+        "postgres.database",
+        "mariadb.database",
+        "ssh.port",
+        "ssh.socket-restart",
+        "file.symlink",
+        "file.remove",
+        "dir.ensure",
+        "sysctl.set",
+        "nginx.test",
+        "nginx.reload",
+        "certbot.cert",
+        "certbot.delete",
+        "http.check",
+        "dns.check"
+      ]
+    },
+    "RecipeSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "group",
+        "state"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/RecipeState"
+        },
+        "blocked": {
+          "type": "string",
+          "description": "Why the recipe is blocked, when state is blocked."
+        }
+      }
+    },
+    "RecipeInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "label",
+        "help",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "help": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/RecipeInputType"
+        },
+        "default": {
+          "description": "Default value, typed by the input type: string, string[], integer or boolean."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "min": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        }
+      }
+    },
+    "RecipeDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "group",
+        "inputs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeInput"
+          }
+        }
+      }
+    },
+    "RecipeChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "summary"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/RecipeStepKind"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string",
+          "description": "file.write: the full new file."
+        },
+        "previous": {
+          "type": "string",
+          "description": "file.write: the current file; absent when there is none."
+        },
+        "mode": {
+          "type": "string",
+          "description": "file.write: octal permissions, like 0644."
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        }
+      }
+    },
+    "RecipeFieldError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "message"
+      ],
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "RecipeListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "RecipeListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipes"
+      ],
+      "properties": {
+        "recipes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeSummary"
+          }
+        }
+      }
+    },
+    "RecipeGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "RecipeGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipe"
+      ],
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/RecipeDetail"
+        },
+        "lastInputs": {
+          "type": "object",
+          "description": "The inputs of the last job that applied this recipe successfully, so the form starts from what is on the server rather than the defaults."
+        }
+      }
+    },
+    "RecipePlanParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "inputs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Input values by name. Missing ones take their default."
+        }
+      }
+    },
+    "RecipePlanResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What applying the recipe would change. Planning only reads the machine.",
+      "required": [
+        "id",
+        "state",
+        "changes",
+        "unchanged",
+        "inputErrors",
+        "planHash"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/RecipeState"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeChange"
+          }
+        },
+        "unchanged": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inputErrors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeFieldError"
+          },
+          "description": "Rejected inputs, one per field. When not empty, changes and unchanged are empty."
+        },
+        "planHash": {
+          "type": "string",
+          "description": "Fingerprint of the changes. recipe.apply re-plans and refuses to run if it no longer matches, so nothing runs that the person didn't preview."
+        },
+        "blocked": {
+          "type": "string",
+          "description": "Why the recipe can't run on this server as it is (a conflicting package, no SSH key login yet). When set, changes is empty."
+        }
+      }
+    },
+    "RecipeApplyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "inputs",
+        "planHash"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "planHash": {
+          "type": "string"
+        }
+      }
+    },
+    "RecipeApplyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job"
+      ],
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        }
+      }
+    },
+    "JobState": {
+      "type": "string",
+      "enum": [
+        "running",
+        "succeeded",
+        "failed",
+        "rolled-back",
+        "interrupted"
+      ],
+      "description": "rolled-back: a step failed and every completed step was undone. failed: a step failed and the rollback did too, or couldn't run. interrupted: the helper stopped mid-job."
+    },
+    "JobStepState": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "done",
+        "failed",
+        "undone",
+        "undo-failed"
+      ]
+    },
+    "JobStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "kind",
+        "state"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobStepState"
+        },
+        "error": {
+          "type": "string"
+        },
+        "undo": {
+          "type": "string",
+          "description": "What undoing this step does, once it has run."
+        },
+        "hint": {
+          "type": "string",
+          "description": "Plain-English advice for a failed step, when the error is a known one."
+        }
+      }
+    },
+    "Job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "recipeId",
+        "title",
+        "user",
+        "inputs",
+        "state",
+        "steps",
+        "startedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "recipeId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string",
+          "description": "Who applied it."
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobStep"
+          }
+        },
+        "error": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "undoOf": {
+          "type": "string",
+          "description": "For an undo job: the id of the job it undid."
+        }
+      }
+    },
+    "JobLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "text"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "JobGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "after"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Return output lines with seq greater than this; 0 for all."
+        }
+      }
+    },
+    "JobGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job",
+        "lines",
+        "next"
+      ],
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobLine"
+          },
+          "description": "Empty for jobs from before the helper last started: output is kept in memory only."
+        },
+        "next": {
+          "type": "integer",
+          "description": "Pass as after on the next call."
+        }
+      }
+    },
+    "JobListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "JobListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jobs"
+      ],
+      "properties": {
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Job"
+          },
+          "description": "Newest first, from the change journal."
+        }
+      }
+    },
+    "JobUndoParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      }
+    },
+    "JobUndoResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job"
+      ],
+      "properties": {
+        "job": {
+          "$ref": "#/$defs/Job"
         }
       }
     }

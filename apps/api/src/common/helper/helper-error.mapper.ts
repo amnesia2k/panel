@@ -42,6 +42,18 @@ const MAPPINGS: Partial<Record<HelperRpcErrorCode, Mapping>> = {
     showHelperMessage: true,
     fallback: 'Too many attempts. Try again later.',
   },
+  not_found: {
+    status: HttpStatus.NOT_FOUND,
+    code: ErrorCodes.RESOURCE_NOT_FOUND,
+    showHelperMessage: true,
+    fallback: 'Not found.',
+  },
+  conflict: {
+    status: HttpStatus.CONFLICT,
+    code: ErrorCodes.RESOURCE_CONFLICT,
+    showHelperMessage: true,
+    fallback: 'That clashes with the current state of the server.',
+  },
   bad_request: {
     status: HttpStatus.BAD_REQUEST,
     code: ErrorCodes.VALIDATION_ERROR,

@@ -1,0 +1,9 @@
+id: postgresql
+title: PostgreSQL
+description: The distribution's PostgreSQL server. It only accepts connections from this server (the package's default).
+group: software
+steps:
+  - kind: apt.install
+    packages: [postgresql]
+  - kind: service.enable
+    unit: postgresql.service

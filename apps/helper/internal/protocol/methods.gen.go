@@ -4,13 +4,22 @@ package protocol
 
 // Method names.
 const (
-	MethodSystemPing  = "system.ping"
-	MethodSystemInfo  = "system.info"
-	MethodAuthStatus  = "auth.status"
-	MethodAuthLogin   = "auth.login"
-	MethodAuthLogout  = "auth.logout"
-	MethodAuthReauth  = "auth.reauth"
-	MethodAuthSession = "auth.session"
+	MethodSystemPing   = "system.ping"
+	MethodSystemInfo   = "system.info"
+	MethodSystemReboot = "system.reboot"
+	MethodSecuritySsh  = "security.ssh"
+	MethodAuthStatus   = "auth.status"
+	MethodAuthLogin    = "auth.login"
+	MethodAuthLogout   = "auth.logout"
+	MethodAuthReauth   = "auth.reauth"
+	MethodAuthSession  = "auth.session"
+	MethodRecipeList   = "recipe.list"
+	MethodRecipeGet    = "recipe.get"
+	MethodRecipePlan   = "recipe.plan"
+	MethodRecipeApply  = "recipe.apply"
+	MethodJobGet       = "job.get"
+	MethodJobList      = "job.list"
+	MethodJobUndo      = "job.undo"
 )
 
 // Role is the minimum role needed to call a method.
@@ -22,19 +31,30 @@ const (
 	RoleAdmin  Role = "admin"
 )
 
-// MethodMeta describes access rules for a method.
+// MethodMeta describes access rules for a method. Setup: a setup-mode
+// root session may call it.
 type MethodMeta struct {
 	Role        Role
 	Destructive bool
+	Setup       bool
 }
 
 // Methods lists every method the helper may serve. Anything not listed is rejected.
 var Methods = map[string]MethodMeta{
-	MethodSystemPing:  {Role: RolePublic, Destructive: false},
-	MethodSystemInfo:  {Role: RoleViewer, Destructive: false},
-	MethodAuthStatus:  {Role: RolePublic, Destructive: false},
-	MethodAuthLogin:   {Role: RolePublic, Destructive: false},
-	MethodAuthLogout:  {Role: RoleViewer, Destructive: false},
-	MethodAuthReauth:  {Role: RoleViewer, Destructive: false},
-	MethodAuthSession: {Role: RoleViewer, Destructive: false},
+	MethodSystemPing:   {Role: RolePublic, Destructive: false, Setup: true},
+	MethodSystemInfo:   {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodSystemReboot: {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSecuritySsh:  {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAuthStatus:   {Role: RolePublic, Destructive: false, Setup: true},
+	MethodAuthLogin:    {Role: RolePublic, Destructive: false, Setup: true},
+	MethodAuthLogout:   {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodAuthReauth:   {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodAuthSession:  {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipeList:   {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipeGet:    {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipePlan:   {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodRecipeApply:  {Role: RoleAdmin, Destructive: true, Setup: true},
+	MethodJobGet:       {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodJobList:      {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodJobUndo:      {Role: RoleAdmin, Destructive: true, Setup: false},
 }

@@ -283,7 +283,35 @@ detect() {
   [ -d /www/server/panel ] && report "aaPanel"
   have clpctl && report "CloudPanel"
   [ "$found" = 0 ] && say "  (nothing notable)"
+  local admins
+  admins=$(admin_accounts | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$admins" ]; then say "  Admin accounts with a password: $admins"
+  else say "  No admin account with a password besides root: the panel starts in setup mode (see below)"; fi
   return 0
+}
+
+# admin_accounts: everyone but root in an admin group (the helper's default
+# admin_groups), as members or by primary group, one per line. Only accounts
+# with a password count: the panel logs in with passwords, and Ubuntu cloud
+# images ship an "ubuntu" sudoer with none (SSH keys only), who couldn't.
+admin_accounts() {
+  local g line gid
+  for g in sudo admin wheel; do
+    line=$(getent group "$g" 2>/dev/null) || continue
+    gid=$(cut -d: -f3 <<<"$line")
+    cut -d: -f4 <<<"$line" | tr ',' '\n'
+    getent passwd | awk -F: -v gid="$gid" '$4 == gid { print $1 }'
+  done | grep -vx -e root -e '' | sort -u | while read -r user; do
+    has_password "$user" && printf '%s\n' "$user"
+  done || true
+}
+
+# has_password USER: the account has a password hash (not empty, not locked
+# with ! or *), so PAM can log it in.
+has_password() {
+  local hash
+  hash=$(getent shadow "$1" 2>/dev/null | cut -d: -f2) || return 1
+  case "$hash" in '' | '!'* | '*'*) return 1 ;; esac
 }
 
 ufw_active() {
@@ -523,8 +551,9 @@ socket = "/run/panel/helper.sock"
 data_dir = "$API_DATA_DIR"
 
 [auth]
-# Root may log in only while the panel is unclaimed. panelctl allow-root on
-# turns it on permanently (recorded in the audit log).
+# Root may log in only in setup mode (a server with no other admin account),
+# to create one. panelctl allow-root on turns it on permanently (recorded in
+# the audit log).
 allow_root = false
 admin_groups = ["sudo", "admin", "wheel"]
 
@@ -545,6 +574,19 @@ write_state() {
   head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$tmp"
   put_file "$tmp" "$STATE_DIR/claim-token" 0600 root:root
   ok "Claim token created"
+}
+
+# write_setup_mode: on a server with no admin account besides root (a fresh
+# VPS), root may log in to the panel once, with the claim token, and only to
+# create one. The helper ends setup mode when that account exists.
+SETUP_MODE=0
+write_setup_mode() {
+  [ -n "$(admin_accounts)" ] && return 0
+  local tmp="$WORK_DIR/setup-mode"
+  : >"$tmp"
+  put_file "$tmp" "$STATE_DIR/setup-mode" 0600 root:root
+  SETUP_MODE=1
+  ok "Setup mode: no admin account besides root yet"
 }
 
 write_system_files() {
@@ -605,20 +647,39 @@ print_summary() {
   Certificate:  self-signed; your browser will warn. Check the fingerprint:
                 $fp
   Claim token:  $(cat "$STATE_DIR/claim-token")
-                Needed for the first login only. Lost it? sudo panelctl reset-token
+                Needed for the first login. Lost it? sudo panelctl reset-token
 
   Safest way in (nothing exposed to the internet):
     ssh -L $PORT:127.0.0.1:$PORT <user>@${ip:-<server-ip>}
     then open https://127.0.0.1:$PORT$BASE_PATH/
 
-  Log in with a server account in the sudo group. Root may log in only for
-  this first claim.
+$(login_advice)
 
   Status: sudo panelctl status      Remove: sudo panelctl uninstall
 SUMMARY
   if [ -n "$ip" ] && is_private_ip "$ip"; then
     warn "$ip is a private address. If your provider gives this server a public IP"
     warn "(shown in its dashboard), use that instead in the URL above."
+  fi
+}
+
+login_advice() {
+  if [ "$SETUP_MODE" = 1 ]; then
+    cat <<'ADVICE'
+  This server has no admin account besides root, so the panel is in setup
+  mode: log in as root with the claim token and create your admin account
+  (Server setup > Admin user). Root is then logged out for good, and you log
+  in as that account.
+ADVICE
+    has_password root || cat <<'ADVICE'
+
+  Root has no password either, so it can't log in. Give it one first:
+    sudo passwd root
+ADVICE
+  else
+    cat <<'ADVICE'
+  Log in with a server account in the sudo group. Root can't log in.
+ADVICE
   fi
 }
 
@@ -895,6 +956,7 @@ main() {
   write_config
   write_tls
   write_state
+  write_setup_mode
   write_system_files
   start_services
   open_firewall

@@ -1,0 +1,18 @@
+id: ssh-port
+title: SSH port
+description: Move SSH off port 22, where bots knock all day. It takes two applies so you can't lock yourself out.
+group: access
+inputs:
+  - name: port
+    label: New SSH port
+    help: A number from 1024 to 65535 that nothing else uses, like 2222. If your cloud provider has its own firewall, let this port in there too.
+    type: port
+  - name: close_old
+    label: Close the other ports
+    help: Leave this off the first time. Once you have logged in with ssh -p <port>, plan again with it on.
+    type: bool
+    default: false
+steps:
+  - kind: ssh.port
+    port: "{{ port }}"
+    exclusive: "{{ close_old }}"

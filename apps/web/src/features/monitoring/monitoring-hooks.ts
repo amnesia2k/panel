@@ -1,7 +1,7 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { connectLiveMetrics, type LiveStatus } from "./live-socket";
-import { getCurrentMetrics, getMetricHistory, getProcesses, getSystemInfo } from "./monitoring-api";
+import { getCurrentMetrics, getMetricHistory, getProcesses, getSshActivity, getSystemInfo, rebootServer } from "./monitoring-api";
 import type { HistoryRange, MetricSnapshot, ProcessSort } from "./monitoring-contracts";
 import { monitoringKeys } from "./monitoring-keys";
 import { appendLive, snapshotToPoint, type MetricPoint } from "./monitoring-series";
@@ -36,6 +36,25 @@ export const metricHistoryQueryOptions = (range: HistoryRange) =>
     refetchInterval: HISTORY_REFRESH_MS,
     staleTime: HISTORY_REFRESH_MS,
   });
+
+/** The API reuses the answer for a minute; asking more often finds nothing new. */
+const SSH_ACTIVITY_REFRESH_MS = 60_000;
+
+/** Failed SSH logins and bans. Off for a setup-only session, which the helper refuses. */
+export function useSshActivity(enabled: boolean) {
+  return useQuery({
+    queryKey: monitoringKeys.sshActivity(),
+    queryFn: ({ signal }) => getSshActivity(signal),
+    refetchInterval: SSH_ACTIVITY_REFRESH_MS,
+    staleTime: SSH_ACTIVITY_REFRESH_MS,
+    enabled,
+  });
+}
+
+/** Restart the server. */
+export function useRebootServer() {
+  return useMutation({ mutationFn: rebootServer });
+}
 
 /** Facts about the server (hostname for the top bar, OS, addresses). */
 export function useSystemInfo() {

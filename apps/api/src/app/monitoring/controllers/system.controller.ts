@@ -1,5 +1,8 @@
-import { Controller, Get } from '@nestjs/common';
-import { CurrentSession } from '../../../common/decorators/auth.decorators';
+import { Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  CurrentSession,
+  MinRole,
+} from '../../../common/decorators/auth.decorators';
 import { ResponseMessage } from '../../../common/interceptors/response.interceptor';
 import { SystemInfoService } from '../services/system-info.service';
 
@@ -12,5 +15,14 @@ export class SystemController {
   @ResponseMessage('System information retrieved')
   info(@CurrentSession('helperTicket') ticket: string) {
     return this.systemInfo.info(ticket);
+  }
+
+  /** Restarts the server (after an upgrade that needs it). */
+  @Post('reboot')
+  @MinRole('admin')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ResponseMessage('Restart scheduled')
+  reboot(@CurrentSession('helperTicket') ticket: string) {
+    return this.systemInfo.reboot(ticket);
   }
 }

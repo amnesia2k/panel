@@ -31,6 +31,8 @@ type Ticket struct {
 	IssuedAt   time.Time
 	LastAuthAt time.Time
 	LastSeenAt time.Time
+	// SetupOnly marks root's setup-mode session (see Claim.SetupMode).
+	SetupOnly bool
 }
 
 // ExpiresAt is the absolute expiry.
@@ -55,14 +57,14 @@ func NewTickets(now func() time.Time) *Tickets {
 }
 
 // Issue creates a ticket for a user who just passed a password check.
-func (s *Tickets) Issue(user string, role protocol.AuthRole) (string, Ticket, error) {
+func (s *Tickets) Issue(user string, role protocol.AuthRole, setupOnly bool) (string, Ticket, error) {
 	raw := make([]byte, ticketBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", Ticket{}, err
 	}
 	ticket := base64.RawURLEncoding.EncodeToString(raw)
 	now := s.now()
-	t := &Ticket{User: user, Role: role, IssuedAt: now, LastAuthAt: now, LastSeenAt: now}
+	t := &Ticket{User: user, Role: role, IssuedAt: now, LastAuthAt: now, LastSeenAt: now, SetupOnly: setupOnly}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -80,7 +82,7 @@ func (s *Tickets) Authorize(_ context.Context, ticket string) (rpc.Caller, error
 	if !ok {
 		return rpc.Caller{}, rpc.Errorf(protocol.RpcErrorCodeUnauthenticated, "not logged in")
 	}
-	return rpc.Caller{User: t.User, Role: protocol.Role(t.Role), Ticket: ticket, LastAuthAt: t.LastAuthAt}, nil
+	return rpc.Caller{User: t.User, Role: protocol.Role(t.Role), Ticket: ticket, LastAuthAt: t.LastAuthAt, SetupOnly: t.SetupOnly}, nil
 }
 
 // Get returns a live ticket without refreshing it.
@@ -112,6 +114,21 @@ func (s *Tickets) Revoke(ticket string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.byID, sha256.Sum256([]byte(ticket)))
+}
+
+// RevokeSetupOnly ends every setup-mode session, when setup mode ends. It
+// returns how many there were.
+func (s *Tickets) RevokeSetupOnly() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for id, t := range s.byID {
+		if t.SetupOnly {
+			delete(s.byID, id)
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Tickets) touch(ticket string) (Ticket, bool) {

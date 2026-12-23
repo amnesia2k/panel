@@ -3,6 +3,8 @@ import { HealthPanels } from "@/features/health/components/health-panels";
 import { DiskUsage } from "@/features/monitoring/components/disk-usage";
 import { MetricCharts } from "@/features/monitoring/components/metric-charts";
 import { ProcessTable } from "@/features/monitoring/components/process-table";
+import { RebootNotice } from "@/features/monitoring/components/reboot-notice";
+import { SshActivity } from "@/features/monitoring/components/ssh-activity";
 import { StatTiles } from "@/features/monitoring/components/stat-tiles";
 import { SystemSummary } from "@/features/monitoring/components/system-summary";
 import { useLiveMetrics } from "@/features/monitoring/monitoring-hooks";
@@ -17,6 +19,8 @@ export function DashboardOverview() {
         <h1 className="text-2xl font-semibold">Dashboard</h1>
         <p className="text-sm text-muted-foreground">Your server's health at a glance.</p>
       </div>
+
+      <RebootNotice />
 
       {live.available === false ? (
         <Panel aria-label="Monitoring unavailable">
@@ -35,6 +39,7 @@ export function DashboardOverview() {
             <SystemSummary />
           </div>
           <ProcessTable />
+          <SshActivity />
         </>
       )}
 

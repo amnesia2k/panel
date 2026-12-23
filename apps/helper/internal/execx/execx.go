@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"time"
@@ -36,6 +37,12 @@ type Cmd struct {
 	Dir       string        // working directory (optional)
 	Timeout   time.Duration // 0 means DefaultTimeout
 	MaxOutput int           // 0 means DefaultMaxOutput
+	// Output, if set, also receives stdout and stderr as they arrive, for
+	// live job logs. It must be safe for concurrent writes.
+	Output io.Writer
+	// Stdin, if set, is the program's whole standard input (a password for
+	// chpasswd, never on the command line where ps would show it).
+	Stdin []byte
 }
 
 // Result is the outcome of a run that started successfully.
@@ -71,10 +78,17 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	cmd := exec.CommandContext(ctx, c.Path, c.Args...)
 	cmd.Env = append(append([]string{}, cleanEnv...), c.Env...)
 	cmd.Dir = c.Dir
+	if c.Stdin != nil {
+		cmd.Stdin = bytes.NewReader(c.Stdin)
+	}
 	stdout := &capped{max: max}
 	stderr := &capped{max: max}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	if c.Output != nil {
+		cmd.Stdout = io.MultiWriter(stdout, c.Output)
+		cmd.Stderr = io.MultiWriter(stderr, c.Output)
+	}
 	cmd.WaitDelay = 2 * time.Second
 
 	err := cmd.Run()

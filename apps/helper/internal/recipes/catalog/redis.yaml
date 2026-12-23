@@ -1,0 +1,9 @@
+id: redis
+title: Redis
+description: The distribution's Redis server, for caches and queues. It only listens on this server (the package's default).
+group: software
+steps:
+  - kind: apt.install
+    packages: [redis-server]
+  - kind: service.enable
+    unit: redis-server.service

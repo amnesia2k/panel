@@ -52,6 +52,9 @@ type Caller struct {
 	Ticket string
 	// LastAuthAt is when this session last passed a password check.
 	LastAuthAt time.Time
+	// SetupOnly marks root's setup-mode session: it may only call methods
+	// marked setup, so it can finish server setup and nothing else.
+	SetupOnly bool
 }
 
 // CallRecord is what the server reports about each non-public call, for the
@@ -236,6 +239,10 @@ func (s *Server) handle(ctx context.Context, line []byte) response {
 		}
 		if !roleAllows(c.Role, meta.Role) {
 			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeForbidden, "requires role %s", meta.Role))
+		}
+		if c.SetupOnly && !meta.Setup {
+			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeForbidden,
+				"Finish server setup first: create an admin user, then log in as that user."))
 		}
 		if meta.Destructive && s.now().Sub(c.LastAuthAt) > ReauthWindow {
 			return errorResponse(req.ID, Errorf(protocol.RpcErrorCodeReauthRequired, "confirm your password to continue"))

@@ -148,9 +148,13 @@ func TestClaimFlow(t *testing.T) {
 	if f.svc.Claim.Claimed() {
 		t.Fatal("claimed after a failed login")
 	}
-	// Root may claim a fresh server (setup mode).
-	if _, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("root", "r-pass"), "claim-123")); err != nil {
-		t.Fatalf("claim as root: %v", err)
+	// Outside setup mode root can't claim, even with the token: the
+	// server already has an admin account to use.
+	if _, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("root", "r-pass"), "claim-123")); code(t, err) != protocol.RpcErrorCodeForbidden {
+		t.Fatalf("root claim outside setup mode: %v", err)
+	}
+	if _, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("alice", "a-pass"), "claim-123")); err != nil {
+		t.Fatalf("claim: %v", err)
 	}
 	if !f.svc.Claim.Claimed() {
 		t.Fatal("not claimed")
@@ -158,9 +162,90 @@ func TestClaimFlow(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.dir, claimTokenFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("claim token must be deleted after use")
 	}
-	// After the claim, root is back to the normal policy.
-	if _, err := f.svc.login(ctx, rpc.Caller{}, params("root", "r-pass")); code(t, err) != protocol.RpcErrorCodeForbidden {
-		t.Fatalf("root after claim: %v", err)
+}
+
+func enterSetupMode(t *testing.T, f *fixture) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.dir, setupModeFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetupModeRootSession(t *testing.T) {
+	f := newFixture(t, false)
+	enterSetupMode(t, f)
+	ctx := context.Background()
+	status, _ := f.svc.status(ctx, rpc.Caller{}, rpc.NoParams{})
+	if !status.SetupMode || status.Claimed {
+		t.Fatalf("status: %+v", status)
+	}
+	if _, err := f.svc.login(ctx, rpc.Caller{}, params("root", "r-pass")); code(t, err) != protocol.RpcErrorCodeClaimRequired {
+		t.Fatalf("root without token: %v", err)
+	}
+	res, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("root", "r-pass"), "claim-123"))
+	if err != nil || !res.SetupOnly {
+		t.Fatalf("root setup login: %+v %v", res, err)
+	}
+	caller, err := f.svc.Tickets.Authorize(ctx, res.Ticket)
+	if err != nil || !caller.SetupOnly {
+		t.Fatalf("caller: %+v %v", caller, err)
+	}
+	// The token survives the claim, so root can come back (a closed tab)...
+	if _, err := os.Stat(filepath.Join(f.dir, claimTokenFile)); err != nil {
+		t.Fatal("claim token must be kept until setup ends")
+	}
+	// ...but still needs it after the claim.
+	if _, err := f.svc.login(ctx, rpc.Caller{}, params("root", "r-pass")); code(t, err) != protocol.RpcErrorCodeClaimRequired {
+		t.Fatalf("root after claim without token: %v", err)
+	}
+	second, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("root", "r-pass"), "claim-123"))
+	if err != nil {
+		t.Fatalf("root again: %v", err)
+	}
+
+	f.svc.EndSetup("root", "admin-user job succeeded")
+	for _, tk := range []string{res.Ticket, second.Ticket} {
+		if _, err := f.svc.Tickets.Authorize(ctx, tk); err == nil {
+			t.Fatal("setup session survived the end of setup")
+		}
+	}
+	if f.svc.Claim.SetupMode() {
+		t.Fatal("still in setup mode")
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, claimTokenFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("claim token must go when setup ends")
+	}
+	if _, err := f.svc.login(ctx, rpc.Caller{}, withClaim(params("root", "r-pass"), "claim-123")); code(t, err) != protocol.RpcErrorCodeForbidden {
+		t.Fatalf("root after setup: %v", err)
+	}
+}
+
+func TestSetupModeEndsWhenAnAdminLogsIn(t *testing.T) {
+	f := newFixture(t, true)
+	enterSetupMode(t, f)
+	ctx := context.Background()
+	if _, err := f.svc.login(ctx, rpc.Caller{}, params("bob", "b-pass")); err != nil {
+		t.Fatal(err)
+	}
+	if !f.svc.Claim.SetupMode() {
+		t.Fatal("a viewer's login must not end setup mode")
+	}
+	res, err := f.svc.login(ctx, rpc.Caller{}, params("alice", "a-pass"))
+	if err != nil || res.SetupOnly {
+		t.Fatalf("alice: %+v %v", res, err)
+	}
+	if f.svc.Claim.SetupMode() {
+		t.Fatal("an admin's login must end setup mode")
+	}
+}
+
+func TestAllowRootIsNotSetupOnly(t *testing.T) {
+	f := newFixture(t, true)
+	enterSetupMode(t, f)
+	f.svc.AllowRoot = true
+	res, err := f.svc.login(context.Background(), rpc.Caller{}, params("root", "r-pass"))
+	if err != nil || res.SetupOnly {
+		t.Fatalf("allow_root: %+v %v", res, err)
 	}
 }
 
@@ -260,10 +345,10 @@ func TestReauthRefreshesLastAuth(t *testing.T) {
 func TestTicketStoreIsBounded(t *testing.T) {
 	c := &clock{t: time.Now()}
 	s := NewTickets(c.now)
-	first, _, _ := s.Issue("a", protocol.AuthRoleViewer)
+	first, _, _ := s.Issue("a", protocol.AuthRoleViewer, false)
 	for i := 0; i < maxTickets; i++ {
 		c.advance(time.Millisecond)
-		_, _, _ = s.Issue("a", protocol.AuthRoleViewer)
+		_, _, _ = s.Issue("a", protocol.AuthRoleViewer, false)
 	}
 	if len(s.byID) > maxTickets {
 		t.Fatalf("store grew to %d", len(s.byID))

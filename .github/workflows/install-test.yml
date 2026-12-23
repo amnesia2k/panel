@@ -4,7 +4,8 @@ name: Install test
 # and uninstall must leave everything that isn't the panel's untouched.
 # Debian 12 and 13 run in a systemd container; Ubuntu 22.04 and 24.04
 # (amd64 and arm64) run on the runner VM itself, next to Nginx, Postgres,
-# Redis, Docker containers and a PM2 app.
+# Redis, Docker containers and a PM2 app. The setup job runs the server
+# setup recipes from a root-only server on all four (run-setup-test.sh).
 on:
   push:
     branches: [master]
@@ -96,3 +97,24 @@ jobs:
           # D-Bus services); they change between snapshots without the panel.
           SNAPSHOT_IGNORE: "^service (apt-daily|apt-daily-upgrade|man-db|packagekit|fwupd|udisks2|motd-news|update-notifier|systemd-hostnamed|systemd-timedated|systemd-localed|php[0-9.]*-fpm)"
         run: sh installer/test/run-install-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Phase 3's exit check: from a server whose only admin is root, setup mode
+  # and the recipes produce a configured server, on all four distros. In
+  # containers, not on the runner: it changes the firewall, users and SSH.
+  setup:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Server setup test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-setup-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"

@@ -1,0 +1,23 @@
+id: hostname
+title: Server name
+description: Give the server a name you recognise in your prompt, logs and emails, instead of the provider's random one.
+group: base
+inputs:
+  - name: hostname
+    label: Host name
+    help: Letters, digits, dashes and dots, like web-1 or web-1.example.com.
+    type: hostname
+  - name: keep_on_reboot
+    label: Keep it after a reboot
+    help: Many VPS images run cloud-init, which puts the provider's name back on every boot. This tells it not to.
+    type: bool
+    default: true
+steps:
+  - kind: hostname.set
+    hostname: "{{ hostname }}"
+  - kind: file.write
+    when: keep_on_reboot
+    optional: true
+    path: /etc/cloud/cloud.cfg.d/99-panel-hostname.cfg
+    content: |
+      preserve_hostname: true

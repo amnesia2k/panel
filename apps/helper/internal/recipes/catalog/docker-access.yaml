@@ -1,0 +1,12 @@
+id: docker-access
+title: Docker without sudo
+description: Let one user run docker commands without sudo. Membership of the docker group is as powerful as root, so only give it to an admin.
+group: software
+inputs:
+  - name: username
+    label: Username
+    type: username
+steps:
+  - kind: user.groups
+    user: "{{ username }}"
+    groups: [docker]

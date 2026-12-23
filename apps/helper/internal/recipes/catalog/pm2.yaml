@@ -1,0 +1,12 @@
+id: pm2
+title: PM2
+description: PM2 keeps Node.js apps running and restarts them when they crash. Installed under the user's default Node.js, with log rotation, and started at boot as that user.
+group: software
+inputs:
+  - name: user
+    label: For the user
+    help: The user Node.js was set up for. Apps run as this user, never as root.
+    type: username
+steps:
+  - kind: pm2.install
+    user: "{{ user }}"

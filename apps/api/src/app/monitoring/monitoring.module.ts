@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MetricsController } from './controllers/metrics.controller';
 import { ProcessesController } from './controllers/processes.controller';
+import { SecurityController } from './controllers/security.controller';
 import { SystemController } from './controllers/system.controller';
 import { LinuxSystemSource } from './providers/linux-system-source.provider';
 import { SYSTEM_SOURCE } from './providers/system-source.interface';
@@ -10,15 +11,21 @@ import { MetricsHistoryService } from './services/metrics-history.service';
 import { MetricsSamplerService } from './services/metrics-sampler.service';
 import { ProcReaderService } from './services/proc-reader.service';
 import { ProcessesService } from './services/processes.service';
+import { SshSecurityService } from './services/ssh-security.service';
 import { SystemInfoService } from './services/system-info.service';
 
 /**
  * Server monitoring (Phase 2): the metrics sampler, its history, the
- * process list and system facts. Reads /proc itself; only system.info goes
- * through the helper.
+ * process list, system facts and SSH activity. Reads /proc itself;
+ * system.info and security.ssh go through the helper.
  */
 @Module({
-  controllers: [MetricsController, ProcessesController, SystemController],
+  controllers: [
+    MetricsController,
+    ProcessesController,
+    SecurityController,
+    SystemController,
+  ],
   providers: [
     { provide: SYSTEM_SOURCE, useClass: LinuxSystemSource },
     { provide: METRICS_REPOSITORY, useClass: SqliteMetricsRepository },
@@ -27,6 +34,7 @@ import { SystemInfoService } from './services/system-info.service';
     MetricsHistoryService,
     ProcessesService,
     SystemInfoService,
+    SshSecurityService,
   ],
   exports: [MetricsSamplerService, ProcessesService],
 })

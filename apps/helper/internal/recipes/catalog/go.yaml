@@ -1,0 +1,16 @@
+id: go
+title: Go
+description: The official Go toolchain from go.dev, in /usr/local/go and on every user's PATH. The download is checked against a checksum built into the panel.
+group: software
+inputs:
+  - name: version
+    label: Version
+    help: The two Go releases supported upstream. Picking another later replaces this one (undo puts it back).
+    type: choice
+    options: [1.27.5, 1.26.12]
+    default: 1.27.5
+steps:
+  - kind: apt.install
+    packages: [ca-certificates]
+  - kind: go.install
+    version: "{{ version }}"

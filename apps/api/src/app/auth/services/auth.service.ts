@@ -5,7 +5,11 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import type { AuthLoginResult, AuthReauthResult } from '@panel/protocol';
+import type {
+  AuthLoginResult,
+  AuthReauthResult,
+  AuthStatusResult,
+} from '@panel/protocol';
 import type { RequestSession } from '../../../common/auth/request-session';
 import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
 import { toHttpException } from '../../../common/helper/helper-error.mapper';
@@ -25,6 +29,11 @@ export interface SessionView {
   role: RequestSession['role'];
   expiresAt: string;
   csrfToken: string;
+  /**
+   * Root's setup-mode session: it may only create the admin user. The
+   * helper enforces this; the flag only lets the web app say so.
+   */
+  setupOnly: boolean;
 }
 
 export interface LoginOutcome {
@@ -49,8 +58,8 @@ export class AuthService {
     private readonly throttle: LoginThrottleService,
   ) {}
 
-  /** Whether the first login still needs the claim token. */
-  async status(): Promise<{ claimed: boolean }> {
+  /** Whether the first login needs the claim token, and setup mode. */
+  async status(): Promise<AuthStatusResult> {
     try {
       return await this.helper.call('auth.status', {});
     } catch (error: unknown) {
@@ -89,7 +98,11 @@ export class AuthService {
     this.logger.log(
       `panel login ok user=${result.user} ip=${meta.remoteIp} role=${result.role}`,
     );
-    return { cookieValue, session, view: toView(session) };
+    return {
+      cookieValue,
+      session,
+      view: toView(session, result.setupOnly),
+    };
   }
 
   async logout(session: RequestSession): Promise<void> {
@@ -111,7 +124,10 @@ export class AuthService {
         {},
         session.helperTicket,
       );
-      return { ...toView(session), lastAuthAt: helperView.lastAuthAt };
+      return {
+        ...toView(session, helperView.setupOnly),
+        lastAuthAt: helperView.lastAuthAt,
+      };
     } catch (error: unknown) {
       if (error instanceof HelperRpcError && error.code === 'unauthenticated') {
         this.sessions.destroy(session.idHash);
@@ -182,12 +198,14 @@ export class AuthService {
 
 function toView(
   session: Pick<Session, 'username' | 'role' | 'expiresAt' | 'csrfToken'>,
+  setupOnly: boolean,
 ): SessionView {
   return {
     user: session.username,
     role: session.role,
     expiresAt: session.expiresAt.toISOString(),
     csrfToken: session.csrfToken,
+    setupOnly,
   };
 }
 

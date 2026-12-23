@@ -68,7 +68,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Unpack to `/opt/panel/releases/<v>`, point the `current` symlink, set up the private Node runtime
 - [x] Generate the config with a random base path (no shared secret is needed: sessions are random ids stored hashed, and the claim token lives in the helper's state)
 - [x] Self-signed certificate (P-256) with SANs for every public IPv4/IPv6 address and the hostname
-- [x] systemd units: `panel-helper.service` (root, `NoNewPrivileges=yes` is safe because root PAM reads `/etc/shadow` directly. Use `ProtectSystem=full` rather than `strict`, because ufw and crontab need to write under `/etc`. Then tighten it phase by phase with `ReadWritePaths`) and `panel-api.service` (User=panel, `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`)
+- [x] systemd units: `panel-helper.service` (root, `NoNewPrivileges=yes` is safe because root PAM reads `/etc/shadow` directly. Use `ProtectSystem=full` rather than `strict`, because ufw and crontab need to write under `/etc`. Then tighten it phase by phase with `ReadWritePaths`. Phase 3: now `ProtectSystem=yes`, since `full` plus `ReadWritePaths=/etc` doesn't reopen `/etc` on systemd 252; changing commands run outside the sandbox in transient units via `systemd-run`) and `panel-api.service` (User=panel, `CPUQuota=20%`, `MemoryMax=300M`, `Nice=10`, `IOSchedulingClass=idle`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`, `NoNewPrivileges=yes`)
 - [x] `systemctl daemon-reload && systemctl enable --now panel-helper panel-api`, touching no other unit
 - [x] Add a UFW rule **only if UFW is active**. Otherwise print firewall guidance, including the cloud firewall reminder
 - [x] Print the URL, certificate fingerprint, claim token, and SSH tunnel command
@@ -111,55 +111,81 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ## Phase 3: Provisioning engine + Server setup wizard (workflow steps 1–5)
 
 ### Recipe engine (H)(S)
-- [ ] Recipe format (YAML) with `detect`, `inputs` (typed schema), `plan`, `apply`, `verify`, `rollback`, and a JSON Schema in `packages/protocol` to validate it
-- [ ] Recipes ship inside the signed release (`/opt/panel/current/recipes/`). The helper refuses unsigned or modified recipes
-- [ ] Primitive steps in the helper, each with validation and an audit entry:
-  - [ ] `apt.update`, `apt.upgrade` (fresh-server mode only), `apt.install(pkgs)`, `apt.remove(pkgs)`: package names from the recipe only, `NEEDRESTART_MODE=l`, waits for the dpkg lock with progress
-  - [ ] `apt.addRepo(name, url, keyUrl, keyFingerprint)`: signed-by keyring in `/etc/apt/keyrings`, fingerprint must match
-  - [ ] `file.write(path, template, vars)`: allowed path prefixes only, adds the managed marker, backs up the old file if one exists, atomic write
-  - [ ] `file.symlink`, `file.remove` (managed files only), `dir.ensure(path, owner, mode)`
-  - [ ] `service.enable|start|reload|restart(unit)`: restart is only allowed for units the recipe installed
-  - [ ] `run.asUser(user, argv, cwd, env)`: runs as a non-root user, for nvm, pm2, git, and builds
-  - [ ] `user.create`, `user.addToGroup`, `ssh.addKey`, `ssh.configure` (drop-in in `/etc/ssh/sshd_config.d/`, `sshd -t`, reload)
-  - [ ] `ufw.allow|enable` (with lockout guard), `sysctl.set`, `swap.create`, `timezone.set`, `hostname.set`
-  - [ ] `nginx.test`, `nginx.reload`, `certbot.certonly(domains, webroot, staging)`, `certbot.delete(name)`
-  - [ ] `http.check(url, expect)`, `dns.check(domain, expectedIps)`
-- [ ] Template renderer: only validated typed values can be inserted. Reject `;`, `{`, `}`, quotes, newlines, and control characters in any value that ends up in a config. Fuzz test it
-- [ ] Planner: from recipe + inputs + detected state, produce a plan (packages, files with full content or diff, commands, service changes) without changing anything
-- [ ] Job runner: background jobs, live output streamed to the API, one package-manager job at a time, survives an API restart, status in SQLite
-- [ ] Rollback: on any failed step, run the rollback steps of the completed steps in reverse and report the exact failed step
-- [ ] Change journal: every job with its inputs, steps, files written (with backups), and result. Undo where possible
+- [x] Recipe format (YAML) with `detect`, `inputs` (typed schema), `plan`, `apply`, `verify`, `rollback`, and a JSON Schema in `packages/protocol` to validate it
+  - [x] Format, typed inputs and strict loading (`apps/helper/internal/recipes`). Changed from the plan: there is no separate `detect`/`verify` language. Each step kind checks whether it is already satisfied, and a recipe's state (done / partial / todo) is derived from its plan. Recipes are validated in Go (strict decode, unknown fields rejected, tested at build time), not by a JSON Schema
+  - [x] `apply`, `rollback`: each step kind has an executor and an undo (`internal/recipes/apply.go`)
+- [x] Recipes ship inside the signed release. Changed from the plan: they are compiled into the helper binary (`go:embed`), not files under `/opt/panel/current/recipes/`, so there is nothing on disk to modify and no separate signature check to get wrong
+- [x] Primitive steps in the helper, each with validation and an audit entry:
+  - Done so far, each with plan, apply and undo: `apt.install` (lock wait, `NEEDRESTART_MODE=l`, keeps edited configs; `conflicts` block the plan), `apt.upgrade` (refreshes lists; can't be undone; says when a reboot is needed), `apt.repo` (a repository built into the helper: Docker's, with its key embedded and its fingerprint checked at build time), `file.write` (allowed drop-in directories, managed marker, backup, atomic write, explicit mode, `optional`/`parents`), `service.enable` (`enable --now`), `service.reload`/`service.restart` (only after an earlier change; `sshd -t` first for ssh), `timezone.set`, `hostname.set` (and `/etc/hosts`), `swap.file` (0600 first, fstab line, keeps 1 GiB of disk free), `user.create` (password through chpasswd's stdin, never on a command line or in the journal), `user.groups`, `ssh.key`, `firewall.allow`/`limit`/`enable` (lockout guard), and guards that change nothing but stop a plan that could lock you out (`guard.admin-user`, `guard.ssh-key-login`) or disrupt running work (`guard.docker-idle`), plus `go.install`, `node.install`, `pm2.install`, `postgres.database`/`mariadb.database`, `ssh.port` and the web steps below. Root and service accounts are refused as targets. One audit entry per job, not per step; the journal holds the steps
+  - Changed from the plan: no generic `apt.addRepo(url, keyUrl, fingerprint)`. A recipe names a repository the helper knows (`apt.repo: docker`), so no recipe can point apt at an arbitrary URL
+  - [x] `apt.update`, `apt.upgrade` (fresh-server mode only), `apt.install(pkgs)`, `apt.remove(pkgs)`: package names from the recipe only, `NEEDRESTART_MODE=l`, waits for the dpkg lock with progress
+  - [x] `apt.addRepo(name, url, keyUrl, keyFingerprint)`: signed-by keyring in `/etc/apt/keyrings`, fingerprint must match
+  - [x] `file.write(path, template, vars)`: allowed path prefixes only, adds the managed marker, backs up the old file if one exists, atomic write
+  - [x] `file.symlink`, `file.remove` (managed files only), `dir.ensure(path, owner, mode)`
+    - Links only in `/etc/nginx/sites-enabled/` to `/etc/nginx/sites-available/`; a foreign file or link there blocks. `file.remove` only takes a file whose first line is the panel's marker, and keeps it for undo. `dir.ensure` only under `/var/www/` and `/srv/`; undo removes the folder only if it is still empty, or puts the old mode and owner back
+  - [x] `service.enable|start|reload|restart(unit)`: restart is only allowed for units the recipe installed
+  - [x] `run.asUser(user, argv, cwd, env)`: runs as a non-root user, for nvm, pm2, git, and builds
+    - Changed from the plan: an executor method (`RunAs`: a `systemd-run --uid` unit in the user's home with `NoNewPrivileges`), not a step a recipe can give any command to. Steps that need it (`node.install`, `pm2.install`, `postgres.database`) build their own fixed commands. git and builds use it in Phase 4
+  - [x] `user.create`, `user.addToGroup`, `ssh.addKey`, `ssh.configure` (drop-in in `/etc/ssh/sshd_config.d/`, `sshd -t`, reload)
+  - [x] `ufw.allow|enable` (with lockout guard), `sysctl.set`, `swap.create`, `timezone.set`, `hostname.set`
+    - `sysctl.set`: numeric values only, applied with `sysctl -w` and kept in `/etc/sysctl.d/60-panel-<recipe>.conf`; undo writes the previous values back
+  - [x] `nginx.test`, `nginx.reload`, `certbot.certonly(domains, webroot, staging)`, `certbot.delete(name)`
+    - As `nginx.test`, `nginx.reload` (only after an earlier change; `nginx -t` first, also before any reload of nginx.service), `certbot.cert` (webroot, one domain, staging option, no email; undo deletes the certificate) and `certbot.delete` (can't be undone). No catalog recipe uses them yet: Sites (Phase 4) will. Unit-tested only
+  - [x] `http.check(url, expect)`, `dns.check(domain, expectedIps)`
+    - `http.check` runs after the changes (only when there are some) and fails the job, so everything is rolled back, on a wrong status; no redirects followed. `dns.check` is a guard: it blocks with registrar instructions when the domain has no record or points elsewhere; the expected addresses are the server's public interface addresses (behind NAT it can't compare and says so). Unit-tested only
+- [x] Template renderer: only validated typed values can be inserted. Reject `;`, `{`, `}`, quotes, newlines, and control characters in any value that ends up in a config. Fuzz test it (`{{ name }}` only; also rejects `$`, backticks, `\` and `#`)
+- [x] Planner: from recipe + inputs + detected state, produce a plan (packages, files with full content or diff, commands, service changes) without changing anything (helper RPC `recipe.list`, `recipe.get`, `recipe.plan`; every step kind plans)
+- [x] Job runner: background jobs, live output streamed to the API, one package-manager job at a time, survives an API restart, status in SQLite (`internal/jobs`). Changed from the plan: jobs run in the helper, so an API restart can't touch them, and their record is the helper's change journal (`/var/lib/panel/journal.jsonl`), not SQLite. The API reads it over RPC (`job.get` with live output after a line number, `job.list`). Apply re-plans and refuses if the plan's hash differs from the one previewed. Each changing command runs in its own transient unit (`systemd-run`), so dpkg keeps going if the helper restarts
+- [x] Rollback: on any failed step, run the rollback steps of the completed steps in reverse and report the exact failed step. Also when every step ran but planning again still finds changes. Tested on a real Debian 12 systemd container inside the helper's own sandbox (`internal/jobs/system_integration_test.go`, build tag `systemintegration`)
+- [x] Change journal: every job with its inputs, steps, files written (with backups), and result. Undo where possible
+  - [x] Journal written before each step (synced), with each step's undo action; jobs cut off by a helper restart are marked interrupted on the next start; replaced files copied to `/var/lib/panel/job-backups/<job>/` (not `backups/`, which updates prune)
+  - [x] Undo a finished job (`job.undo`, `POST /jobs/:id/undo`): only the newest successful job of its recipe, not twice, and only if a fresh plan shows nothing it wrote was changed since. Reloads run last; a restart of a unit the undo removed is skipped. Tested end to end in systemd containers (fail2ban and firewall apply + undo, drift refusal)
 
 ### API + UI for provisioning
-- [ ] Endpoints: list catalog (with detected state), get recipe form, create plan, apply plan (admin + re-auth), job status/stream, journal
-- [ ] Generic form renderer driven by the recipe's input schema (so new recipes need no new UI code)
-- [ ] Plan preview screen: packages, file contents/diffs, commands, services, with a clear "Apply" button
-- [ ] Job screen: live terminal-style output, step checklist with ✓/✗, plain-English error explanations for common failures
-- [ ] "What has the panel changed?" journal page with undo
+- [x] Endpoints: list catalog (with detected state), get recipe form, create plan, apply plan (admin + re-auth), job status/stream, journal (`app/setup`, ENDPOINTS.md). Job output is polled (`GET /jobs/:id?after=<line>`, once a second while running) rather than pushed over the live socket; new helper error codes `not_found` (404, 3001) and `conflict` (409, 3003: busy, server changed since the preview, nothing to do)
+- [x] Generic form renderer driven by the recipe's input schema (so new recipes need no new UI code). The form starts from the inputs of the recipe's last successful job, and the catalog judges each recipe's state against those inputs, not the defaults
+- [x] Plan preview screen: packages, file contents/diffs, commands, services, with a clear "Apply" button. A 409 (server changed) re-plans and shows the new preview; 1006 asks for the password in a dialog and retries
+- [x] Job screen: live terminal-style output, step checklist with ✓/✗, plain-English error explanations for common failures
+  - [x] Live output that follows the newest line, step checklist with each step's state, error and undo, a plain-English summary per job state
+  - [x] Explanations for common failures (dpkg lock held, no network or DNS, package not found, disk full, interrupted dpkg, unmet dependencies, sshd config rejected): `jobs.Explain`, shown as each failed step's `hint`
+- [x] "What has the panel changed?" journal page with undo
+  - [x] Change history on the setup page (admin only), each job linking to its page
+  - [x] Undo a finished job (job page: confirm, then password)
 
 ### Fresh-server mode + first login (S)
-- [ ] Installer detects a fresh server (only root, no web server, no Docker, no extra users) and enables **setup mode**
-- [ ] In setup mode, root may log in **once**, with the claim token, to run the wizard. When the wizard has created the sudo user, root login to the panel turns off
-- [ ] Wizard progress is saved, so it can resume after a reboot or a closed tab
-- [ ] On an existing server, the wizard shows every step as detected ("already done", "partly done", "not done") and only offers the missing ones
+- [x] Installer detects a fresh server and enables **setup mode** (`/var/lib/panel/setup-mode`, in the manifest). Changed from the plan: the test is only "no account besides root in `sudo`, `admin` or `wheel` that has a password" (Ubuntu images' key-only `ubuntu` sudoer can't log in to the panel, so it doesn't count; if root has no password either, the installer says to set one). A web server or Docker doesn't matter: what setup mode unlocks is root's login, and that is only needed when there is no other admin
+- [x] In setup mode, root may log in, always with the claim token (kept until setup ends, so a closed tab can come back), and the session is setup-only: the helper lets it plan anything but only apply `admin-user`. When that job succeeds, or any admin logs in, setup mode ends for good: marker and token deleted, root's sessions logged out, root refused from then on. The login page then says which account to use
+- [x] Wizard progress is saved, so it can resume after a reboot or a closed tab: nothing to save, since each step's state is read from the server (and the journal's last inputs)
+- [x] On an existing server, the wizard shows every step as detected ("done", "partly done", "not set up", "blocked" with the reason) and only offers the missing ones. The catalog is a numbered checklist in setup order
 
 ### Wizard steps (each one is a recipe)
-- [ ] **1. Base system:** `apt update && upgrade` (fresh only), timezone, hostname, swap file sized to RAM (builds of npm, Docker, and Go run out of memory on 1 GB VPSs without it), unattended security upgrades. Offer a reboot if the kernel was updated
-- [ ] **2. Admin user:** create the user, add to `sudo`, require a strong password (strength check + generator), then let the user choose a login method:
-  - [ ] **SSH key (recommended):** paste or upload a public key, **check the key works** (panel shows the exact `ssh user@ip` command and waits for a successful key login in `auth.log`), then offer to turn off password login
-  - [ ] **Password:** keep password login, explain the risk once, and apply protections that can each be switched off: stricter fail2ban sshd jail, `ufw limit` on the SSH port, optional SSH port change
-  - [ ] Either way: offer `PermitRootLogin no` (drop-in in `sshd_config.d`, `sshd -t`, reload)
-  - [ ] Dashboard widget: failed SSH logins and banned IPs, with a "switch to SSH keys" action
-- [ ] **3. Firewall:** UFW allowing the current SSH port + 80 + 443 + the panel port, lockout guard, then enable. fail2ban for sshd
-- [ ] **4. Docker:** Docker Engine + Compose plugin from the official repo, set log size limits in `daemon.json` (safe here because no containers exist yet; on servers with running containers, only show the advice), add the admin user to the `docker` group with a clear note that this is root-equivalent access
-- [ ] **5. Packages:** a checklist of what the user's stack needs:
-  - [ ] Git (always), build-essential
-  - [ ] Nginx, Certbot
-  - [ ] Node.js via **nvm** (installed for the admin/deploy user, LTS by default, version picker) or via the NodeSource system package. npm comes with it
-  - [ ] PM2 (installed under the chosen Node), with `pm2 startup` generated for that user and its nvm path, and `pm2-logrotate`
-  - [ ] Python 3 + venv + pip, Go (official tarball, version picker)
-  - [ ] Optional: PostgreSQL, MySQL/MariaDB, Redis (localhost only), each with a "create database + user" form
-- [ ] **Exit:** from a fresh VPS with only root, the wizard produces a configured server (user, SSH keys, firewall, Docker, chosen packages) without SSH except the key check, on all 4 distros in CI
+- [x] **1. Base system:** `apt update && upgrade` (fresh only), timezone, hostname, swap file sized to RAM (builds of npm, Docker, and Go run out of memory on 1 GB VPSs without it), unattended security upgrades. Offer a reboot if the kernel was updated
+  - [x] Recipes `system-upgrade` (any server, not only fresh ones: it is shown and run on request), `timezone`, `hostname` (and cloud-init's `preserve_hostname`), `swap` (sized to memory by default: twice the memory up to 2 GiB of it, else the same, 1 to 4 GiB; or a size you pick; a server with 90% of it already is left alone), `unattended-upgrades`, `essentials`
+  - [x] Reboot: after an upgrade that needs one, the job output says so and the dashboard shows which packages asked, with "Restart the server" for admins (confirm, then password; `system.reboot`, `POST /system/reboot`). The panel never restarts the server by itself
+- [x] **2. Admin user:** create the user, add to `sudo`, require a strong password (strength check + generator), then let the user choose a login method:
+  - [x] Recipe `admin-user`: username, password (12+ characters, generator and strength guide in the form), optional SSH public key (checked: type, base64 body, no private keys or options). An existing account is just added to `sudo`
+  - [x] **SSH key:** paste a public key. "Check the key works" is the `ssh-hardening` recipe's guard: turning passwords off is blocked until an admin has logged in with a key in the last 7 days (sshd's journal), and the block says how. Changed from the plan: no live wait on the page
+  - [x] **Password:** keep password login, explain the risk once, and apply protections that can each be switched off: stricter fail2ban sshd jail, `ufw limit` on the SSH port, optional SSH port change
+    - [x] fail2ban (`fail2ban` recipe, systemd backend, retries and ban time to choose) and `ufw limit` (in `firewall`, on by default)
+    - [x] SSH port change (`ssh-port`): first SSH listens on the new port next to the old (the firewall lets it in first, rate-limited like SSH if SSH is; `LogLevel VERBOSE` logs which port each connection used), then, once a connection through the new port is on record, a second apply makes it the only one. Ubuntu's socket-activated SSH (22.10+) is restarted through `ssh.socket`. The fail2ban jail now bans on every port, so a moved SSH stays covered
+  - [x] Either way: offer `PermitRootLogin no` (`ssh-hardening`: `10-panel-*.conf` drop-ins that sort before cloud-init's, `sshd -t`, reload; blocked until an admin besides root exists)
+  - [x] Dashboard widget: failed SSH logins and banned IPs, with a "switch to SSH keys" action
+- [x] **3. Firewall:** UFW allowing the current SSH port(s) (from `sshd -T`) + 80 + 443 + the panel port (from the config), lockout guard, then enable. fail2ban for sshd
+- [x] **4. Docker:** Docker Engine + Compose plugin from the official repo, set log size limits in `daemon.json` (safe here because no containers exist yet; on servers with running containers, only show the advice), add the admin user to the `docker` group with a clear note that this is root-equivalent access
+  - `docker` recipe (blocked if `docker.io`/`podman-docker` and friends are installed, or if its restart would restart running containers) and `docker-access`
+- [x] **5. Packages:** a checklist of what the user's stack needs:
+  - [x] Git (always), build-essential (`essentials`, `build-tools`)
+  - [x] Nginx, Certbot (`web-server`)
+  - [x] Node.js via **nvm** (installed for the admin/deploy user, LTS by default, version picker) or via the NodeSource system package. npm comes with it
+    - `node` recipe: nvm 0.42.0 built into the helper (no install script fetched), Node 26/24/22 as the user's default. No NodeSource option: one way to install Node keeps the panel's view of it simple
+  - [x] PM2 (installed under the chosen Node), with `pm2 startup` generated for that user and its nvm path, and `pm2-logrotate`
+    - `pm2` recipe: PM2 7.1.4 and pm2-logrotate 3.0.1, and a `pm2-<user>.service` the panel writes (like `pm2 startup`'s, but through `nvm-exec` and the default alias, so it survives a Node change, and root never runs PM2)
+  - [x] Python 3 + venv + pip, Go (official tarball, version picker)
+    - [x] Python (`python`), Go (`go`: 1.27.5 or 1.26.12 into `/usr/local/go`, sha256 built in; replacing a version keeps the old one for undo)
+  - [x] Optional: PostgreSQL, MySQL/MariaDB, Redis (localhost only), each with a "create database + user" form
+    - `postgresql`, `mariadb`, `redis` (the packages' localhost-only defaults), `postgres-database` and `mariadb-database` (database + account; the password is hashed in the helper; an existing account's password is never changed; undo leaves both, since they may hold data). Redis has no databases or accounts to create
+- [x] **Exit:** from a fresh VPS with only root, the wizard produces a configured server (user, SSH keys, firewall, Docker, chosen packages) without SSH except the key check, on all 4 distros in CI. First green run: PR #4, 2026-12-23 (setup test on Debian 12/13 and Ubuntu 22.04/24.04 containers: root in setup mode creates the admin, then every recipe through the API, with undo). Still to confirm by hand on a real fresh VPS
+  - [x] CI job `setup` in `install-test.yml` (`installer/test/run-setup-test.sh`): on a fresh install it logs in as root with the claim token, checks root can only create the admin user, creates it, then applies the recipes as that admin and undoes some. Not ticked until it passes in CI. Not covered in containers: `hostname`, `swap`, `ssh-hardening` apply, and `guard.docker-idle` with live containers (unit-tested)
 
 ---
 

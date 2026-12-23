@@ -1,0 +1,35 @@
+id: ssh-hardening
+title: Secure SSH
+description: Stop the two logins attackers try first, root and passwords. Each is checked first so it can't lock you out.
+group: access
+inputs:
+  - name: block_root
+    label: Refuse root logins
+    help: Log in as your admin user and use sudo. Needs an admin user besides root.
+    type: bool
+    default: true
+  - name: disable_passwords
+    label: Keys only, no passwords
+    help: Bots guess SSH passwords all day; keys can't be guessed. Needs an admin user who has logged in with a key in the last 7 days.
+    type: bool
+    default: false
+steps:
+  - kind: guard.admin-user
+    when: block_root
+  - kind: guard.ssh-key-login
+    when: disable_passwords
+  # 10- sorts before cloud-init's 50-cloud-init.conf, and sshd keeps the
+  # first value it reads, so these win over the image's defaults.
+  - kind: file.write
+    when: block_root
+    path: /etc/ssh/sshd_config.d/10-panel-root.conf
+    content: |
+      PermitRootLogin no
+  - kind: file.write
+    when: disable_passwords
+    path: /etc/ssh/sshd_config.d/10-panel-passwords.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+  - kind: service.reload
+    unit: ssh.service

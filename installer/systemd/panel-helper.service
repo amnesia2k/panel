@@ -16,9 +16,14 @@ UMask=0077
 # Safe for root PAM: pam_unix reads /etc/shadow directly as root instead of
 # running the setuid unix_chkpwd, so no privilege gain is needed.
 NoNewPrivileges=yes
-# "full", not "strict": later phases write under /etc (ufw, nginx, cron).
-# Tightened phase by phase with ReadWritePaths.
-ProtectSystem=full
+# "yes": /usr and /boot are read-only for the helper itself, /etc is not,
+# because recipes write drop-in files there. ("full" plus ReadWritePaths=/etc
+# does not reopen /etc on systemd 252, Debian 12: tested.) Commands that
+# change the system (apt, systemctl, timedatectl) don't run in this sandbox
+# at all: the helper starts each in its own transient unit with systemd-run
+# (apps/helper/internal/recipes/executor.go), because package scripts need a
+# writable /usr and a normal umask.
+ProtectSystem=yes
 PrivateTmp=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

@@ -1,0 +1,22 @@
+id: node
+title: Node.js
+description: Node.js and npm through nvm, for one user rather than system-wide, so the apps that user runs can each pick a version.
+group: software
+inputs:
+  - name: user
+    label: For the user
+    help: Usually your admin user, or the user your apps run as. Not root.
+    type: username
+  - name: version
+    label: Node.js line
+    help: 26 is the current long-term support (LTS) line; 24 and 22 are older LTS lines still maintained.
+    type: choice
+    options: ["26", "24", "22"]
+    default: "26"
+steps:
+  # nvm downloads Node.js with curl.
+  - kind: apt.install
+    packages: [curl, ca-certificates]
+  - kind: node.install
+    user: "{{ user }}"
+    version: "{{ version }}"

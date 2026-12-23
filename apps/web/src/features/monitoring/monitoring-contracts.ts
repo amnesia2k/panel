@@ -99,12 +99,26 @@ export const systemInfoSchema = z.object({
   kernel: z.string(),
   arch: z.string(),
   virtualization: z.string(),
+  rebootRequired: z.boolean(),
+  rebootPackages: z.array(z.string()),
   cpuModel: z.string(),
   cpuCount: z.number(),
   memoryTotalBytes: z.number(),
   bootedAt: z.string(),
   addresses: z.array(z.object({ address: z.string(), family: z.number(), isPublic: z.boolean() })),
 });
+
+/** GET /security/ssh: failed SSH logins over the last day and fail2ban's bans. */
+export const sshActivitySchema = z.object({
+  windowHours: z.number(),
+  failedLogins: z.number(),
+  topSources: z.array(z.object({ address: z.string(), count: z.number() })),
+  passwordLogin: z.boolean(),
+  fail2ban: z.enum(["running", "stopped", "missing"]),
+  banned: z.array(z.string()),
+  bannedTotal: z.number(),
+});
+export type SshActivity = z.infer<typeof sshActivitySchema>;
 
 /** What the live socket sends (ENDPOINTS.md › Live socket). */
 export const liveMessageSchema = z.discriminatedUnion("type", [

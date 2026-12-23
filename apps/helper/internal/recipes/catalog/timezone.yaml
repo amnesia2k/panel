@@ -1,0 +1,13 @@
+id: timezone
+title: Time zone
+description: Set the server's time zone, used by logs, cron jobs and scheduled timers.
+group: base
+inputs:
+  - name: timezone
+    label: Time zone
+    help: An IANA zone name such as Africa/Lagos or Europe/London. UTC is a good default for servers.
+    type: timezone
+    default: UTC
+steps:
+  - kind: timezone.set
+    timezone: "{{ timezone }}"

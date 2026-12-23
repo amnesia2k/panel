@@ -1,0 +1,38 @@
+id: fail2ban
+title: Block repeated SSH failures
+description: Install fail2ban, which bans an address for a while after too many failed SSH logins.
+group: security
+inputs:
+  - name: max_retry
+    label: Failures before a ban
+    help: Failed logins from one address within 10 minutes.
+    type: integer
+    default: 5
+    min: 3
+    max: 20
+  - name: ban_time
+    label: Ban length
+    type: choice
+    options: [10m, 1h, 1d, 1w]
+    default: 1h
+steps:
+  - kind: apt.install
+    packages: [fail2ban, python3-systemd]
+  # backend = systemd: Debian 12 and Ubuntu 24.04 have no auth.log by
+  # default, so the journal is the only place sshd's failures are.
+  - kind: file.write
+    path: /etc/fail2ban/jail.d/panel-sshd.local
+    content: |
+      [sshd]
+      enabled = true
+      backend = systemd
+      # Ban on every port, not only 22, so moving SSH (the ssh-port
+      # recipe) doesn't leave the new port unprotected.
+      banaction = %(banaction_allports)s
+      maxretry = {{ max_retry }}
+      findtime = 10m
+      bantime = {{ ban_time }}
+  - kind: service.enable
+    unit: fail2ban.service
+  - kind: service.restart
+    unit: fail2ban.service
