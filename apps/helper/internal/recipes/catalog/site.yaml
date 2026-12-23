@@ -2,6 +2,7 @@ id: site
 title: Site
 description: A domain served by Nginx, with a free HTTPS certificate from Let's Encrypt. It points to an app on this server, another server, or a folder of files.
 group: sites
+instance: true
 inputs:
   - name: domain
     label: Domain

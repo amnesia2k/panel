@@ -76,6 +76,8 @@ type Change struct {
 	// certificate browsers don't trust. Expect 0 accepts any answer but a
 	// gateway error (the app behind Nginx isn't answering).
 	Insecure bool
+	// App (app.*) is the app being deployed or removed.
+	App *AppChange `json:",omitempty"`
 }
 
 // BlockedError means the recipe can't run on this server as it is, for a

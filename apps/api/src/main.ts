@@ -48,7 +48,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule.forRoot(config),
     adapter,
-    { logger: winstonLogger },
+    // rawBody: a webhook's signature covers the exact bytes GitHub sent.
+    { logger: winstonLogger, rawBody: true },
   );
   const logger = new Logger('Bootstrap');
   if (!https)

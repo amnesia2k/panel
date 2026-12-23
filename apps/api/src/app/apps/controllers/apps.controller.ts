@@ -1,0 +1,109 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  CurrentSession,
+  MinRole,
+} from '../../../common/decorators/auth.decorators';
+import { ResponseMessage } from '../../../common/interceptors/response.interceptor';
+import {
+  AppLogsQueryDto,
+  AppNameParamDto,
+  ControlAppDto,
+  HookDto,
+  InspectAppDto,
+  SaveEnvDto,
+} from '../dtos/apps.dto';
+import { AppsService } from '../services/apps.service';
+
+/**
+ * Deployed apps. Anyone logged in sees the list; logs, controls, the .env
+ * and the webhook secret need an admin (and the last two a fresh password).
+ */
+@Controller('apps')
+export class AppsController {
+  constructor(private readonly apps: AppsService) {}
+
+  @Get()
+  @ResponseMessage('Apps retrieved')
+  list(@CurrentSession('helperTicket') ticket: string) {
+    return this.apps.list(ticket);
+  }
+
+  /** Read-only: a shallow look at the repository to fill the form. */
+  @Post('inspect')
+  @MinRole('admin')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Repository inspected')
+  inspect(
+    @CurrentSession('helperTicket') ticket: string,
+    @Body() dto: InspectAppDto,
+  ) {
+    return this.apps.inspect(ticket, dto);
+  }
+
+  @Get(':name/logs')
+  @MinRole('admin')
+  @ResponseMessage('Logs retrieved')
+  logs(
+    @CurrentSession('helperTicket') ticket: string,
+    @Param() params: AppNameParamDto,
+    @Query() query: AppLogsQueryDto,
+  ) {
+    return this.apps.logs(ticket, params.name, query.lines);
+  }
+
+  @Post(':name/control')
+  @MinRole('admin')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Done')
+  control(
+    @CurrentSession('helperTicket') ticket: string,
+    @Param() params: AppNameParamDto,
+    @Body() dto: ControlAppDto,
+  ) {
+    return this.apps.control(ticket, params.name, dto.action);
+  }
+
+  @Get(':name/env')
+  @MinRole('admin')
+  @ResponseMessage('Environment file retrieved')
+  env(
+    @CurrentSession('helperTicket') ticket: string,
+    @Param() params: AppNameParamDto,
+  ) {
+    return this.apps.env(ticket, params.name);
+  }
+
+  @Put(':name/env')
+  @MinRole('admin')
+  @ResponseMessage('Environment file saved')
+  async saveEnv(
+    @CurrentSession('helperTicket') ticket: string,
+    @Param() params: AppNameParamDto,
+    @Body() dto: SaveEnvDto,
+  ) {
+    await this.apps.saveEnv(ticket, params.name, dto.envFile);
+    return { saved: true };
+  }
+
+  @Post(':name/hook')
+  @MinRole('admin')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Webhook updated')
+  hook(
+    @CurrentSession('helperTicket') ticket: string,
+    @Param() params: AppNameParamDto,
+    @Body() dto: HookDto,
+  ) {
+    return this.apps.hook(ticket, params.name, dto.action);
+  }
+}

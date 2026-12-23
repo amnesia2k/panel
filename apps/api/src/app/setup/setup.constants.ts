@@ -12,7 +12,8 @@ export const INPUT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
  * only stop a client from sending the helper megabytes to reject.
  */
 export const MAX_INPUTS = 32;
-export const MAX_INPUT_STRING_LENGTH = 253;
+/** An RSA SSH key line (~750), a Git token (≤512) or an app command (≤500). */
+export const MAX_INPUT_STRING_LENGTH = 1024;
 export const MAX_INPUT_LIST_LENGTH = 64;
 
 /** Plan fingerprints are hex SHA-256. */

@@ -41,6 +41,13 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 		return checkInputSet(inputs, siteInputTypes)
 	case StepNginxSiteRemove:
 		return checkInputSet(inputs, siteRemoveInputTypes)
+	case StepAppDeploy:
+		if err := checkInputSet(inputs, appInputTypes); err != nil {
+			return err
+		}
+		return checkAppChoices(inputs)
+	case StepAppRemove:
+		return checkInputSet(inputs, appRemoveInputTypes)
 	case StepFileSymlink:
 		if err := checkLiteralPath(s.Path, symlinkPrefixes); err != nil {
 			return err
@@ -148,6 +155,10 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.site(s)
 	case StepNginxSiteRemove:
 		return true, pl.siteRemove(s)
+	case StepAppDeploy:
+		return true, pl.app(s)
+	case StepAppRemove:
+		return true, pl.appRemove(s)
 	}
 	return false, nil
 }

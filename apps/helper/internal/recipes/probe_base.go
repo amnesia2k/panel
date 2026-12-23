@@ -89,5 +89,13 @@ func (BaseProber) PublicAddresses(context.Context) ([]string, error) {
 	return []string{"203.0.113.10"}, nil
 }
 
+// RunAsUser runs nothing and prints nothing.
+func (BaseProber) RunAsUser(context.Context, string, []string, []string, []byte) ([]byte, error) {
+	return nil, nil
+}
+
+// Listening finds nothing listening.
+func (BaseProber) Listening(context.Context) ([]ListeningPort, error) { return nil, nil }
+
 // DirExists says every directory exists.
 func (BaseProber) DirExists(context.Context, string) (bool, error) { return true, nil }

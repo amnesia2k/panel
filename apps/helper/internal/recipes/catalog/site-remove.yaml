@@ -2,6 +2,7 @@ id: site-remove
 title: Delete a site
 description: Stop serving a site the panel made and delete its Nginx configuration. A static site's files are kept.
 group: sites
+instance: true
 inputs:
   - name: domain
     label: Domain

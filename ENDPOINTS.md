@@ -86,11 +86,11 @@ planning never changes the server.
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/recipes` | session | | `{ recipes: [{ id, title, description, group, state, blocked? }] }`. `state` is `done`, `partial`, `todo`, `needs-input` (an input has no default, so there is nothing to compare) or `blocked` (it can't run on this server as it is; `blocked` says why, such as a conflicting package or no admin user yet). It is judged against the inputs of the recipe's last successful job, or the defaults if it was never applied |
-| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs? }`. `lastInputs` is what the last successful job used, with passwords blank. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (12 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line), `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`) or `address` (`host:port`, a hostname or IP address and a port). An empty `password`, `sshkey` or `address` means "not given" |
+| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs? }`. `lastInputs` is what the last successful job used, with passwords blank. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (12 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line), `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`), `address` (`host:port`, a hostname or IP address and a port), `slug` (an app name: 2 to 32 lower-case letters, digits and single dashes, starting with a letter), `repo` (a Git address: `git@host:path`, `ssh://` or `https://`, no credentials in it), `branch` (a Git branch name), `command` (one line of shell, at most 500 characters, run as the app's account) or `secret` (a token, at most 512 printable characters; never journaled, never in the plan hash). An empty `password`, `sshkey`, `address`, `command` or `secret` means "not given" (for `secret`: keep the stored one) |
 | POST | `/api/v1/recipes/:id/plan` | admin + CSRF | `{ inputs: { <name>: string \| string[] \| integer \| boolean } }` (missing inputs take their default) | `{ id, state, changes: [{ kind, summary, packages?, path?, content?, previous?, mode?, timezone?, unit? }], unchanged: string[], inputErrors: [{ field, message }], planHash, blocked? }`. Rejected inputs come back in `inputErrors` with a 200; a blocked recipe comes back with `state: "blocked"`, the reason in `blocked`, no changes and an empty `planHash` |
 | POST | `/api/v1/recipes/:id/apply` | admin + CSRF + password within 5 min (1006) | `{ inputs, planHash }` | 202 `{ job }`. The helper plans again and refuses (409, 3003) if the changes differ from the previewed `planHash` |
 | GET | `/api/v1/jobs` | admin | | `{ jobs: Job[] }`, newest first, from the helper's change journal |
-| GET | `/api/v1/jobs/:id` | admin | `after=<seq>` (default 0) | `{ job, lines: [{ seq, text }], next }`. Poll with `after=next` while `job.state` is `running` to get only new lines. Output is kept in memory, so jobs from before the helper last started have no lines |
+| GET | `/api/v1/jobs/:id` | admin | `after=<seq>` (default 0) | `{ job, lines: [{ seq, text }], next }`. Poll with `after=next` while `job.state` is `running` to get only new lines. A finished job's output is saved under `/var/lib/panel/job-logs/` (the newest 300 jobs), so it survives a helper restart |
 | POST | `/api/v1/jobs/:id/undo` | admin + CSRF + password within 5 min (1006); not a setup-mode session | `{}` | 202 `{ job }`: a new job (with `undoOf`) that reverses the finished one, newest change first. Refused (409, 3003) unless the job succeeded, isn't itself an undo, hasn't been undone, is the newest job for its recipe, and nothing it wrote was changed since |
 
 `Job` is `{ id, recipeId, title, user, inputs, state, steps: [{ summary, kind, state, error?, undo?, hint? }], error?, startedAt, finishedAt?, undoOf? }`.
@@ -112,6 +112,34 @@ this list is read from the server, not a database.
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder, port?, address?, https, websocket, maxUploadMb, enabled, staging? }`); the others are shown read-only. `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
+
+### Apps
+
+An app is the `app` recipe applied to one name: it is deployed, redeployed
+and deleted through the recipe routes above (`app`, `app-remove`), so every
+deploy is previewed, journaled and rolled back like any other job. Applying
+`app` again deploys the branch's newest commit; if the app doesn't answer on
+its port within a minute, the previous commit is built and started again
+(migrations are not undone). The app's settings and deployed commit are kept
+in `/var/lib/panel/apps/<name>.json`; its code in `/var/www/<name>`, owned by
+the account it runs as. Every Git, build and PM2 or Compose command runs as
+that account, never root. `app` is planned against the remote branch, so the
+catalog shows it (and `site`) as `needs-input` instead of judging it.
+
+| Method | Path | Auth | Body / query | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/apps` | session | | `{ apps: [{ settings: { name, user, repo, branch, runtime: pm2 \| compose, nodeVersion, install?, build?, migrate?, start?, port, loadEnv }, commit, status: { running, processes: [{ name, status, cpu?, memory?, restarts?, since? }], exposed: string[], error? }, webhook }] }`. `exposed` lists Compose ports published on every address: Docker opens them past the firewall. `webhook` is true when a webhook secret exists |
+| GET | `/api/v1/ports` | session | | `{ ports: [{ port, address, program }] }`: what listens on TCP now (`ss -ltnp`), to pick a port for an app or a site |
+| POST | `/api/v1/git/host-key` | admin + CSRF | `{ repo, user }` | `{ host, pinned, trusted, keys: [{ type, fingerprint }] }`. Read-only. GitHub, GitLab and Bitbucket keys are built in (`pinned`); for another host, `keys` is what it presents now, for the person to compare with what its owner publishes |
+| POST | `/api/v1/git/key` | admin + CSRF | `{ app, user, repo, trust?: string[] }` | `{ publicKey, fingerprint, created, provider: github \| gitlab \| bitbucket \| other, deployKeysUrl? }`. Makes the app's deploy key as the account (`~/.ssh/panel_<app>`, kept if it exists) and adds the host's keys to `~/.ssh/panel_known_hosts`: the pinned ones, or the fingerprints in `trust`, which must match what the host presents |
+| POST | `/api/v1/git/access` | admin + CSRF | `{ app, user, repo, token? }` | `{ ok, branches, defaultBranch?, message? }`. Read-only: `git ls-remote` as the account. `message` says why it failed in words a person can act on. A token is passed on stdin, never in a command line |
+| POST | `/api/v1/apps/inspect` | admin + CSRF | `{ app, user, repo, branch, token? }` | `{ runtime, nodeVersion, install?, build?, migrate?, start?, port?, envExample, notes, warnings }`. Read-only: a shallow clone into a temporary folder (deleted after), read for compose files, `package.json`, lockfiles, `.nvmrc`, Prisma, Python and Go files, to fill the deploy form. Nothing in the repository runs |
+| GET | `/api/v1/apps/:name/logs` | admin | `lines=1..2000` (default 300) | `{ text }`: PM2's out and error logs, or `docker compose logs` |
+| POST | `/api/v1/apps/:name/control` | admin + CSRF | `{ action: start \| stop \| restart }` | `{ status }` |
+| GET | `/api/v1/apps/:name/env` | admin + password within 5 min (1006) | | `{ exists, content, fromExample? }`: the app's `.env`, or its `.env.example` when there is no `.env` yet |
+| PUT | `/api/v1/apps/:name/env` | admin + CSRF + password within 5 min (1006) | `{ envFile }` (at most 64 KB) | `{ saved: true }`. Written by the app's account with mode 0600; the previous file is kept in `/var/lib/panel/env-backups/<name>/` (the last 10, root only) |
+| POST | `/api/v1/apps/:name/hook` | admin + CSRF + password within 5 min (1006) | `{ action: show \| create \| delete }` | `{ enabled, secret? }`. `create` makes a new secret (replacing any), `delete` turns deploy-on-push off |
+| POST | `/api/v1/hooks/apps/:name` | public (checked by the secret) | a GitHub or GitLab push event, `application/json` | `{ started, message, jobId? }`. GitHub's `X-Hub-Signature-256` (HMAC of the exact body) or GitLab's `X-Gitlab-Token` must match the app's secret (403 otherwise, the same answer for an unknown app). A push to the app's branch plans and starts the `app` recipe as the user `webhook`; anything else is answered with a 200 and a message. 409 when another job is running |
 
 ### Live socket
 

@@ -55,11 +55,27 @@ const (
 	// InputAddress is another machine's host:port (an IPv6 host in
 	// brackets), for a site that forwards to it. Empty means not given.
 	InputAddress InputType = "address"
+	// InputSlug is an app's name: it names its folder (/var/www/<name>),
+	// its PM2 process and its Compose project.
+	InputSlug InputType = "slug"
+	// InputRepo is a Git repository URL: git@host:path, ssh://, or https://.
+	InputRepo InputType = "repo"
+	// InputBranch is a Git branch name.
+	InputBranch InputType = "branch"
+	// InputCommand is one line of shell an app's build or start runs. It is
+	// the only free-text type, and it is never written into a file or run
+	// as root: the app's own account runs it (RunAs, no new privileges), as
+	// that account could from its own shell. Empty means "no command".
+	InputCommand InputType = "command"
+	// InputSecret is an access token (a Git host's personal access token).
+	// Like a password it is never journaled, returned or hashed into a
+	// plan. Empty means "not given": keep the one already stored.
+	InputSecret InputType = "secret"
 )
 
 // optionalWhenEmpty are the types whose empty value means "not given"
 // rather than "missing": they never have defaults.
-var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress}
+var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, InputCommand, InputSecret}
 
 // EmptyMeansNotGiven reports whether an empty value is allowed and means
 // "not given" (a password or key), so a form without one is still complete.
@@ -85,7 +101,20 @@ var (
 	// Database and account names that need no quoting in PostgreSQL or
 	// MariaDB. 32 is MySQL's account-name limit, the tightest of them.
 	identifierPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,31}$`)
+	// App names: they become a folder, a PM2 name and a Compose project
+	// (which allows only lower-case letters, digits, - and _).
+	slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`)
+	// Branch names Git accepts, minus anything a shell or Git option could
+	// read as syntax (git check-ref-format, narrowed).
+	branchPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$`)
 )
+
+// maxCommandLength keeps a command to something a person can read in the
+// plan; longer belongs in a script in the repository.
+const maxCommandLength = 500
+
+// maxSecretLength fits every Git host's token format with room to spare.
+const maxSecretLength = 512
 
 // maxHostnameLength is the DNS limit on a full name.
 const maxHostnameLength = 253
@@ -281,6 +310,54 @@ func (in *Input) Coerce(raw any) (any, error) {
 			return s, err
 		}
 		return ParseSSHKey(s)
+	case InputSlug:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !slugPattern.MatchString(s) || strings.Contains(s, "--") {
+			return nil, errors.New("must be 2 to 32 lower-case letters, digits and single dashes, starting with a letter")
+		}
+		return s, nil
+	case InputRepo:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := ParseRepo(s); err != nil {
+			return nil, err
+		}
+		return s, nil
+	case InputBranch:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if !ValidBranch(s) {
+			return nil, errors.New("must be a branch name like main or release/1.2")
+		}
+		return s, nil
+	case InputCommand:
+		s, err := asString(raw)
+		if err != nil || s == "" {
+			return s, err
+		}
+		if len(s) > maxCommandLength || !utf8.ValidString(s) || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("must be one line of up to %d characters", maxCommandLength)
+		}
+		if strings.TrimSpace(s) != s {
+			return nil, errors.New("can't start or end with spaces")
+		}
+		return s, nil
+	case InputSecret:
+		s, err := asString(raw)
+		if err != nil || s == "" {
+			return s, err
+		}
+		if len(s) > maxSecretLength || strings.IndexFunc(s, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
+			return nil, errors.New("must be a token: letters, digits and symbols, no spaces")
+		}
+		return s, nil
 	}
 	return nil, fmt.Errorf("unknown input type %q", in.Type)
 }
@@ -349,7 +426,13 @@ func asInt(raw any) (int, error) {
 	return 0, errors.New("must be a number")
 }
 
-// Redact returns the inputs with every password replaced by "", for the
+// ValidBranch reports whether s is a branch name the panel will pass to Git.
+func ValidBranch(s string) bool {
+	return branchPattern.MatchString(s) && !strings.Contains(s, "..") && !strings.Contains(s, "//") &&
+		!strings.HasSuffix(s, "/") && !strings.HasSuffix(s, ".lock") && !strings.HasSuffix(s, ".") && !strings.Contains(s, "@{")
+}
+
+// Redact returns the inputs with every password and token replaced by "", for the
 // journal and anything the API returns. "" is also what ResolveInputs
 // reads as "not given", so redacted inputs still plan.
 func (r *Recipe) Redact(given map[string]any) map[string]any {
@@ -358,7 +441,7 @@ func (r *Recipe) Redact(given map[string]any) map[string]any {
 		out[k] = v
 	}
 	for _, in := range r.Inputs {
-		if _, ok := out[in.Name]; ok && in.Type == InputPassword {
+		if _, ok := out[in.Name]; ok && (in.Type == InputPassword || in.Type == InputSecret) {
 			out[in.Name] = ""
 		}
 	}

@@ -3,9 +3,9 @@ import { SETUP_ORDER } from "./setup-labels";
 
 /**
  * Groups whose recipes have their own page and run once per thing (one per
- * domain), so they aren't steps of the setup checklist.
+ * domain, one per app), so they aren't steps of the setup checklist.
  */
-const PAGE_GROUPS: readonly string[] = ["sites"];
+const PAGE_GROUPS: readonly string[] = ["sites", "apps"];
 
 export interface OrderedGroup {
   group: string;

@@ -126,6 +126,9 @@ type Runner struct {
 	// when the admin-user recipe succeeds).
 	OnFinish func(j *Job)
 	Now      func() time.Time
+	// LogDir keeps finished jobs' output (root-only); "" keeps it in
+	// memory only.
+	LogDir string
 
 	mu      sync.Mutex
 	current *Job
@@ -290,7 +293,7 @@ func (r *Runner) run(ctx context.Context, job *Job, done chan struct{}) {
 	var msg string
 	if failed >= 0 {
 		msg = fmt.Sprintf("Step %d failed: %s", failed+1, job.Steps[failed].Error)
-	} else if remaining := r.verify(ctx, job); remaining != "" {
+	} else if remaining := r.verify(ctx, job); remaining != "" && !job.recipe.NoVerify {
 		// Every step said it worked, but the server doesn't match: undo it
 		// all rather than leave a half-configured recipe behind.
 		failed = len(job.Steps) - 1
@@ -373,6 +376,9 @@ func (r *Runner) finish(job *Job, state State, errMsg string) {
 	if err := r.Journal.Write(snap); err != nil {
 		job.output.Printf("warning: couldn't write the journal: %s", err)
 	}
+	if err := r.saveLog(job); err != nil {
+		job.output.Printf("warning: couldn't save the job's output: %s", err)
+	}
 	if r.Audit != nil {
 		r.Audit(snap)
 	}
@@ -396,7 +402,11 @@ func (r *Runner) Get(id string, after int) (*Job, []Line, int, bool) {
 		return snap, lines, next, true
 	}
 	j, found := r.Journal.Find(id)
-	return j, nil, 0, found
+	if !found {
+		return nil, nil, 0, false
+	}
+	lines, next := r.loadLog(id, after)
+	return j, lines, next, true
 }
 
 // List returns the newest jobs first.

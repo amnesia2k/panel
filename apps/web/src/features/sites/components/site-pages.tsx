@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { ListeningPorts } from "@/features/apps/components/listening-ports";
 import { RecipePage, type RecipeFormOptions } from "@/features/setup/components/recipe-page";
 import { SITE_RECIPE, SITE_REMOVE_RECIPE, isSiteFieldHidden, siteInputs } from "../site-form";
 import type { SiteSettings } from "../sites-contracts";
@@ -9,8 +10,11 @@ import { useSites } from "../sites-hooks";
 
 const BACK = { to: "/sites", label: "Sites" } as const;
 
-/** Add a site: the site recipe's form, with fields hidden until they apply. */
-export function NewSitePage() {
+/**
+ * Add a site: the site recipe's form, with fields hidden until they apply.
+ * From an app's page, the port comes filled in.
+ */
+export function NewSitePage({ port }: { port?: number }) {
   return (
     <RecipePage
       recipeId={SITE_RECIPE}
@@ -18,8 +22,9 @@ export function NewSitePage() {
         title: "Add a site",
         back: BACK,
         // A new site starts from the recipe's defaults, never the last site's answers.
-        start: {},
+        start: port === undefined ? {} : { upstream: "port", port },
         isHidden: isSiteFieldHidden,
+        intro: <ListeningPorts />,
       }}
     />
   );

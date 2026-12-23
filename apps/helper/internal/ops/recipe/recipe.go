@@ -54,6 +54,13 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 	last := s.lastInputs()
 	for _, r := range s.Catalog.All() {
 		summary := protocol.RecipeSummary{ID: r.ID, Title: r.Title, Description: r.Description, Group: r.Group}
+		if r.Instance {
+			// One per site or app: there is no single state to show, and
+			// planning would reach out to DNS and Git for nothing.
+			summary.State = protocol.RecipeStateNeedsInput
+			out.Recipes = append(out.Recipes, summary)
+			continue
+		}
 		state, err := stateOf(ctx, r, last[r.ID], probe)
 		var blocked *recipes.BlockedError
 		switch {

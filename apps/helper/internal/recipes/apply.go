@@ -75,6 +75,8 @@ type Undo struct {
 	Settings map[string]string `json:"settings,omitempty"`
 	// Target is what a removed link pointed at (symlink.create).
 	Target string `json:"target,omitempty"`
+	// App is the app to put back (app.restore, app.start).
+	App *AppChange `json:"app,omitempty"`
 }
 
 // The undo kinds. They are the reverse operations of the step kinds and are
@@ -288,6 +290,9 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		undo := Undo{Kind: undoFirewallOff, Summary: "Turn the firewall off"}
 		return undo, a.Exec.Run(ctx, []string{ufwBin, "--force", "enable"}, out)
 	}
+	if undo, ok, err := a.applyApp(ctx, c, out); ok {
+		return undo, err
+	}
 	if undo, ok, err := a.applyMore(ctx, c, out); ok {
 		return undo, err
 	}
@@ -489,6 +494,9 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return a.restartSSHSocket(ctx, out)
 	case undoNone:
 		return nil
+	}
+	if ok, err := a.revertApp(ctx, u, out); ok {
+		return err
 	}
 	if ok, err := a.revertMore(ctx, u, out); ok {
 		return err

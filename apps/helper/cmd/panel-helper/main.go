@@ -22,6 +22,7 @@ import (
 	"panel/helper/internal/auth"
 	"panel/helper/internal/config"
 	"panel/helper/internal/jobs"
+	"panel/helper/internal/ops/apps"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/sites"
@@ -126,6 +127,7 @@ func run() error {
 	}
 	recipeService.Jobs = &jobs.Runner{
 		Journal: journal,
+		LogDir:  filepath.Join(*stateDir, "job-logs"),
 		Probe:   recipeService.Probe,
 		NewExecutor: func(jobID string) recipes.Executor {
 			// Not backups/: the installer prunes that folder (database copies
@@ -152,6 +154,12 @@ func run() error {
 	}
 	recipeService.Register(srv)
 	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
+	(&apps.Service{
+		Probe: recipeService.Probe, Catalog: recipeService.Catalog, Jobs: recipeService.Jobs, StateDir: *stateDir,
+		NewExecutor: func(name string) recipes.Executor {
+			return recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: name}
+		},
+	}).Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}

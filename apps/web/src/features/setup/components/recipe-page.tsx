@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
@@ -20,15 +20,17 @@ import { RecipeField } from "./recipe-field";
 /**
  * How another page (Sites) reuses a recipe's form: its own title and back
  * link, starting values instead of the last applied ones, fields that can't
- * change (a site's domain), and fields hidden by other values.
+ * change (a site's domain), fields hidden by other values, and an intro.
  */
 export interface RecipeFormOptions {
   title?: string;
   description?: string;
-  back?: { to: "/setup" | "/sites"; label: string };
+  back?: { to: "/setup" | "/sites" | "/apps"; label: string };
   start?: Record<string, unknown>;
   locked?: readonly string[];
   isHidden?: (name: string, values: FormValues) => boolean;
+  /** Shown above the form, after the guide (what Apps found in the repository). */
+  intro?: ReactNode;
 }
 
 interface RecipePageProps {
@@ -150,6 +152,7 @@ function RecipeWorkspace({ recipe, lastInputs, options }: RecipeWorkspaceProps) 
       </div>
 
       <RecipeGuide recipeId={recipe.id} values={values} />
+      {options.intro}
 
       <Panel>
         <PanelHeader title="Settings" />

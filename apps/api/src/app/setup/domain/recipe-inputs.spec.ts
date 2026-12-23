@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { ApplyRecipeDto, JobIdParamDto } from '../dtos/setup.dto';
+import { MAX_INPUT_STRING_LENGTH } from '../setup.constants';
 import { isRecipeInputs } from './recipe-inputs';
 
 describe('isRecipeInputs', () => {
@@ -24,7 +25,7 @@ describe('isRecipeInputs', () => {
     ['a fraction', { size: 1.5 }],
     ['an upper-case name', { Timezone: 'UTC' }],
     ['a list of numbers', { extras: [1, 2] }],
-    ['a huge string', { name: 'x'.repeat(254) }],
+    ['a huge string', { name: 'x'.repeat(MAX_INPUT_STRING_LENGTH + 1) }],
     [
       'too many inputs',
       Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`i${i}`, true])),

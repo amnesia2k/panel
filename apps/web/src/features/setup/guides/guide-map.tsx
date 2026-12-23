@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { AppGuide, AppRemoveGuide } from "./app-guides";
 import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
 import { BuildToolsGuide, DockerGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
@@ -9,6 +10,8 @@ import type { GuideContext } from "./guide-context";
 /** Recipe id → its "Need help?" guide. Every recipe in the catalog has one. */
 export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "admin-user": AdminUserGuide,
+  app: AppGuide,
+  "app-remove": AppRemoveGuide,
   "build-tools": BuildToolsGuide,
   docker: DockerGuide,
   "docker-access": DockerAccessGuide,

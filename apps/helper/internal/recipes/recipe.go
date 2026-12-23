@@ -36,9 +36,16 @@ type Recipe struct {
 	Group       string `yaml:"group"`
 	// Setup marks a recipe root may apply in setup mode (PLAN.md: a fresh
 	// server's first login), which is only the one that creates an admin.
-	Setup  bool    `yaml:"setup"`
-	Inputs []Input `yaml:"inputs"`
-	Steps  []Step  `yaml:"steps"`
+	Setup bool `yaml:"setup"`
+	// Instance marks a recipe applied once per thing (a site, an app) rather
+	// than once per server: the catalog doesn't judge its state.
+	Instance bool `yaml:"instance"`
+	// NoVerify skips planning again after a job: an app's plan asks the
+	// repository for its newest commit, and a push during the deploy must
+	// not undo a deploy that worked. Its own health check is the proof.
+	NoVerify bool    `yaml:"no_verify"`
+	Inputs   []Input `yaml:"inputs"`
+	Steps    []Step  `yaml:"steps"`
 }
 
 // Input is one field of the recipe's form.
@@ -533,6 +540,8 @@ var allowedFields = map[StepKind][]string{
 	StepDNSCheck:         {"domain"},
 	StepNginxSite:        {},
 	StepNginxSiteRemove:  {},
+	StepAppDeploy:        {},
+	StepAppRemove:        {},
 }
 
 // requireVersions checks a field is one {{ choice }} input whose options

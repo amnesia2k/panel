@@ -1,0 +1,16 @@
+id: app-remove
+title: Delete an app
+description: Stop an app and remove it from the panel. Its files are kept unless you choose to delete them.
+group: apps
+instance: true
+inputs:
+  - name: name
+    label: App name
+    type: slug
+  - name: delete_files
+    label: Delete its files too
+    help: Delete /var/www/<name>, its .env included. Leave off to keep them (you can add the app again later).
+    type: bool
+    default: false
+steps:
+  - kind: app.remove

@@ -157,6 +157,37 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
           <SshKeyGuide username={username} />
         </div>
       );
+    case "command":
+      return (
+        <TextField
+          label={input.label}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="max-w-xl font-mono"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    case "secret":
+      // A token: hidden as it is typed, never filled in again by the browser.
+      return (
+        <TextField
+          label={input.label}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          className="max-w-xl font-mono"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
     case "timezone":
       return (
         <>

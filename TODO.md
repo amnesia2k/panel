@@ -192,28 +192,37 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ## Phase 4: Apps + Sites (workflow steps 6–10)
 
 ### Git access
-- [ ] Global Git identity for the deploy user (`user.name`, `user.email`)
-- [ ] Per-app **deploy key**: generate ed25519 key, show the public key with exact instructions ("GitHub → repo → Settings → Deploy keys → Add"), then test access with `git ls-remote`
-- [ ] Alternative: HTTPS URL with a personal access token, stored root-only and never shown again
-- [ ] Pinned `known_hosts` for GitHub, GitLab, and Bitbucket; ask the user to confirm the fingerprint for any other host
+- [x] ~~Global Git identity for the deploy user (`user.name`, `user.email`)~~ Dropped: deploys only fetch and check out, never commit, so git never asks for an identity
+- [x] Per-app **deploy key**: generate ed25519 key, show the public key with exact instructions ("GitHub → repo → Settings → Deploy keys → Add"), then test access with `git ls-remote`
+  - `git.key` makes `~/.ssh/panel_<app>` as the app's account (kept if it exists), `git.access` runs `git ls-remote` as it and lists the branches. GitHub, GitLab and Bitbucket get a link to the repository's deploy keys page
+- [x] Alternative: HTTPS URL with a personal access token, stored root-only and never shown again
+  - Changed from the plan: stored in the app account's `~/.config/panel/git-<app>` (0600) through git's credential store, since git runs as that account, not root. Never shown again, never journaled; before it is stored it reaches git through stdin and an environment variable, never a command line
+- [x] Pinned `known_hosts` for GitHub, GitLab, and Bitbucket; ask the user to confirm the fingerprint for any other host
+  - ed25519 keys built in (a test checks them against the published fingerprints), written to the account's `~/.ssh/panel_known_hosts` and used with `StrictHostKeyChecking=yes`. Another host's keys are shown (`git.hostKey`) and only trusted when the fingerprints the person confirmed match what it presents
 
 ### Apps
-- [ ] App model: name, repo, branch, path (`/var/www/<app>`), owner user, runtime, build command, start method, port, env file
-- [ ] Clone as the deploy user (not root), with correct ownership of `/var/www/<app>`
-- [ ] Detect the runtime from the repo and pre-fill the form: `compose.yaml`/`docker-compose.yml` → Docker Compose; `Dockerfile` → Docker; `ecosystem.config.js` → PM2; `package.json` → Node + PM2 (with the `start` script); `requirements.txt`/`pyproject.toml` → Python; `go.mod` → Go; `.nvmrc`/`engines` → Node version
-- [ ] Install the right Node version through nvm if `.nvmrc` asks for one that is missing
-- [ ] **.env editor:** create the file from `.env.example` if there is one (keys pre-filled, values empty), editor in the UI, file mode 0600 owned by the app user, values never written to logs, previous versions kept as root-only backups
-- [ ] Build step: `npm ci && npm run build`, `pip install -r` into a venv, `go build`, or the Compose build, with an optional custom command
-- [ ] Optional migration/post-deploy command (e.g. `npx prisma migrate deploy`)
-- [ ] Start: `docker compose up -d --build` or `pm2 start` + `pm2 save` (so it survives reboot). Check the app listens on the expected port
-- [ ] **Docker port check (S):** warn when a container publishes a port on `0.0.0.0`, because Docker bypasses UFW and the port is open to the internet. Offer the `127.0.0.1:` fix
-- [ ] **Redeploy:** pull → build → migrate → restart, with a deploy log for each run. Roll back to the previous commit if the build or health check fails
-- [ ] Auto-deploy: webhook URL with a secret for GitHub/GitLab push events (optional)
-- [ ] App page: status, deploy history, logs (PM2 or container), env editor, restart/stop, "Create site"
+- [x] App model: name, repo, branch, path (`/var/www/<app>`), owner user, runtime, build command, start method, port, env file
+  - Changed from the plan: no SQLite table. An app is the `app` recipe (`instance: true`) applied to a name; its record is `/var/lib/panel/apps/<name>.json` (settings + deployed commit), written by the deploy job itself so undo puts it back
+- [x] Clone as the deploy user (not root), with correct ownership of `/var/www/<app>`
+- [x] Detect the runtime from the repo and pre-fill the form: `compose.yaml`/`docker-compose.yml` → Docker Compose; `Dockerfile` → Docker; `ecosystem.config.js` → PM2; `package.json` → Node + PM2 (with the `start` script); `requirements.txt`/`pyproject.toml` → Python; `go.mod` → Go; `.nvmrc`/`engines` → Node version
+- [x] Install the right Node version through nvm if `.nvmrc` asks for one that is missing
+  - `apps.inspect` reads a shallow, file-less clone (`--filter=blob:none`) in a temporary folder: compose files (the service with `build` first), `package.json` + lockfile (npm, pnpm, yarn, bun), Next.js, Prisma (migration), `.nvmrc`/`.node-version`/`engines` (to a supported line), Python, Go, Procfile. A Dockerfile alone and `ecosystem.config.js` get a note: Docker without Compose and PM2 ecosystem files aren't run as such (the start command is). Nothing in the repository runs
+- [x] **.env editor:** create the file from `.env.example` if there is one (keys pre-filled, values empty), editor in the UI, file mode 0600 owned by the app user, values never written to logs, previous versions kept as root-only backups
+- [x] Build step: `npm ci && npm run build`, `pip install -r` into a venv, `go build`, or the Compose build, with an optional custom command
+  - Install and build commands are fields filled in by detection; they run as the account in a `systemd-run` unit, with the chosen Node line through nvm and the .env exported when "Load .env" is on. They run only when the code or the settings changed
+- [x] Optional migration/post-deploy command (e.g. `npx prisma migrate deploy`): runs on the first deploy and on new code; never undone
+- [x] Start: `docker compose up -d --build` or `pm2 start` + `pm2 save` (so it survives reboot). Check the app listens on the expected port
+  - PM2 through the `pm2-<user>.service` the `pm2` recipe writes; the check (`app.check`) waits up to a minute for any HTTP answer on `127.0.0.1:<port>`
+- [x] **Docker port check (S):** warn when a container publishes a port on `0.0.0.0`, because Docker bypasses UFW and the port is open to the internet. Offer the `127.0.0.1:` fix
+- [x] **Redeploy:** pull → build → migrate → restart, with a deploy log for each run. Roll back to the previous commit if the build or health check fails
+  - Applying `app` again. Local changes to tracked files block it. A failed step puts back the previous commit, rebuilds it with the previous settings and restarts it (a first deploy is stopped and its folder emptied). Each deploy is a job; its output is now saved to `/var/lib/panel/job-logs/` so old deploy logs survive a restart
+- [x] Auto-deploy: webhook URL with a secret for GitHub/GitLab push events (optional)
+  - `POST /hooks/apps/:name` (public): GitHub's HMAC signature over the raw body or GitLab's token, compared in constant time. A push to the branch plans and starts the recipe as `webhook`; busy answers 409 so GitHub's Redeliver works
+- [x] App page: status, deploy history, logs (PM2 or container), env editor, restart/stop, "Create site"
 
 ### Sites
 - [x] Site model: domains, upstream type (local port, remote ip:port, static folder), options, certificate, state. Changed from the plan: no SQLite table. A site is the `site` recipe applied to a domain, and its record is a `# panel-site: {json}` line in its own vhost file, so the list can never disagree with what Nginx serves (`sites.list`, `GET /sites`). The app and Docker-container upstreams come with Apps
-- [ ] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
+- [x] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
 - [ ] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
   - [x] Domain, www redirect, upstream (port, address, folder), HTTPS on by default, WebSocket, upload size, on/off, staging certificate; fields that don't apply are hidden. Still to do: the live port and container list, gzip, basic auth, extra domains
 - [ ] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)

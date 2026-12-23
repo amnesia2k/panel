@@ -17,6 +17,11 @@ export const RECIPE_INPUT_TYPES = [
   "sshkey",
   "identifier",
   "address",
+  "slug",
+  "repo",
+  "branch",
+  "command",
+  "secret",
 ] as const;
 export type RecipeInputType = (typeof RECIPE_INPUT_TYPES)[number];
 
