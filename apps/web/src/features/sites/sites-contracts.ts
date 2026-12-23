@@ -16,6 +16,8 @@ export const siteSettingsSchema = z.object({
   enabled: z.boolean(),
   staging: z.boolean().optional(),
   compress: z.boolean(),
+  aliases: z.array(z.string()).optional(),
+  authUser: z.string().optional(),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 
@@ -25,6 +27,7 @@ export const siteEntrySchema = z.object({
   managed: z.boolean(),
   enabled: z.boolean(),
   settings: siteSettingsSchema.optional(),
+  proxyPort: z.number().int().optional(),
   certificate: z.object({ names: z.array(z.string()), expiresAt: z.iso.datetime({ offset: true }) }).optional(),
 });
 export type SiteEntry = z.infer<typeof siteEntrySchema>;

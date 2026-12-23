@@ -315,6 +315,8 @@ type recorder struct {
 	stdin  []string
 	files  map[string]string
 	status int
+	// refused is how many HTTP checks find nothing listening first.
+	refused int
 }
 
 func (r *recorder) Run(_ context.Context, argv []string, _ io.Writer) error {
@@ -359,6 +361,10 @@ func (r *recorder) Chmod(p string, m fs.FileMode) error {
 }
 func (r *recorder) HTTPStatus(_ context.Context, url, connectTo string, _ bool) (int, error) {
 	r.argv = append(r.argv, []string{"get", url, connectTo})
+	if r.refused > 0 {
+		r.refused--
+		return 0, errors.New("connect: connection refused")
+	}
 	return r.status, nil
 }
 

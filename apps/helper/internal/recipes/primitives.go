@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 var (
@@ -41,6 +42,8 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 		return checkInputSet(inputs, siteInputTypes)
 	case StepNginxSiteRemove:
 		return checkInputSet(inputs, siteRemoveInputTypes)
+	case StepNginxSiteRenew:
+		return checkInputSet(inputs, siteRenewInputTypes)
 	case StepAppDeploy:
 		if err := checkInputSet(inputs, appInputTypes); err != nil {
 			return err
@@ -155,6 +158,8 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.site(s)
 	case StepNginxSiteRemove:
 		return true, pl.siteRemove(s)
+	case StepNginxSiteRenew:
+		return true, pl.siteRenew(s)
 	case StepAppDeploy:
 		return true, pl.app(s)
 	case StepAppRemove:
@@ -454,9 +459,22 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 	case StepCertbotDelete:
 		undo := Undo{Kind: undoNone, Summary: "A deleted certificate can't be restored; get a new one"}
 		return undo, true, a.Exec.Run(ctx, []string{certbotBin, "delete", "--cert-name", c.Domain, "--non-interactive"}, out)
+	case StepSiteAuth:
+		// Hashed now, with a fresh salt, so the plan (and its hash) never
+		// depends on the salt and never holds the password.
+		hash, err := HashPasswordSHA512Crypt(c.Secret)
+		if err != nil {
+			return Undo{}, true, err
+		}
+		c.Content = c.User + ":" + hash + "\n"
+		undo, err := a.writeFile(ctx, c, c.Owner, out)
+		return undo, true, err
+	case StepCertbotRenew:
+		undo := Undo{Kind: undoNone, Summary: "A renewed certificate stays: the one it replaced is no longer kept"}
+		return undo, true, a.Exec.Run(ctx, []string{certbotBin, "renew", "--cert-name", c.Domain, "--force-renewal", "--non-interactive"}, out)
 	case StepHTTPCheck:
 		undo := Undo{Kind: undoNone, Summary: "A check changes nothing"}
-		status, err := a.Exec.HTTPStatus(ctx, c.URL, c.ConnectTo, c.Insecure)
+		status, err := a.httpSettled(ctx, c)
 		if err != nil {
 			return undo, true, fmt.Errorf("%s didn't answer: %w", c.URL, err)
 		}
@@ -471,6 +489,28 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 		return undo, true, nil
 	}
 	return Undo{}, false, nil
+}
+
+// reloadSettle is how long http.check keeps trying to connect. A reload
+// only signals Nginx, which opens new ports (443 after a certificate) a
+// moment later, so the first try can find nothing listening yet.
+var reloadSettle = 10 * time.Second
+
+// httpSettled asks again while the connection fails, up to reloadSettle.
+// Any HTTP answer ends it: a wrong status isn't something waiting fixes.
+func (a *Applier) httpSettled(ctx context.Context, c Change) (int, error) {
+	deadline := time.Now().Add(reloadSettle)
+	for {
+		status, err := a.Exec.HTTPStatus(ctx, c.URL, c.ConnectTo, c.Insecure)
+		if err == nil || time.Now().After(deadline) {
+			return status, err
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // isGatewayError is Nginx's answer when the upstream doesn't: refused

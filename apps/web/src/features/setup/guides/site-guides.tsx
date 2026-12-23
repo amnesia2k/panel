@@ -71,6 +71,16 @@ export function SiteGuide({ host, values }: GuideContext) {
           <strong>WebSocket support</strong>: keep it on unless you know the app doesn't need it.
         </li>
         <li>
+          <strong>Extra domains</strong>: other names for the same site, like example.org next to example.com. Visitors on
+          them are sent to {domain}. Each needs its own A record pointing here, like the main domain; they all go on one
+          certificate.
+        </li>
+        <li>
+          <strong>Login name and password</strong>: for a site only some people should see (a staging copy, an admin tool).
+          The browser asks for them before showing anything. The password is stored only as a hash; leave it empty when editing
+          to keep it. Anyone with the login can share it, so this isn't a replacement for your app's own accounts.
+        </li>
+        <li>
           <strong>Compress text (gzip)</strong>: pages, CSS, JavaScript and JSON travel compressed, often 3 to 5 times
           smaller. Keep it on unless your app already compresses its answers itself.
         </li>
@@ -82,6 +92,19 @@ export function SiteGuide({ host, values }: GuideContext) {
           get a real one.
         </li>
       </ul>
+
+      {values.replace_existing === true ? (
+        <>
+          <GuideHeading>Taking over an existing site</GuideHeading>
+          <p>
+            The preview's first change turns off the old configuration: a link in sites-enabled is removed (the file stays in
+            sites-available), or a file in conf.d is removed with a copy kept for undo. Compare the old file with the form
+            before applying: anything special in it (extra locations, headers, redirects) is not carried over. Keep a copy:
+          </p>
+          <Command text="sudo nginx -T > ~/nginx-before-panel.txt" />
+          <Note>If the site looks wrong afterwards, undo the job: the old configuration comes back and Nginx reloads.</Note>
+        </>
+      ) : null}
 
       <GuideHeading>What happens when you apply</GuideHeading>
       <Steps>
@@ -169,4 +192,32 @@ export function SiteRemoveGuide({ values }: GuideContext) {
 function hostLabel(domain: string): string {
   const parts = domain.split(".");
   return parts.length > 2 ? parts.slice(0, -2).join(".") : "@";
+}
+
+/** Renewing a certificate early: when it helps, and the weekly limit. */
+export function SiteRenewGuide({ values }: GuideContext) {
+  const domain = valueOr(values, "domain", "app.example.com");
+  return (
+    <HelpGuide title="Need help? When to renew by hand">
+      <p>
+        Certificates last 90 days and certbot renews them by itself about 30 days before they expire. Renew by hand only when
+        the Sites page shows fewer than 20 days left (automatic renewal is failing) or after fixing whatever made it fail.
+      </p>
+      <Steps>
+        <Step title="First see why the automatic renewal failed. On the server:">
+          <Command text="sudo certbot renew --dry-run" />
+          <Output>{"Congratulations, all simulated renewals succeeded"}</Output>
+          <Note>
+            "Timeout during connect" means Let's Encrypt can't reach port 80: check the firewall and your cloud provider's
+            firewall. "NXDOMAIN" or "unauthorized" means the DNS record changed.
+          </Note>
+        </Step>
+        <Step title={`Then apply here. The new certificate for ${domain} is used right away (Nginx reloads); visitors notice nothing.`} />
+      </Steps>
+      <Warning>
+        Let's Encrypt gives at most 5 certificates for the same names each week. Renewing again and again uses them up and then
+        locks you out for days, so renew once, then check the result.
+      </Warning>
+    </HelpGuide>
+  );
 }

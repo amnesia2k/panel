@@ -43,6 +43,9 @@ type Recipe struct {
 	// NoVerify skips planning again after a job: an app's plan asks the
 	// repository for its newest commit, and a push during the deploy must
 	// not undo a deploy that worked. Its own health check is the proof.
+	// Deleting an app skips it too: with the record gone, planning again
+	// can only say "no app named ...", and each step fails on its own when
+	// PM2 or Compose doesn't stop the app.
 	NoVerify bool    `yaml:"no_verify"`
 	Inputs   []Input `yaml:"inputs"`
 	Steps    []Step  `yaml:"steps"`
@@ -204,6 +207,14 @@ const (
 	StepNginxSiteRemove StepKind = "nginx.site-remove"
 	// StepFileUnlink removes a symlink. Planned by the site steps only.
 	StepFileUnlink StepKind = "file.unlink"
+	// StepNginxSiteRenew renews a managed site's certificate now
+	// (site-renew).
+	StepNginxSiteRenew StepKind = "nginx.site-renew"
+	// StepSiteAuth writes a protected site's password file, hashing the
+	// password while applying. Planned by nginx.site only.
+	StepSiteAuth StepKind = "site.auth"
+	// StepCertbotRenew renews one certificate. Planned by site-renew only.
+	StepCertbotRenew StepKind = "certbot.renew"
 )
 
 var (
@@ -540,6 +551,7 @@ var allowedFields = map[StepKind][]string{
 	StepDNSCheck:         {"domain"},
 	StepNginxSite:        {},
 	StepNginxSiteRemove:  {},
+	StepNginxSiteRenew:   {},
 	StepAppDeploy:        {},
 	StepAppRemove:        {},
 }

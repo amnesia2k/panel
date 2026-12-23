@@ -1,0 +1,12 @@
+id: site-renew
+title: Renew a certificate
+description: Get a new certificate for a site now, instead of waiting for the automatic renewal about 30 days before it expires.
+group: sites
+instance: true
+no_verify: true
+inputs:
+  - name: domain
+    label: Domain
+    type: hostname
+steps:
+  - kind: nginx.site-renew

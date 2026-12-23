@@ -25,7 +25,8 @@ export function SitesPageGuide() {
       </ul>
       <Command text="sudo certbot renew --dry-run" />
       <ul className="flex list-disc flex-col gap-1 pl-5">
-        <li><strong>Other sites on this server</strong>: sites set up by hand or by another tool. The panel only reads them, never changes them, and won't create a site for a domain one of them already serves.</li>
+        <li><strong>Other sites on this server</strong>: sites set up by hand or by another tool. The panel only reads them and won't create a second configuration for a domain one of them serves. <strong>Adopt</strong> lets the panel take one over: the form is filled from it, and the preview shows the old file being turned off. Undo brings it back.</li>
+        <li><strong>Renew certificate</strong>: gets a new certificate now. Only needed when automatic renewal failed; its guide says how to find out why.</li>
       </ul>
       <Warning>
         On a server already in production, adding a site doesn't touch your other sites: each change is tested with nginx -t

@@ -71,11 +71,17 @@ const (
 	// Like a password it is never journaled, returned or hashed into a
 	// plan. Empty means "not given": keep the one already stored.
 	InputSecret InputType = "secret"
+	// InputHostnames is a list of domain names, separated by spaces or
+	// commas, kept as one space-separated string. Empty means none.
+	InputHostnames InputType = "hostnames"
+	// InputLogin is a login name for a password-protected site (Nginx
+	// basic auth). Empty means no login.
+	InputLogin InputType = "login"
 )
 
 // optionalWhenEmpty are the types whose empty value means "not given"
 // rather than "missing": they never have defaults.
-var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, InputCommand, InputSecret}
+var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, InputCommand, InputSecret, InputHostnames, InputLogin}
 
 // EmptyMeansNotGiven reports whether an empty value is allowed and means
 // "not given" (a password or key), so a form without one is still complete.
@@ -107,7 +113,14 @@ var (
 	// Branch names Git accepts, minus anything a shell or Git option could
 	// read as syntax (git check-ref-format, narrowed).
 	branchPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,99}$`)
+	// Basic-auth login names: no ':' (the htpasswd separator), nothing a
+	// browser's login box would mangle.
+	loginPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,31}$`)
 )
+
+// maxHostnames is how many extra domains one site may have; certbot and
+// Let's Encrypt allow 100 names per certificate, people need a few.
+const maxHostnames = 10
 
 // maxCommandLength keeps a command to something a person can read in the
 // plan; longer belongs in a script in the repository.
@@ -310,6 +323,21 @@ func (in *Input) Coerce(raw any) (any, error) {
 			return s, err
 		}
 		return ParseSSHKey(s)
+	case InputHostnames:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		return ParseHostnames(s)
+	case InputLogin:
+		s, err := asString(raw)
+		if err != nil || s == "" {
+			return s, err
+		}
+		if !loginPattern.MatchString(s) {
+			return nil, errors.New("must be 1 to 32 lower-case letters, digits, dots, dashes or underscores, starting with a letter")
+		}
+		return s, nil
 	case InputSlug:
 		s, err := asString(raw)
 		if err != nil {
@@ -462,4 +490,22 @@ func ValidAddress(s string) bool {
 		return true
 	}
 	return len(host) <= maxHostnameLength && hostnamePattern.MatchString(host)
+}
+
+// ParseHostnames checks a list of domain names (spaces or commas between
+// them) and returns them space-separated, in the order given.
+func ParseHostnames(s string) (string, error) {
+	names := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' || r == '\t' })
+	if len(names) > maxHostnames {
+		return "", fmt.Errorf("can list at most %d domains", maxHostnames)
+	}
+	for i, n := range names {
+		if len(n) > maxHostnameLength || !hostnamePattern.MatchString(n) || !strings.Contains(n, ".") || strings.ToLower(n) != n {
+			return "", fmt.Errorf("%q isn't a lower-case domain like shop.example.com", n)
+		}
+		if slices.Contains(names[:i], n) {
+			return "", fmt.Errorf("%s is listed twice", n)
+		}
+	}
+	return strings.Join(names, " "), nil
 }

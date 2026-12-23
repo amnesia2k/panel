@@ -69,8 +69,8 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	m.packages["nginx"] = true
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
-		if r.ID == "app" || r.ID == "app-remove" {
-			continue // they ask Git and PM2 for their state: app_test.go plans them
+		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" {
+			continue // they need an app or a site first: app_test.go and site_test.go plan them
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})
 		if err != nil {

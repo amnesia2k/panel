@@ -681,8 +681,10 @@ const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
+const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
+const RecipeInputTypeLogin RecipeInputType = "login"
 const RecipeInputTypePassword RecipeInputType = "password"
 const RecipeInputTypePort RecipeInputType = "port"
 const RecipeInputTypeRepo RecipeInputType = "repo"
@@ -761,6 +763,7 @@ const RecipeStepKindAptRepo RecipeStepKind = "apt.repo"
 const RecipeStepKindAptUpgrade RecipeStepKind = "apt.upgrade"
 const RecipeStepKindCertbotCert RecipeStepKind = "certbot.cert"
 const RecipeStepKindCertbotDelete RecipeStepKind = "certbot.delete"
+const RecipeStepKindCertbotRenew RecipeStepKind = "certbot.renew"
 const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
 const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
 const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
@@ -781,6 +784,7 @@ const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
 const RecipeStepKindNginxReload RecipeStepKind = "nginx.reload"
 const RecipeStepKindNginxSite RecipeStepKind = "nginx.site"
 const RecipeStepKindNginxSiteRemove RecipeStepKind = "nginx.site-remove"
+const RecipeStepKindNginxSiteRenew RecipeStepKind = "nginx.site-renew"
 const RecipeStepKindNginxTest RecipeStepKind = "nginx.test"
 const RecipeStepKindNodeInstall RecipeStepKind = "node.install"
 const RecipeStepKindNvmInstall RecipeStepKind = "nvm.install"
@@ -789,6 +793,7 @@ const RecipeStepKindPostgresDatabase RecipeStepKind = "postgres.database"
 const RecipeStepKindServiceEnable RecipeStepKind = "service.enable"
 const RecipeStepKindServiceReload RecipeStepKind = "service.reload"
 const RecipeStepKindServiceRestart RecipeStepKind = "service.restart"
+const RecipeStepKindSiteAuth RecipeStepKind = "site.auth"
 const RecipeStepKindSshKey RecipeStepKind = "ssh.key"
 const RecipeStepKindSshPort RecipeStepKind = "ssh.port"
 const RecipeStepKindSshSocketRestart RecipeStepKind = "ssh.socket-restart"
@@ -931,6 +936,10 @@ type SiteEntry struct {
 	// Its server_name values.
 	Names []string `json:"names"`
 
+	// For a site the panel didn't make: the local port it forwards to, if any, to
+	// fill the form when the panel takes it over.
+	ProxyPort *int `json:"proxyPort,omitempty"`
+
 	// Settings corresponds to the JSON schema field "settings".
 	Settings *SiteSettings `json:"settings,omitempty"`
 }
@@ -940,6 +949,12 @@ type SiteEntry struct {
 type SiteSettings struct {
 	// Address corresponds to the JSON schema field "address".
 	Address *string `json:"address,omitempty"`
+
+	// Extra domains that redirect to domain, on the same certificate.
+	Aliases []string `json:"aliases,omitempty"`
+
+	// The login that protects the site (basic auth); absent for a public site.
+	AuthUser *string `json:"authUser,omitempty"`
 
 	// gzip for text answers.
 	Compress bool `json:"compress"`

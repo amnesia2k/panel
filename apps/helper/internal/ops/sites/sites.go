@@ -33,6 +33,9 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 		if f.Settings != nil {
 			entry.Settings = settings(*f.Settings)
 		}
+		if f.ProxyPort != 0 {
+			entry.ProxyPort = &f.ProxyPort
+		}
 		if f.Certificate != nil {
 			entry.Certificate = &protocol.SiteCertificate{Names: f.Certificate.Names, ExpiresAt: f.Certificate.NotAfter.UTC()}
 		}
@@ -45,6 +48,10 @@ func settings(s recipes.SiteSettings) *protocol.SiteSettings {
 	out := &protocol.SiteSettings{
 		Domain: s.Domain, Www: s.WWW, Upstream: protocol.SiteSettingsUpstream(s.Upstream), Https: s.HTTPS,
 		Websocket: s.WebSocket, MaxUploadMb: s.MaxUploadMB, Enabled: s.Enabled, Compress: s.Compress,
+		Aliases: s.Aliases,
+	}
+	if s.AuthUser != "" {
+		out.AuthUser = &s.AuthUser
 	}
 	if s.Port != 0 {
 		out.Port = &s.Port

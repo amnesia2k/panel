@@ -3,7 +3,9 @@ package recipes
 import (
 	"context"
 	"path"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -22,6 +24,25 @@ type SiteFile struct {
 	// Settings is set for a site the panel made.
 	Settings    *SiteSettings
 	Certificate *Certificate
+	// ProxyPort is the local port an unmanaged site forwards to, 0 if none,
+	// to fill the form when the panel takes it over.
+	ProxyPort int
+}
+
+// proxyPortPattern finds a proxy_pass to this server's own port.
+var proxyPortPattern = regexp.MustCompile(`(?m)^\s*proxy_pass\s+https?://(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})[/;]`)
+
+// ProxyPort is the first local port a configuration forwards to, 0 if none.
+func ProxyPort(conf string) int {
+	m := proxyPortPattern.FindStringSubmatch(conf)
+	if m == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n < 1 || n > 65535 {
+		return 0
+	}
+	return n
 }
 
 // ListSites reads every site configuration: the panel's, with their form,
@@ -99,6 +120,9 @@ func appendSite(ctx context.Context, probe Prober, files []SiteFile, dir, full s
 	f := SiteFile{File: full, Names: slices.Compact(names), Enabled: enabled}
 	if names == nil {
 		f.Names = []string{}
+	}
+	if !managed {
+		f.ProxyPort = ProxyPort(content)
 	}
 	if managed {
 		f.Settings = &meta

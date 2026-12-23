@@ -26,6 +26,7 @@ import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/
 import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
 import { Route as AppSitesDeleteDomainRouteImport } from './routes/_app/sites/delete/$domain'
 import { Route as AppSitesEditDomainRouteImport } from './routes/_app/sites/edit/$domain'
+import { Route as AppSitesRenewDomainRouteImport } from './routes/_app/sites/renew/$domain'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -110,6 +111,11 @@ const AppSitesEditDomainRoute = AppSitesEditDomainRouteImport.update({
   path: '/sites/edit/$domain',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSitesRenewDomainRoute = AppSitesRenewDomainRouteImport.update({
+  id: '/sites/renew/$domain',
+  path: '/sites/renew/$domain',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
+  '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/apps/$name/': typeof AppAppsNameIndexRoute
 }
 export interface FileRoutesByTo {
@@ -143,6 +150,7 @@ export interface FileRoutesByTo {
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
+  '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/apps/$name': typeof AppAppsNameIndexRoute
 }
 export interface FileRoutesById {
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/_app/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/_app/sites/edit/$domain': typeof AppSitesEditDomainRoute
+  '/_app/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/_app/apps/$name/': typeof AppAppsNameIndexRoute
 }
 export interface FileRouteTypes {
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
     | '/sites/edit/$domain'
+    | '/sites/renew/$domain'
     | '/apps/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -199,6 +209,7 @@ export interface FileRouteTypes {
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
     | '/sites/edit/$domain'
+    | '/sites/renew/$domain'
     | '/apps/$name'
   id:
     | '__root__'
@@ -218,6 +229,7 @@ export interface FileRouteTypes {
     | '/_app/setup/recipes/$recipeId'
     | '/_app/sites/delete/$domain'
     | '/_app/sites/edit/$domain'
+    | '/_app/sites/renew/$domain'
     | '/_app/apps/$name/'
   fileRoutesById: FileRoutesById
 }
@@ -348,6 +360,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesEditDomainRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/sites/renew/$domain': {
+      id: '/_app/sites/renew/$domain'
+      path: '/sites/renew/$domain'
+      fullPath: '/sites/renew/$domain'
+      preLoaderRoute: typeof AppSitesRenewDomainRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -364,6 +383,7 @@ interface AppRouteChildren {
   AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
   AppSitesDeleteDomainRoute: typeof AppSitesDeleteDomainRoute
   AppSitesEditDomainRoute: typeof AppSitesEditDomainRoute
+  AppSitesRenewDomainRoute: typeof AppSitesRenewDomainRoute
   AppAppsNameIndexRoute: typeof AppAppsNameIndexRoute
 }
 
@@ -380,6 +400,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,
   AppSitesDeleteDomainRoute: AppSitesDeleteDomainRoute,
   AppSitesEditDomainRoute: AppSitesEditDomainRoute,
+  AppSitesRenewDomainRoute: AppSitesRenewDomainRoute,
   AppAppsNameIndexRoute: AppAppsNameIndexRoute,
 }
 

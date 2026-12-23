@@ -15,8 +15,12 @@ import (
 var siteInputTypes = map[string]InputType{
 	"domain": InputHostname, "www": InputBool, "upstream": InputChoice, "port": InputPort,
 	"address": InputAddress, "https": InputBool, "websocket": InputBool, "max_upload": InputInteger,
-	"enabled": InputBool, "staging": InputBool, "compress": InputBool,
+	"enabled": InputBool, "staging": InputBool, "compress": InputBool, "aliases": InputHostnames,
+	"auth_user": InputLogin, "auth_password": InputPassword, "replace_existing": InputBool,
 }
+
+// siteRenewInputTypes are site-renew's inputs.
+var siteRenewInputTypes = map[string]InputType{"domain": InputHostname}
 
 // siteRemoveInputTypes are site-remove's inputs.
 var siteRemoveInputTypes = map[string]InputType{"domain": InputHostname, "delete_cert": InputBool}
@@ -60,6 +64,7 @@ func (pl *planner) siteSettings() (SiteSettings, error) {
 		Domain: v["domain"].(string), WWW: v["www"].(bool), Upstream: v["upstream"].(string),
 		HTTPS: v["https"].(bool), WebSocket: v["websocket"].(bool), MaxUploadMB: v["max_upload"].(int),
 		Enabled: v["enabled"].(bool), Staging: v["staging"].(bool), Compress: v["compress"].(bool),
+		Aliases: strings.Fields(v["aliases"].(string)), AuthUser: v["auth_user"].(string),
 	}
 	var errs InputErrors
 	if !strings.Contains(s.Domain, ".") || strings.ToLower(s.Domain) != s.Domain || strings.HasPrefix(s.Domain, "www.") {
@@ -75,6 +80,11 @@ func (pl *planner) siteSettings() (SiteSettings, error) {
 		s.Address = v["address"].(string)
 		if s.Address == "" {
 			errs = append(errs, FieldError{"address", "is required for a site on another server"})
+		}
+	}
+	for _, a := range s.Aliases {
+		if a == s.Domain || a == "www."+s.Domain {
+			errs = append(errs, FieldError{"aliases", a + " is already the site's domain (or its www)"})
 		}
 	}
 	if s.Staging && !s.HTTPS {
@@ -159,6 +169,9 @@ func (pl *planner) site(Step) error {
 	if err := pl.ensureDir(acmeWebroot, "0755"); err != nil {
 		return err
 	}
+	if err := pl.siteAuth(s, layout); err != nil {
+		return err
+	}
 
 	cert, err := pl.certificate(s.Domain)
 	if err != nil {
@@ -232,10 +245,16 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 	if err != nil {
 		return err
 	}
+	replace := pl.values["replace_existing"] == true
 	if exists {
 		if meta, ok := ParseSiteMeta(string(content)); !ok || meta.Domain != s.Domain {
-			return &BlockedError{Reason: layout.file + " already exists and wasn't made by the panel. It is left alone; " +
-				"rename or remove it yourself if this site should replace it."}
+			if !replace {
+				return &BlockedError{Reason: layout.file + " already exists and wasn't made by the panel. It is left alone; " +
+					"tick \"Replace the existing configuration\" to take it over (the preview shows the old file, and undo puts it back)."}
+			}
+			if err := adoptable(s, layout.file, string(content)); err != nil {
+				return err
+			}
 		}
 	}
 	for _, dir := range []string{sitesEnabled, nginxConfD} {
@@ -256,11 +275,21 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 				continue
 			}
 			for _, name := range s.Names() {
-				if slices.Contains(ServerNames(string(other)), name) {
+				if !slices.Contains(ServerNames(other), name) {
+					continue
+				}
+				if !replace {
 					return &BlockedError{Reason: fmt.Sprintf("%s is already served by %s, which the panel didn't make. "+
 						"The panel won't add a second configuration for it: Nginx would pick one of the two and ignore the other. "+
-						"Taking over existing sites comes in a later version.", name, full)}
+						"Tick \"Replace the existing configuration\" to take it over.", name, full)}
 				}
+				if err := adoptable(s, full, other); err != nil {
+					return err
+				}
+				if err := pl.retire(dir, full); err != nil {
+					return err
+				}
+				break
 			}
 		}
 	}
@@ -290,6 +319,130 @@ func (pl *planner) sitePorts(s SiteSettings) error {
 		pl.warn(fmt.Sprintf("Nothing listens on port %d yet. Start the app first: until it runs, visitors get "+
 			"\"502 Bad Gateway\", and the check at the end of this job fails and undoes the site.", s.Port))
 	}
+	return nil
+}
+
+// adoptable refuses to replace a configuration that also serves names this
+// site doesn't: taking it away would take those sites down too.
+func adoptable(s SiteSettings, file, conf string) error {
+	for _, n := range ServerNames(conf) {
+		if n != "_" && !slices.Contains(s.Names(), n) {
+			return &BlockedError{Reason: fmt.Sprintf("%s also serves %s, so replacing it would take that down too. "+
+				"Split it into one file per domain first, or add %s to this site's extra domains.", file, n, n)}
+		}
+	}
+	return nil
+}
+
+// retire turns off an existing configuration the site replaces: a link in
+// sites-enabled is removed (its file stays in sites-available); a file is
+// removed with its content kept, so undo puts it back.
+func (pl *planner) retire(dir, full string) error {
+	target, isLink, err := pl.probe.Readlink(pl.ctx, full)
+	if err != nil {
+		return err
+	}
+	if isLink && dir == sitesEnabled {
+		pl.change(Change{Kind: StepFileUnlink, Path: full, Target: target,
+			Summary: "Turn off the old configuration " + full + " (its file " + target + " is kept)"})
+		return nil
+	}
+	content, mode, exists, err := pl.probe.ReadFile(pl.ctx, full)
+	if err != nil || !exists {
+		return err
+	}
+	prev := string(content)
+	pl.change(Change{Kind: StepFileRemove, Path: full, Previous: &prev, Mode: modeString(mode),
+		Summary: "Remove the old configuration " + full + " (kept in the job's backup; undo puts it back)"})
+	return nil
+}
+
+// nginxWorker is the account Nginx's workers run as, which must read a
+// site's password file: Debian's packages use www-data, nginx.org's nginx.
+func nginxWorker(layout siteLayout) string {
+	if layout.link == "" {
+		return "nginx"
+	}
+	return "www-data"
+}
+
+// siteAuth plans a protected site's password file, before the vhost that
+// names it (nginx -t fails on a missing file), or its removal when the
+// site is no longer protected.
+func (pl *planner) siteAuth(s SiteSettings, layout siteLayout) error {
+	file := s.AuthFile()
+	current, mode, exists, err := pl.probe.ReadFile(pl.ctx, file)
+	if err != nil {
+		return err
+	}
+	if s.AuthUser == "" {
+		if exists {
+			prev := string(current)
+			pl.change(Change{Kind: StepFileRemove, Path: file, Previous: &prev, Mode: modeString(mode),
+				Summary: "Remove the site's login (" + file + ")"})
+		}
+		return nil
+	}
+	password, _ := pl.values["auth_password"].(string)
+	user, hash, _ := strings.Cut(strings.TrimSpace(string(current)), ":")
+	sameUser := exists && user == s.AuthUser
+	if password == "" {
+		if sameUser {
+			pl.unchanged("The login " + s.AuthUser + " keeps its password")
+			return nil
+		}
+		return InputErrors{{Field: "auth_password", Message: "is needed to protect the site with the login " + s.AuthUser}}
+	}
+	if sameUser && passwordMatches(hash, password) {
+		pl.unchanged("The login " + s.AuthUser + " already has this password")
+		return nil
+	}
+	if err := pl.ensureDir(siteAuthDir, "0755"); err != nil {
+		return err
+	}
+	pl.change(Change{Kind: StepSiteAuth, Path: file, Mode: "0440", User: s.AuthUser, Owner: nginxWorker(layout), Secret: password,
+		Summary: "Set the password for the login " + s.AuthUser + " (" + file + ", readable by Nginx only)"})
+	return nil
+}
+
+// passwordMatches checks a password against a "$6$salt$..." hash.
+func passwordMatches(hash, password string) bool {
+	parts := strings.Split(hash, "$")
+	if len(parts) != 4 || parts[1] != "6" {
+		return false
+	}
+	got, err := sha512Crypt(password, parts[2])
+	return err == nil && got == hash
+}
+
+// siteRenew plans renewing a managed HTTPS site's certificate now.
+func (pl *planner) siteRenew(Step) error {
+	domain := pl.values["domain"].(string)
+	layout, err := pl.siteLayout(domain)
+	if err != nil {
+		return err
+	}
+	content, _, exists, err := pl.probe.ReadFile(pl.ctx, layout.file)
+	if err != nil {
+		return err
+	}
+	meta, managed := ParseSiteMeta(string(content))
+	if !exists || !managed || meta.Domain != domain {
+		return &BlockedError{Reason: "The panel has no site for " + domain + "."}
+	}
+	if !meta.HTTPS {
+		return &BlockedError{Reason: domain + " doesn't use HTTPS, so it has no certificate to renew. Edit the site to turn HTTPS on."}
+	}
+	cert, err := pl.certificate(domain)
+	if err != nil {
+		return err
+	}
+	if !cert.Exists {
+		return &BlockedError{Reason: domain + " has no certificate yet. Edit the site and apply it again to get one."}
+	}
+	pl.change(Change{Kind: StepCertbotRenew, Domain: domain,
+		Summary: fmt.Sprintf("Renew the certificate for %s now (it expires on %s); Nginx reloads to use the new one",
+			domain, cert.NotAfter.UTC().Format("2 January 2006"))})
 	return nil
 }
 
@@ -435,9 +588,29 @@ func (pl *planner) certificate(domain string) (Certificate, error) {
 	return ReadCertificate(pl.ctx, pl.probe, domain)
 }
 
+// letsencryptArchive is where certbot keeps every certificate it got; the
+// live folder only links to the newest one there.
+const letsencryptArchive = "/etc/letsencrypt/archive/"
+
 // ReadCertificate reads the certificate certbot keeps under domain's name.
+// live/<domain>/cert.pem is a link into archive/, and the prober never
+// follows links, so the link is resolved here and must stay in archive/.
 func ReadCertificate(ctx context.Context, probe Prober, domain string) (Certificate, error) {
-	content, _, exists, err := probe.ReadFile(ctx, letsencryptLive+domain+"/cert.pem")
+	file := letsencryptLive + domain + "/cert.pem"
+	target, _, err := probe.Readlink(ctx, file)
+	if err != nil {
+		return Certificate{}, err
+	}
+	if target != "" {
+		if !path.IsAbs(target) {
+			target = path.Join(path.Dir(file), target)
+		}
+		if !strings.HasPrefix(path.Clean(target), letsencryptArchive) {
+			return Certificate{}, fmt.Errorf("%s links to %s, outside %s", file, target, letsencryptArchive)
+		}
+		file = path.Clean(target)
+	}
+	content, _, exists, err := probe.ReadFile(ctx, file)
 	if err != nil || !exists {
 		return Certificate{}, err
 	}

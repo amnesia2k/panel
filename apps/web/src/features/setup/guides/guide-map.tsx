@@ -3,7 +3,7 @@ import { AppGuide, AppRemoveGuide } from "./app-guides";
 import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
 import { BuildToolsGuide, DockerGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
-import { SiteGuide, SiteRemoveGuide } from "./site-guides";
+import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
 import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
 import type { GuideContext } from "./guide-context";
 
@@ -30,6 +30,7 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   redis: RedisGuide,
   site: SiteGuide,
   "site-remove": SiteRemoveGuide,
+  "site-renew": SiteRenewGuide,
   "ssh-hardening": SshHardeningGuide,
   "ssh-port": SshPortGuide,
   swap: SwapGuide,

@@ -185,6 +185,11 @@ func TestPrimitivesApplyAndUndo(t *testing.T) {
 	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "http://a.example.com/", Expect: 200}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	// Nginx opens 443 a moment after a reload: the check waits for it.
+	rec.argv, rec.status, rec.refused = nil, 200, 1
+	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "https://a.example.com/", Expect: 200}, io.Discard); err != nil || len(rec.argv) != 2 {
+		t.Fatalf("a reload still settling must be waited for: %v %v", err, rec.argv)
+	}
 	rec.status = 502
 	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "http://a.example.com/", Expect: 200}, io.Discard); err == nil || !strings.Contains(err.Error(), "502") {
 		t.Fatalf("a 502 must fail the job: %v", err)

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { ListeningPorts } from "@/features/apps/components/listening-ports";
 import { RecipePage, type RecipeFormOptions } from "@/features/setup/components/recipe-page";
-import { SITE_RECIPE, SITE_REMOVE_RECIPE, isSiteFieldHidden, siteInputs } from "../site-form";
+import { SITE_RECIPE, SITE_REMOVE_RECIPE, SITE_RENEW_RECIPE, isSiteFieldHidden, siteInputs, type AdoptStart } from "../site-form";
 import type { SiteSettings } from "../sites-contracts";
 import { useSites } from "../sites-hooks";
 
@@ -12,17 +12,32 @@ const BACK = { to: "/sites", label: "Sites" } as const;
 
 /**
  * Add a site: the site recipe's form, with fields hidden until they apply.
- * From an app's page, the port comes filled in.
+ * From an app's page, the port comes filled in; from "Adopt", the domain
+ * of a site set up outside the panel, to take it over.
  */
-export function NewSitePage({ port }: { port?: number }) {
+export function NewSitePage({ port, adopt }: { port?: number; adopt?: AdoptStart }) {
   return (
     <RecipePage
       recipeId={SITE_RECIPE}
       options={{
-        title: "Add a site",
+        title: adopt ? `Take over ${adopt.domain}` : "Add a site",
+        description: adopt
+          ? "The panel replaces this domain's existing Nginx configuration with its own. Check the preview: it shows the old file going and the new one, and undo puts the old one back."
+          : undefined,
         back: BACK,
         // A new site starts from the recipe's defaults, never the last site's answers.
-        start: port === undefined ? {} : { upstream: "port", port },
+        start: adopt
+          ? {
+              domain: adopt.domain,
+              www: adopt.www,
+              aliases: adopt.aliases,
+              replace_existing: true,
+              ...(adopt.port === undefined ? {} : { upstream: "port", port: adopt.port }),
+            }
+          : port === undefined
+            ? {}
+            : { upstream: "port", port },
+        locked: adopt ? ["domain", "replace_existing"] : undefined,
         isHidden: isSiteFieldHidden,
         intro: <ListeningPorts />,
       }}
@@ -64,6 +79,20 @@ export function DeleteSitePage({ domain }: { domain: string }) {
         };
         return <RecipePage recipeId={SITE_REMOVE_RECIPE} options={options} />;
       }}
+    </ManagedSite>
+  );
+}
+
+/** Renew a site's certificate now. */
+export function RenewSitePage({ domain }: { domain: string }) {
+  return (
+    <ManagedSite domain={domain}>
+      {(settings) => (
+        <RecipePage
+          recipeId={SITE_RENEW_RECIPE}
+          options={{ title: `Renew the certificate for ${settings.domain}`, back: BACK, start: { domain: settings.domain }, locked: ["domain"] }}
+        />
+      )}
     </ManagedSite>
   );
 }

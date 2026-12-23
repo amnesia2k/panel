@@ -13,6 +13,10 @@ inputs:
     help: Serve www.<domain> too, redirecting it to the domain. Its DNS must point here as well.
     type: bool
     default: false
+  - name: aliases
+    label: Extra domains
+    help: Other domains that send visitors to this one, like example.org or shop.example.net, separated by spaces. Each one's DNS must point here too; they share the certificate.
+    type: hostnames
   - name: upstream
     label: Points to
     help: "port: an app on this server. address: another server. folder: static files in /var/www/<domain>."
@@ -50,6 +54,14 @@ inputs:
     default: 10
     min: 1
     max: 2048
+  - name: auth_user
+    label: Login name (password-protect the site)
+    help: Visitors must log in with this name and the password below before they see anything. Leave empty for a public site.
+    type: login
+  - name: auth_password
+    label: Login password
+    help: At least 12 characters. Leave empty to keep the current password.
+    type: password
   - name: enabled
     label: Site is on
     help: Turn off to stop serving the site without deleting its settings or certificate.
@@ -58,6 +70,11 @@ inputs:
   - name: staging
     label: Test certificate
     help: Use Let's Encrypt's staging service, whose certificates browsers don't trust. Only for trying things out.
+    type: bool
+    default: false
+  - name: replace_existing
+    label: Replace the existing configuration
+    help: For a domain set up outside the panel. Its old Nginx file is turned off (or removed, with a backup that undo puts back) and the panel's takes over. Refused if that file also serves other domains.
     type: bool
     default: false
 steps:

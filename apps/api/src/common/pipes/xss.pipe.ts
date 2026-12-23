@@ -27,6 +27,7 @@ const MAX_VISITED_VALUES = 10_000;
 /** Secrets: never inspected (a password may legitimately contain `<`). */
 const OPAQUE_FIELDS = new Set([
   'password',
+  'authpassword',
   'oldpassword',
   'newpassword',
   'confirmpassword',

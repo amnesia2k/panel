@@ -28,7 +28,9 @@ const (
 	// renewHook reloads Nginx after certbot renews any certificate, so a
 	// renewed certificate is actually served.
 	renewHook = "/etc/letsencrypt/renewal-hooks/deploy/panel-reload-nginx"
-	webRoot   = "/var/www/"
+	// siteAuthDir holds the password files of protected sites.
+	siteAuthDir = "/etc/nginx/panel-auth/"
+	webRoot     = "/var/www/"
 	// siteMetaPrefix starts the line in a managed vhost that records the
 	// form it was made from: the vhost itself is the site's record, so the
 	// Sites list can never disagree with what Nginx serves.
@@ -50,15 +52,25 @@ type SiteSettings struct {
 	// Compress is omitted when off, so sites made before it existed keep
 	// the same settings line and show no change.
 	Compress bool `json:"compress,omitempty"`
+	// Aliases are more domains that send visitors to Domain, on the same
+	// certificate.
+	Aliases []string `json:"aliases,omitempty"`
+	// AuthUser, when set, is the one login that protects the site (Nginx
+	// basic auth). Its password hash is in AuthFile, never here.
+	AuthUser string `json:"authUser,omitempty"`
 }
 
 // Names are the host names the site answers to, the canonical one first.
 func (s SiteSettings) Names() []string {
+	names := []string{s.Domain}
 	if s.WWW {
-		return []string{s.Domain, "www." + s.Domain}
+		names = append(names, "www."+s.Domain)
 	}
-	return []string{s.Domain}
+	return append(names, s.Aliases...)
 }
+
+// AuthFile is where a protected site's login and password hash live.
+func (s SiteSettings) AuthFile() string { return siteAuthDir + s.Domain + ".htpasswd" }
 
 // Root is a static site's folder.
 func (s SiteSettings) Root() string { return webRoot + s.Domain }
@@ -93,10 +105,15 @@ func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error)
 
 	b.WriteString("server {\n    listen 80;\n    listen [::]:80;\n")
 	fmt.Fprintf(&b, "    server_name %s;\n\n", names)
-	writeACME(&b)
+	writeACME(&b, s.AuthUser != "")
 	switch {
 	case tls:
 		fmt.Fprintf(&b, "    location / {\n        return 301 https://%s$request_uri;\n    }\n}\n", s.Domain)
+	case len(s.Aliases) > 0:
+		// Plain HTTP with other names: send them to the canonical one.
+		fmt.Fprintf(&b, "    if ($host != %s) {\n        return 301 http://%s$request_uri;\n    }\n", s.Domain, s.Domain)
+		writeBody(&b, s)
+		b.WriteString("}\n")
 	case s.WWW:
 		// Plain HTTP with www: send www to the canonical name, serve the rest.
 		fmt.Fprintf(&b, "    if ($host = www.%s) {\n        return 301 http://%s$request_uri;\n    }\n", s.Domain, s.Domain)
@@ -111,9 +128,10 @@ func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error)
 	}
 
 	live := letsencryptLive + s.Domain
-	if s.WWW {
+	if others := s.Names()[1:]; len(others) > 0 {
+		// www and the extra domains only redirect, so they need no login.
 		b.WriteString("\nserver {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n")
-		fmt.Fprintf(&b, "    server_name www.%s;\n", s.Domain)
+		fmt.Fprintf(&b, "    server_name %s;\n", strings.Join(others, " "))
 		writeTLS(&b, live)
 		fmt.Fprintf(&b, "    return 301 https://%s$request_uri;\n}\n", s.Domain)
 	}
@@ -125,8 +143,14 @@ func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error)
 	return b.String(), nil
 }
 
-func writeACME(b *strings.Builder) {
-	fmt.Fprintf(b, "    location ^~ /.well-known/acme-challenge/ {\n        root %s;\n        default_type text/plain;\n    }\n\n", acmeWebroot)
+// writeACME serves Let's Encrypt's challenge; on a protected site without
+// a login, or the certificate could never be renewed.
+func writeACME(b *strings.Builder, auth bool) {
+	fmt.Fprintf(b, "    location ^~ /.well-known/acme-challenge/ {\n        root %s;\n        default_type text/plain;\n", acmeWebroot)
+	if auth {
+		b.WriteString("        auth_basic off;\n")
+	}
+	b.WriteString("    }\n\n")
 }
 
 func writeTLS(b *strings.Builder, live string) {
@@ -139,6 +163,9 @@ func writeTLS(b *strings.Builder, live string) {
 // the static folder.
 func writeBody(b *strings.Builder, s SiteSettings) {
 	fmt.Fprintf(b, "    client_max_body_size %dm;\n\n", s.MaxUploadMB)
+	if s.AuthUser != "" {
+		fmt.Fprintf(b, "    auth_basic \"%s\";\n    auth_basic_user_file %s;\n\n", s.Domain, s.AuthFile())
+	}
 	if s.Compress {
 		writeGzip(b)
 	}

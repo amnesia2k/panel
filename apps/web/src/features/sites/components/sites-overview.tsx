@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { StatusTone } from "@/components/ui/status-tones";
 import { useSession } from "@/features/auth/auth-hooks";
-import { daysLeft } from "../site-form";
+import { adoptStart, daysLeft } from "../site-form";
 import type { SiteEntry, SitesList } from "../sites-contracts";
 import { useSites } from "../sites-hooks";
 import { SitesPageGuide } from "./site-guides";
@@ -84,11 +84,7 @@ function SitesLists({ data, isAdmin }: { data: SitesList; isAdmin: boolean }) {
             </p>
             <ul className="flex flex-col divide-y divide-border">
               {other.map((site) => (
-                <li key={site.file} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
-                  <span className="font-medium">{site.names.length > 0 ? site.names.join(", ") : "(no domain: the default site)"}</span>
-                  <code className="text-xs text-muted-foreground">{site.file}</code>
-                  {site.enabled ? null : <StatusBadge tone="neutral">Off</StatusBadge>}
-                </li>
+                <OtherSite key={site.file} site={site} isAdmin={isAdmin} />
               ))}
             </ul>
           </PanelBody>
@@ -111,9 +107,11 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
         </a>
         {s.enabled ? <StatusBadge tone="healthy">On</StatusBadge> : <StatusBadge tone="neutral">Off</StatusBadge>}
         <HttpsBadge site={site} />
+        {s.authUser ? <StatusBadge tone="neutral">Login required</StatusBadge> : null}
       </div>
       <p className="text-sm text-muted-foreground">
         {s.www ? `Also www.${s.domain}. ` : ""}
+        {s.aliases && s.aliases.length > 0 ? `Also ${s.aliases.join(", ")}. ` : ""}
         {describeUpstream(site)}
       </p>
       {isAdmin ? (
@@ -121,10 +119,36 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
           <Link to="/sites/edit/$domain" params={{ domain: s.domain }} className={linkButton}>
             Edit
           </Link>
+          {s.https && site.certificate ? (
+            <Link to="/sites/renew/$domain" params={{ domain: s.domain }} className={linkButton}>
+              Renew certificate
+            </Link>
+          ) : null}
           <Link to="/sites/delete/$domain" params={{ domain: s.domain }} className={linkButton}>
             Delete
           </Link>
         </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** A site set up outside the panel: read-only, with Adopt for admins. */
+function OtherSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
+  const adopt = site.enabled ? adoptStart(site) : undefined;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
+      <span className="font-medium">{site.names.length > 0 ? site.names.join(", ") : "(no domain: the default site)"}</span>
+      <code className="text-xs text-muted-foreground">{site.file}</code>
+      {site.enabled ? null : <StatusBadge tone="neutral">Off</StatusBadge>}
+      {isAdmin && adopt ? (
+        <Link
+          to="/sites/new"
+          search={{ adopt: adopt.domain, www: adopt.www || undefined, aliases: adopt.aliases || undefined, port: adopt.port }}
+          className={`${linkButton} ml-auto`}
+        >
+          Adopt
+        </Link>
       ) : null}
     </li>
   );

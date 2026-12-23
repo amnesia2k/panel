@@ -100,6 +100,14 @@ export interface SiteSettings {
    * gzip for text answers.
    */
   compress: boolean;
+  /**
+   * Extra domains that redirect to domain, on the same certificate.
+   */
+  aliases?: string[];
+  /**
+   * The login that protects the site (basic auth); absent for a public site.
+   */
+  authUser?: string;
 }
 
 export interface SiteCertificate {
@@ -122,6 +130,10 @@ export interface SiteEntry {
    */
   enabled: boolean;
   settings?: SiteSettings;
+  /**
+   * For a site the panel didn't make: the local port it forwards to, if any, to fill the form when the panel takes it over.
+   */
+  proxyPort?: number;
   certificate?: SiteCertificate;
 }
 
@@ -248,7 +260,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none.
  */
 export type RecipeInputType =
   | "hostname"
@@ -267,7 +279,9 @@ export type RecipeInputType =
   | "repo"
   | "branch"
   | "command"
-  | "secret";
+  | "secret"
+  | "hostnames"
+  | "login";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -320,7 +334,10 @@ export type RecipeStepKind =
   | "app.start"
   | "app.check"
   | "app.stop"
-  | "app.delete-files";
+  | "app.delete-files"
+  | "nginx.site-renew"
+  | "site.auth"
+  | "certbot.renew";
 
 export interface RecipeSummary {
   id: string;
