@@ -61,6 +61,21 @@ type Change struct {
 	Staging      bool   // certbot.cert
 	URL          string // http.check
 	Expect       int    // http.check
+
+	// Domains (certbot.cert) are the names on the certificate, Domain
+	// first; empty means just Domain.
+	Domains []string
+	// Expand (certbot.cert) adds names to a certificate already in use.
+	// Undo keeps it: deleting it would break the names it already served.
+	Expand bool
+	// ConnectTo (http.check) sends the request to this address instead of
+	// the URL's DNS answer, still checking the certificate for the URL's
+	// name: the site is checked through this server's own Nginx.
+	ConnectTo string
+	// Insecure (http.check) skips the certificate check, for a staging
+	// certificate browsers don't trust. Expect 0 accepts any answer but a
+	// gateway error (the app behind Nginx isn't answering).
+	Insecure bool
 }
 
 // BlockedError means the recipe can't run on this server as it is, for a

@@ -1,0 +1,15 @@
+id: site-remove
+title: Delete a site
+description: Stop serving a site the panel made and delete its Nginx configuration. A static site's files are kept.
+group: sites
+inputs:
+  - name: domain
+    label: Domain
+    type: hostname
+  - name: delete_cert
+    label: Delete its certificate too
+    help: Leave off if you may bring the site back soon; a new certificate is free, but Let's Encrypt limits how many you get per week.
+    type: bool
+    default: false
+steps:
+  - kind: nginx.site-remove

@@ -133,7 +133,7 @@ func (m *machine) Download(context.Context, string, string, int64, io.Writer) (s
 func (m *machine) JobDir() (string, error)                         { return "/job", nil }
 func (m *machine) Symlink(string, string) error                    { return nil }
 func (m *machine) Chmod(string, fs.FileMode) error                 { return nil }
-func (m *machine) HTTPStatus(context.Context, string) (int, error) { return 200, nil }
+func (m *machine) HTTPStatus(context.Context, string, string, bool) (int, error) { return 200, nil }
 
 const upgradesFile = "/etc/apt/apt.conf.d/52panel-unattended-upgrades"
 

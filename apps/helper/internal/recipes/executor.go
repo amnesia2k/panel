@@ -3,11 +3,13 @@ package recipes
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"os/user"
@@ -254,6 +256,14 @@ func (e SystemExecutor) Backup(path string, content []byte, mode fs.FileMode) (s
 	}
 	name := strings.ReplaceAll(strings.TrimPrefix(path, "/"), "/", "_")
 	dest := filepath.Join(dir, name)
+	// A job can change one file twice (a site's vhost: HTTP, then HTTPS).
+	// Keep every copy: the first one is the file as it was before the job.
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(dest); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		dest = filepath.Join(dir, fmt.Sprintf("%s.%d", name, n))
+	}
 	if err := os.WriteFile(dest, content, mode&0o600); err != nil {
 		return "", err
 	}
@@ -328,9 +338,25 @@ const httpCheckTimeout = 20 * time.Second
 
 // HTTPStatus fetches url once, with certificate checks, without
 // following redirects (an http-to-https redirect is an answer too).
-func (e SystemExecutor) HTTPStatus(ctx context.Context, url string) (int, error) {
+func (e SystemExecutor) HTTPStatus(ctx context.Context, url, connectTo string, insecure bool) (int, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if connectTo != "" {
+		dialer := &net.Dialer{Timeout: httpCheckTimeout}
+		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			_, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(connectTo, port))
+		}
+	}
+	if insecure {
+		// #nosec G402 -- only for a staging certificate, which is untrusted by design.
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	}
 	client := &http.Client{
 		Timeout:       httpCheckTimeout,
+		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

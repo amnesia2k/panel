@@ -37,6 +37,10 @@ const letsencryptLive = "/etc/letsencrypt/live/"
 // validateMore checks the step kinds added after the first recipes.
 func (s Step) validateMore(inputs map[string]*Input) error {
 	switch s.Kind {
+	case StepNginxSite:
+		return checkInputSet(inputs, siteInputTypes)
+	case StepNginxSiteRemove:
+		return checkInputSet(inputs, siteRemoveInputTypes)
 	case StepFileSymlink:
 		if err := checkLiteralPath(s.Path, symlinkPrefixes); err != nil {
 			return err
@@ -140,6 +144,10 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.httpCheck(s)
 	case StepDNSCheck:
 		return true, pl.dnsCheck(s)
+	case StepNginxSite:
+		return true, pl.site(s)
+	case StepNginxSiteRemove:
+		return true, pl.siteRemove(s)
 	}
 	return false, nil
 }
@@ -314,7 +322,11 @@ func (pl *planner) httpCheck(s Step) error {
 }
 
 func (pl *planner) dnsCheck(s Step) error {
-	domain := pl.values[refName(s.Domain)].(string)
+	return pl.checkDNS(pl.values[refName(s.Domain)].(string))
+}
+
+// checkDNS blocks the plan unless domain points at this server.
+func (pl *planner) checkDNS(domain string) error {
 	found, err := pl.probe.LookupHost(pl.ctx, domain)
 	if err != nil {
 		return err
@@ -364,6 +376,7 @@ const (
 	undoDirReset      = "dir.reset"
 	undoSysctlRestore = "sysctl.restore"
 	undoCertDelete    = "certbot.delete"
+	undoSymlinkCreate = "symlink.create"
 )
 
 // applyMore applies the kinds stepMore plans.
@@ -411,30 +424,73 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 	case StepNginxReload:
 		undo := Undo{Kind: undoServiceReload, Unit: nginxUnit, Summary: "Reload Nginx with the restored settings"}
 		return undo, true, a.reload(ctx, undo, out)
+	case StepFileUnlink:
+		undo := Undo{Kind: undoSymlinkCreate, Path: c.Path, Target: c.Target, Summary: "Put the link " + c.Path + " back"}
+		target, exists, err := a.Probe.Readlink(ctx, c.Path)
+		if err != nil {
+			return undo, true, err
+		}
+		if exists && target == "" {
+			return undo, true, fmt.Errorf("%s isn't a link, so it is left alone", c.Path)
+		}
+		return undo, true, a.Exec.RemoveFile(c.Path)
 	case StepCertbotCert:
 		undo := Undo{Kind: undoCertDelete, Path: c.Domain, Summary: "Delete the certificate for " + c.Domain}
-		argv := []string{certbotBin, "certonly", "--webroot", "--webroot-path", c.Path, "--domain", c.Domain, "--cert-name", c.Domain,
-			"--non-interactive", "--agree-tos", "--register-unsafely-without-email"}
-		if c.Staging {
-			argv = append(argv, "--test-cert")
+		if c.Expand {
+			undo = Undo{Kind: undoNone, Summary: "The certificate keeps the added names: the ones it had still need it"}
 		}
-		return undo, true, a.Exec.Run(ctx, argv, out)
+		return undo, true, a.certbotCert(ctx, c, out)
 	case StepCertbotDelete:
 		undo := Undo{Kind: undoNone, Summary: "A deleted certificate can't be restored; get a new one"}
 		return undo, true, a.Exec.Run(ctx, []string{certbotBin, "delete", "--cert-name", c.Domain, "--non-interactive"}, out)
 	case StepHTTPCheck:
 		undo := Undo{Kind: undoNone, Summary: "A check changes nothing"}
-		status, err := a.Exec.HTTPStatus(ctx, c.URL)
+		status, err := a.Exec.HTTPStatus(ctx, c.URL, c.ConnectTo, c.Insecure)
 		if err != nil {
 			return undo, true, fmt.Errorf("%s didn't answer: %w", c.URL, err)
 		}
 		_, _ = fmt.Fprintf(out, "%s answered %d\n", c.URL, status)
-		if status != c.Expect {
+		if c.Expect == 0 && isGatewayError(status) {
+			return undo, true, fmt.Errorf("%s answered %d: Nginx works, but the app behind it isn't answering. "+
+				"Check that it is running and listening on the port the site points to", c.URL, status)
+		}
+		if c.Expect != 0 && status != c.Expect {
 			return undo, true, fmt.Errorf("%s answered %d, expected %d", c.URL, status, c.Expect)
 		}
 		return undo, true, nil
 	}
 	return Undo{}, false, nil
+}
+
+// isGatewayError is Nginx's answer when the upstream doesn't: refused
+// (502), down (503) or too slow (504).
+func isGatewayError(status int) bool { return status == 502 || status == 503 || status == 504 }
+
+// certbotCert gets or expands a certificate through the shared challenge
+// folder. A real one is tried against Let's Encrypt's staging service
+// first (--dry-run saves nothing): a mistake then costs nothing, instead
+// of counting towards the real service's rate limits.
+func (a *Applier) certbotCert(ctx context.Context, c Change, out io.Writer) error {
+	domains := c.Domains
+	if len(domains) == 0 {
+		domains = []string{c.Domain}
+	}
+	argv := []string{certbotBin, "certonly", "--webroot", "--webroot-path", c.Path, "--cert-name", c.Domain,
+		"--non-interactive", "--agree-tos", "--register-unsafely-without-email"}
+	for _, d := range domains {
+		argv = append(argv, "--domain", d)
+	}
+	if c.Expand {
+		argv = append(argv, "--expand")
+	}
+	if c.Staging {
+		return a.Exec.Run(ctx, append(argv, "--test-cert"), out)
+	}
+	_, _ = fmt.Fprintln(out, "Trying it against Let's Encrypt's staging service first:")
+	if err := a.Exec.Run(ctx, append(slices.Clone(argv), "--dry-run"), out); err != nil {
+		return fmt.Errorf("the test run failed, so no real certificate was requested: %w", err)
+	}
+	return a.Exec.Run(ctx, argv, out)
 }
 
 func (a *Applier) sysctlWrite(ctx context.Context, settings map[string]string, out io.Writer) error {
@@ -473,6 +529,8 @@ func (a *Applier) revertMore(ctx context.Context, u Undo, out io.Writer) (bool, 
 		return true, a.Exec.Chown(u.Path, u.User)
 	case undoSysctlRestore:
 		return true, a.sysctlWrite(ctx, u.Settings, out)
+	case undoSymlinkCreate:
+		return true, a.Exec.Symlink(u.Target, u.Path)
 	case undoCertDelete:
 		_, exists, err := a.Probe.FileSHA256(ctx, letsencryptLive+u.Path+"/cert.pem")
 		if err != nil || !exists {

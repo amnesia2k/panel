@@ -188,6 +188,15 @@ const (
 	StepHTTPCheck StepKind = "http.check"
 	// StepDNSCheck is a guard: the domain must point at this server.
 	StepDNSCheck StepKind = "dns.check"
+
+	// StepNginxSite plans a whole site from the site recipe's form: vhost,
+	// certificate, link, reloads and a check (site.go). Its inputs are read
+	// by name, so the recipe must declare exactly siteInputTypes.
+	StepNginxSite StepKind = "nginx.site"
+	// StepNginxSiteRemove takes a managed site away (site-remove).
+	StepNginxSiteRemove StepKind = "nginx.site-remove"
+	// StepFileUnlink removes a symlink. Planned by the site steps only.
+	StepFileUnlink StepKind = "file.unlink"
 )
 
 var (
@@ -522,6 +531,8 @@ var allowedFields = map[StepKind][]string{
 	StepCertbotDelete:    {"domain"},
 	StepHTTPCheck:        {"url", "expect"},
 	StepDNSCheck:         {"domain"},
+	StepNginxSite:        {},
+	StepNginxSiteRemove:  {},
 }
 
 // requireVersions checks a field is one {{ choice }} input whose options

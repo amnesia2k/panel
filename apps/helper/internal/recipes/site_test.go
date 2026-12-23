@@ -1,0 +1,299 @@
+package recipes
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"io"
+	"io/fs"
+	"math/big"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	siteConf = sitesAvailable + "app.example.com.conf"
+	siteLink = sitesEnabled + "app.example.com.conf"
+	siteCert = letsencryptLive + "app.example.com/cert.pem"
+)
+
+// siteMachine is a server with Nginx and Certbot whose DNS points here.
+func siteMachine() *webMachine {
+	m := newWebMachine()
+	m.packages["nginx"] = true
+	m.packages["certbot"] = true
+	m.dns["app.example.com"] = []string{"203.0.113.10"}
+	m.dns["www.app.example.com"] = []string{"203.0.113.10"}
+	return m
+}
+
+func siteInputs(extra map[string]any) map[string]any {
+	in := map[string]any{"domain": "app.example.com", "port": float64(3000)}
+	for k, v := range extra {
+		in[k] = v
+	}
+	return in
+}
+
+// testCert is a PEM certificate for names, as certbot would leave it.
+func testCert(t *testing.T, names ...string) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+		NotBefore: time.Now(), NotAfter: time.Now().Add(90 * 24 * time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func TestNewHTTPSSiteGetsItsCertificateBeforeServingHTTPS(t *testing.T) {
+	p, err := plan(t, "site", siteInputs(nil), siteMachine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []StepKind{StepFileWrite, StepDirEnsure, StepFileWrite, StepFileSymlink, StepNginxTest, StepNginxReload,
+		StepCertbotCert, StepFileWrite, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(p); !slices.Equal(got, want) {
+		t.Fatalf("kinds\n got %v\nwant %v", got, want)
+	}
+	first, final := p.Changes[2], p.Changes[7]
+	if first.Path != siteConf || strings.Contains(first.Content, "listen 443") || !strings.Contains(first.Content, "acme-challenge") {
+		t.Fatalf("first vhost must be HTTP only with the challenge:\n%s", first.Content)
+	}
+	if final.Path != siteConf || !strings.Contains(final.Content, "listen 443 ssl") || final.Previous == nil || *final.Previous != first.Content {
+		t.Fatalf("final vhost must be HTTPS, diffed against the first:\n%s", final.Content)
+	}
+	if !strings.Contains(final.Content, "proxy_pass http://127.0.0.1:3000;") || !strings.Contains(final.Content, "$panel_connection_upgrade") {
+		t.Fatalf("proxy:\n%s", final.Content)
+	}
+	if c := p.Changes[6]; c.Path != acmeWebroot || c.Staging || c.Expand || !slices.Equal(c.Domains, []string{"app.example.com"}) {
+		t.Fatalf("cert %+v", c)
+	}
+	if c := p.Changes[11]; c.URL != "https://app.example.com/" || c.ConnectTo != "127.0.0.1" || c.Expect != 0 || c.Insecure {
+		t.Fatalf("check %+v", c)
+	}
+	if p.Changes[8].Path != renewHook || !strings.HasPrefix(p.Changes[8].Content, "#!/bin/sh\n") {
+		t.Fatalf("renew hook %+v", p.Changes[8])
+	}
+	meta, ok := ParseSiteMeta(final.Content)
+	if !ok || meta.Domain != "app.example.com" || meta.Port != 3000 || !meta.HTTPS || !meta.Enabled {
+		t.Fatalf("meta %+v %v", meta, ok)
+	}
+}
+
+func TestSiteGuards(t *testing.T) {
+	m := siteMachine()
+	delete(m.packages, "nginx")
+	var blocked *BlockedError
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "Web server") {
+		t.Fatalf("no nginx: %v", err)
+	}
+
+	m = siteMachine()
+	m.dns["app.example.com"] = []string{"198.51.100.7"}
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "198.51.100.7") {
+		t.Fatalf("dns elsewhere: %v", err)
+	}
+	// Plain HTTP doesn't need DNS yet.
+	if _, err := plan(t, "site", siteInputs(map[string]any{"https": false}), m); err != nil {
+		t.Fatalf("http only: %v", err)
+	}
+
+	// Another config, through its sites-enabled link, already serves it.
+	m = siteMachine()
+	m.dirs[sitesEnabled] = []string{"shop"}
+	m.links[sitesEnabled+"shop"] = "../sites-available/shop"
+	m.files[sitesAvailable+"shop"] = "server {\n  listen 80;\n  server_name shop.example.com app.example.com;\n}\n"
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "sites-enabled/shop") {
+		t.Fatalf("taken: %v", err)
+	}
+
+	// A file at the site's own path that the panel didn't write.
+	m = siteMachine()
+	m.files[siteConf] = "server { server_name other; }\n"
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &blocked) {
+		t.Fatalf("foreign file: %v", err)
+	}
+
+	var inputErrs InputErrors
+	for _, in := range []map[string]any{
+		{"domain": "App.Example.com"}, {"domain": "localhost"}, {"domain": "www.example.com"},
+		{"upstream": "address"}, {"port": float64(8443)},
+	} {
+		if _, err := plan(t, "site", siteInputs(in), siteMachine()); !errors.As(err, &inputErrs) {
+			t.Errorf("%v: want an input error, got %v", in, err)
+		}
+	}
+}
+
+func TestAppliedSiteIsDoneAndWWWExpandsTheLiveCertificate(t *testing.T) {
+	m := siteMachine()
+	p, err := plan(t, "site", siteInputs(nil), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range p.Changes {
+		if c.Kind == StepFileWrite {
+			m.files[c.Path] = c.Content
+		}
+	}
+	m.modes = map[string]fs.FileMode{renewHook: 0o755}
+	m.links[siteLink] = siteConf
+	m.dir[acmeWebroot] = DirInfo{Exists: true}
+	m.files[siteCert] = testCert(t, "app.example.com")
+
+	again, err := plan(t, "site", siteInputs(nil), m)
+	if err != nil || again.State() != StateDone {
+		t.Fatalf("re-plan: %v %v %v", kinds(again), again.State(), err)
+	}
+
+	// Ticking www: HTTPS stays up (no HTTP-only step); certbot expands.
+	www, err := plan(t, "site", siteInputs(map[string]any{"www": true}), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []StepKind{StepFileWrite, StepNginxTest, StepNginxReload, StepCertbotCert, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(www); !slices.Equal(got, want) {
+		t.Fatalf("www kinds %v", got)
+	}
+	if c := www.Changes[3]; !c.Expand || !slices.Equal(c.Domains, []string{"app.example.com", "www.app.example.com"}) {
+		t.Fatalf("expand %+v", c)
+	}
+	if !strings.Contains(www.Changes[0].Content, "server_name www.app.example.com;") {
+		t.Fatalf("www block:\n%s", www.Changes[0].Content)
+	}
+
+	// Turning it off removes the link only.
+	off, err := plan(t, "site", siteInputs(map[string]any{"enabled": false}), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(off); !slices.Contains(got, StepFileUnlink) || slices.Contains(got, StepHTTPCheck) || slices.Contains(got, StepCertbotCert) {
+		t.Fatalf("off kinds %v", got)
+	}
+}
+
+func TestStaticSiteKeepsAnExistingPage(t *testing.T) {
+	m := siteMachine()
+	in := siteInputs(map[string]any{"upstream": "folder", "https": false})
+	p, err := plan(t, "site", in, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page, conf *Change
+	for i, c := range p.Changes {
+		switch c.Path {
+		case "/var/www/app.example.com/index.html":
+			page = &p.Changes[i]
+		case siteConf:
+			conf = &p.Changes[i]
+		}
+	}
+	if page == nil || conf == nil || !strings.Contains(conf.Content, "root /var/www/app.example.com;") ||
+		strings.Contains(conf.Content, "proxy_pass") || slices.Contains(kinds(p), StepCertbotCert) {
+		t.Fatalf("static plan %v", kinds(p))
+	}
+	m.files["/var/www/app.example.com/index.html"] = "mine"
+	again, _ := plan(t, "site", in, m)
+	for _, c := range again.Changes {
+		if strings.HasSuffix(c.Path, "index.html") {
+			t.Fatal("an existing page must never be replaced")
+		}
+	}
+}
+
+func TestSiteRemove(t *testing.T) {
+	m := siteMachine()
+	vhost, err := RenderVhost("site", SiteSettings{Domain: "app.example.com", Upstream: UpstreamPort, Port: 3000, MaxUploadMB: 10, Enabled: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.files[siteConf] = vhost
+	m.links[siteLink] = siteConf
+	m.files[siteCert] = testCert(t, "app.example.com")
+	p, err := plan(t, "site-remove", map[string]any{"domain": "app.example.com", "delete_cert": true}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []StepKind{StepFileUnlink, StepFileRemove, StepNginxTest, StepNginxReload, StepCertbotDelete}
+	if got := kinds(p); !slices.Equal(got, want) {
+		t.Fatalf("kinds %v", got)
+	}
+
+	m.files[siteConf] = "server { server_name app.example.com; }\n"
+	var blocked *BlockedError
+	if _, err := plan(t, "site-remove", map[string]any{"domain": "app.example.com"}, m); !errors.As(err, &blocked) {
+		t.Fatalf("foreign vhost must not be deleted: %v", err)
+	}
+}
+
+func TestApplyCertbotTriesStagingFirstAndChecksTheSite(t *testing.T) {
+	rec := &recorder{status: 200}
+	a := &Applier{Exec: rec, Probe: siteMachine()}
+	c := Change{Kind: StepCertbotCert, Domain: "app.example.com", Domains: []string{"app.example.com", "www.app.example.com"}, Path: acmeWebroot}
+	undo, err := a.Apply(context.Background(), c, io.Discard)
+	if err != nil || undo.Kind != undoCertDelete || len(rec.argv) != 2 {
+		t.Fatalf("%v %+v %v", err, undo, rec.argv)
+	}
+	if !slices.Contains(rec.argv[0], "--dry-run") || slices.Contains(rec.argv[1], "--dry-run") ||
+		strings.Count(strings.Join(rec.argv[1], " "), "--domain") != 2 {
+		t.Fatalf("argv %v", rec.argv)
+	}
+
+	c.Expand = true
+	if undo, _ := a.Apply(context.Background(), c, io.Discard); undo.Kind != undoNone {
+		t.Fatalf("an expanded certificate must be kept on undo: %+v", undo)
+	}
+
+	check := Change{Kind: StepHTTPCheck, URL: "https://app.example.com/", ConnectTo: "127.0.0.1"}
+	rec.status = 404
+	if _, err := a.Apply(context.Background(), check, io.Discard); err != nil {
+		t.Fatalf("a 404 is the app answering: %v", err)
+	}
+	rec.status = 502
+	if _, err := a.Apply(context.Background(), check, io.Discard); err == nil || !strings.Contains(err.Error(), "isn't answering") {
+		t.Fatalf("502: %v", err)
+	}
+}
+
+func TestApplyUnlinkOnlyRemovesLinks(t *testing.T) {
+	m := siteMachine()
+	m.links[siteLink] = siteConf
+	rec := &recorder{}
+	a := &Applier{Exec: rec, Probe: m}
+	undo, err := a.Apply(context.Background(), Change{Kind: StepFileUnlink, Path: siteLink, Target: siteConf}, io.Discard)
+	if err != nil || undo.Kind != undoSymlinkCreate || undo.Target != siteConf {
+		t.Fatalf("%v %+v", err, undo)
+	}
+	m.links[siteLink] = "" // a regular file
+	if _, err := a.Apply(context.Background(), Change{Kind: StepFileUnlink, Path: siteLink}, io.Discard); err == nil {
+		t.Fatal("a regular file must not be removed as a link")
+	}
+}
+
+func TestValidAddressAndServerNames(t *testing.T) {
+	for s, want := range map[string]bool{
+		"10.0.0.5:8080": true, "backend.internal:3000": true, "[2001:db8::1]:80": true,
+		"10.0.0.5": false, "host:0": false, "host:080": false, "a b:80": false, ":80": false, "host:99999": false,
+	} {
+		if ValidAddress(s) != want {
+			t.Errorf("%q: want %v", s, want)
+		}
+	}
+	conf := "server {\n  server_name a.com www.a.com;\n  # server_name b.com;\n  server_names_hash_bucket_size 64;\n}\n"
+	if got := ServerNames(conf); !slices.Equal(got, []string{"a.com", "www.a.com"}) {
+		t.Fatalf("names %v", got)
+	}
+}

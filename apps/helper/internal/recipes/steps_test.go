@@ -357,8 +357,8 @@ func (r *recorder) Chmod(p string, m fs.FileMode) error {
 	r.argv = append(r.argv, []string{"chmod", p, m.String()})
 	return nil
 }
-func (r *recorder) HTTPStatus(_ context.Context, url string) (int, error) {
-	r.argv = append(r.argv, []string{"get", url})
+func (r *recorder) HTTPStatus(_ context.Context, url, connectTo string, _ bool) (int, error) {
+	r.argv = append(r.argv, []string{"get", url, connectTo})
 	return r.status, nil
 }
 

@@ -50,8 +50,9 @@ type Executor interface {
 	// Chmod sets a folder's mode; a symlink is refused, not followed.
 	Chmod(path string, mode fs.FileMode) error
 	// HTTPStatus fetches url once (no redirects followed) and returns the
-	// status code.
-	HTTPStatus(ctx context.Context, url string) (int, error)
+	// status code. A connectTo address replaces the URL's DNS answer; the
+	// certificate is still checked for the URL's name unless insecure.
+	HTTPStatus(ctx context.Context, url, connectTo string, insecure bool) (int, error)
 }
 
 // Undo reverses one applied change. It is recorded in the change journal
@@ -72,6 +73,8 @@ type Undo struct {
 	Hostname string      `json:"hostname,omitempty"`
 	// Settings are kernel settings to put back (sysctl.restore).
 	Settings map[string]string `json:"settings,omitempty"`
+	// Target is what a removed link pointed at (symlink.create).
+	Target string `json:"target,omitempty"`
 }
 
 // The undo kinds. They are the reverse operations of the step kinds and are

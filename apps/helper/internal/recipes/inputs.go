@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	// The zone list built into the helper: minimal images (Ubuntu 22.04's
@@ -50,11 +52,14 @@ const (
 	InputSSHKey InputType = "sshkey"
 	// InputIdentifier is a database or database account name.
 	InputIdentifier InputType = "identifier"
+	// InputAddress is another machine's host:port (an IPv6 host in
+	// brackets), for a site that forwards to it. Empty means not given.
+	InputAddress InputType = "address"
 )
 
 // optionalWhenEmpty are the types whose empty value means "not given"
 // rather than "missing": they never have defaults.
-var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey}
+var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress}
 
 // EmptyMeansNotGiven reports whether an empty value is allowed and means
 // "not given" (a password or key), so a form without one is still complete.
@@ -221,6 +226,15 @@ func (in *Input) Coerce(raw any) (any, error) {
 			out = append(out, s)
 		}
 		return out, nil
+	case InputAddress:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		if s != "" && !ValidAddress(s) {
+			return nil, errors.New("must be host:port, like 10.0.0.5:8080 or backend.internal:3000")
+		}
+		return s, nil
 	case InputPort:
 		n, err := asInt(raw)
 		if err != nil {
@@ -349,4 +363,20 @@ func (r *Recipe) Redact(given map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// ValidAddress reports whether s is host:port with a host name, an IPv4
+// address or a bracketed IPv6 address, and a port from 1 to 65535.
+func ValidAddress(s string) bool {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil || host == "" {
+		return false
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return true
+	}
+	return len(host) <= maxHostnameLength && hostnamePattern.MatchString(host)
 }
