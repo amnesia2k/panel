@@ -338,8 +338,8 @@ func (a *Applier) writeFile(ctx context.Context, c Change, owner string, out io.
 // service stopped.
 func (a *Applier) reload(ctx context.Context, u Undo, out io.Writer) error {
 	if u.Unit == sshUnit {
-		if err := a.Exec.Run(ctx, []string{sshdBin, "-t"}, out); err != nil {
-			return fmt.Errorf("sshd -t rejected the settings: %w", err)
+		if err := a.checkSSHConfig(ctx, out); err != nil {
+			return err
 		}
 	}
 	// A reload with a broken config keeps the old one running, but a later

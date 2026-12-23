@@ -174,11 +174,27 @@ func joinPorts(ports []int) string {
 // restartSSHSocket applies a port change on socket-activated SSH: the
 // generator turns sshd_config's ports into ssh.socket's on daemon-reload.
 func (a *Applier) restartSSHSocket(ctx context.Context, out io.Writer) error {
-	if err := a.Exec.Run(ctx, []string{sshdBin, "-t"}, out); err != nil {
-		return fmt.Errorf("sshd -t rejected the settings: %w", err)
+	if err := a.checkSSHConfig(ctx, out); err != nil {
+		return err
 	}
 	if err := a.Exec.Run(ctx, []string{systemctl, "daemon-reload"}, out); err != nil {
 		return err
 	}
 	return a.Exec.Run(ctx, []string{systemctl, "restart", sshSocket}, out)
+}
+
+// sshdRunDir is sshd's privilege separation folder. ssh.service creates it
+// at start, so on socket-activated SSH (Ubuntu 24.04+) it is missing until
+// the first connection after a boot, and `sshd -t` fails without it.
+const sshdRunDir = "/run/sshd"
+
+// checkSSHConfig runs `sshd -t` so broken settings are never loaded.
+func (a *Applier) checkSSHConfig(ctx context.Context, out io.Writer) error {
+	if err := a.Exec.MakeDir(sshdRunDir, 0o755, ""); err != nil {
+		return err
+	}
+	if err := a.Exec.Run(ctx, []string{sshdBin, "-t"}, out); err != nil {
+		return fmt.Errorf("sshd -t rejected the settings: %w", err)
+	}
+	return nil
 }
