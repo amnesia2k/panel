@@ -56,6 +56,16 @@ the guide for the stack you are touching.
     decorators (`@Public()`, `@MinRole()`, `@CurrentSession()`) are in
     `common/decorators/`.
 
+- **Every screen ships its how-to guide.** Panel exists to make server
+  setup easy for people who don't know the commands. Each page, card and
+  recipe has a folded "Need help?" guide (`components/help/help-guide.tsx`):
+  exact commands with copy buttons, sample output for success and failure,
+  Windows and macOS/Linux steps where the user's own computer is involved,
+  and a warning before anything risky. Recipe guides live in
+  `features/setup/guides/` and a test fails when a recipe has none. Write
+  the guide in the same change as the feature, and never give casually
+  destructive advice for a server that may be in production.
+
 ## Read next
 
 | You are working on | Read |
