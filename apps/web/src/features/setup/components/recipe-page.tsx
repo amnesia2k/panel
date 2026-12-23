@@ -13,6 +13,7 @@ import { initialValues, toInputs, type FieldValue, type FormValues } from "../re
 import type { RecipeDetail, RecipeInputs, RecipePlan } from "../setup-contracts";
 import { useApplyRecipe, usePlanRecipe, useRecipe } from "../setup-hooks";
 import { ADMIN_USER_RECIPE } from "../setup-labels";
+import { RecipeGuide } from "../guides/recipe-guides";
 import { PlanPreview } from "./plan-preview";
 import { RecipeField } from "./recipe-field";
 
@@ -125,6 +126,8 @@ function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
         <p className="text-sm text-muted-foreground">{recipe.description}</p>
         {lastInputs ? <p className="mt-1 text-xs text-muted-foreground">The form shows the settings you last applied.</p> : null}
       </div>
+
+      <RecipeGuide recipeId={recipe.id} values={values} />
 
       <Panel>
         <PanelHeader title="Settings" />

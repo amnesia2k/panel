@@ -1,5 +1,6 @@
 import { RotateCw } from "lucide-react";
 import { useState } from "react";
+import { Command, HelpGuide, Note } from "@/components/help/help-guide";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/auth-hooks";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
@@ -71,6 +72,7 @@ export function RebootNotice() {
           </Button>
         </div>
       ) : null}
+      {!reboot.isSuccess ? <RestartGuide /> : null}
       {error ? (
         <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
           {error}
@@ -86,5 +88,29 @@ export function RebootNotice() {
         }}
       />
     </div>
+  );
+}
+
+/** What a restart does to what runs here, so the decision is an informed one. */
+function RestartGuide() {
+  return (
+    <HelpGuide title="What happens during a restart, and is it urgent?">
+      <p>
+        Updates are already installed, but the running system still uses the old files until it restarts. For a kernel
+        security fix that means the server stays exposed until then, so restart within a few days, at a quiet time.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>The server is unreachable for one to two minutes. Websites and APIs on it are down for that time.</li>
+        <li>Open SSH sessions are cut off; this page reconnects when the panel is back.</li>
+        <li>
+          Everything set to start at boot comes back by itself: Nginx, databases, Docker containers with a restart policy
+          (<code>restart: unless-stopped</code> or <code>always</code>), and PM2 apps you saved with <code>pm2 save</code>.
+        </li>
+        <li>Things you started by hand (a script in a terminal, a container without a restart policy) don't come back.</li>
+      </ul>
+      <Note>Not sure what would come back? Before restarting, check from an SSH session:</Note>
+      <Command label="Containers and their restart policy:" text={"docker ps --format '{{.Names}}: {{.Status}}' && docker inspect -f '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' $(docker ps -q)"} />
+      <Command label="PM2 apps (run pm2 save if the list is what you want back):" text="pm2 ls" />
+    </HelpGuide>
   );
 }

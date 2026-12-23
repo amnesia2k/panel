@@ -3,7 +3,7 @@ import { TextField } from "@/components/ui/text-field";
 import type { FieldValue } from "../recipe-form";
 import type { RecipeInput } from "../setup-contracts";
 import { PasswordField } from "./password-field";
-import { SshKeyHelp } from "./ssh-key-help";
+import { SshKeyGuide } from "../guides/ssh-key-guide";
 
 interface RecipeFieldProps {
   input: RecipeInput;
@@ -154,7 +154,7 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
             </p>
           ) : null}
           {error ? <p className="text-xs text-danger">{error}</p> : null}
-          <SshKeyHelp username={username} />
+          <SshKeyGuide username={username} />
         </div>
       );
     case "timezone":
