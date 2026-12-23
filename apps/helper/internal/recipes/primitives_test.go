@@ -16,6 +16,7 @@ type webMachine struct {
 	dir   map[string]DirInfo
 	dns   map[string][]string
 	mine  []string
+	ports []ListeningPort
 }
 
 func newWebMachine() *webMachine {
@@ -31,7 +32,8 @@ func (m *webMachine) DirInfo(_ context.Context, p string) (DirInfo, error) { ret
 func (m *webMachine) LookupHost(_ context.Context, d string) ([]string, error) {
 	return m.dns[d], nil
 }
-func (m *webMachine) PublicAddresses(context.Context) ([]string, error) { return m.mine, nil }
+func (m *webMachine) PublicAddresses(context.Context) ([]string, error)  { return m.mine, nil }
+func (m *webMachine) Listening(context.Context) ([]ListeningPort, error) { return m.ports, nil }
 
 func planYAML(t *testing.T, src string, inputs map[string]any, m Prober) (*Plan, error) {
 	t.Helper()

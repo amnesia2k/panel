@@ -44,7 +44,7 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 func settings(s recipes.SiteSettings) *protocol.SiteSettings {
 	out := &protocol.SiteSettings{
 		Domain: s.Domain, Www: s.WWW, Upstream: protocol.SiteSettingsUpstream(s.Upstream), Https: s.HTTPS,
-		Websocket: s.WebSocket, MaxUploadMb: s.MaxUploadMB, Enabled: s.Enabled,
+		Websocket: s.WebSocket, MaxUploadMb: s.MaxUploadMB, Enabled: s.Enabled, Compress: s.Compress,
 	}
 	if s.Port != 0 {
 		out.Port = &s.Port

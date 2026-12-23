@@ -1,7 +1,10 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Database,
+  GitBranch,
+  Hammer,
   FileText,
   HardDrive,
   KeyRound,
@@ -9,6 +12,7 @@ import {
   Lock,
   Package,
   Power,
+  Rocket,
   Search,
   Server,
   Shield,
@@ -54,6 +58,15 @@ const KIND_ICON: Readonly<Record<string, ReactNode>> = {
   "certbot.cert": <Lock aria-hidden className="h-4 w-4" />,
   "certbot.delete": <Trash2 aria-hidden className="h-4 w-4" />,
   "http.check": <Search aria-hidden className="h-4 w-4" />,
+  "git.credentials": <KeyRound aria-hidden className="h-4 w-4" />,
+  "app.node": <Package aria-hidden className="h-4 w-4" />,
+  "app.sync": <GitBranch aria-hidden className="h-4 w-4" />,
+  "app.build": <Hammer aria-hidden className="h-4 w-4" />,
+  "app.migrate": <Database aria-hidden className="h-4 w-4" />,
+  "app.start": <Rocket aria-hidden className="h-4 w-4" />,
+  "app.check": <Search aria-hidden className="h-4 w-4" />,
+  "app.stop": <Power aria-hidden className="h-4 w-4" />,
+  "app.delete-files": <Trash2 aria-hidden className="h-4 w-4" />,
 };
 
 /** Changes that write a file, whose content the preview shows as a diff. */
@@ -67,6 +80,12 @@ interface PlanPreviewProps {
 export function PlanPreview({ plan }: PlanPreviewProps) {
   return (
     <div className="flex flex-col gap-4">
+      {(plan.warnings ?? []).map((warning) => (
+        <p key={warning} role="alert" className="flex items-start gap-2 rounded-md bg-amber-soft px-3 py-2 text-sm">
+          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-amber-strong" />
+          {warning}
+        </p>
+      ))}
       {plan.changes.length === 0 ? (
         <p className="flex items-center gap-2 text-sm">
           <CheckCircle2 aria-hidden className="h-4 w-4 text-signal-strong" />

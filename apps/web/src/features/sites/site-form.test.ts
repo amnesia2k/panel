@@ -3,8 +3,8 @@ import { daysLeft, isSiteFieldHidden, siteInputs } from "./site-form";
 
 describe("site form", () => {
   it("turns stored settings into the recipe's inputs", () => {
-    const inputs = siteInputs({ domain: "a.example.com", www: true, upstream: "folder", https: true, websocket: false, maxUploadMb: 50, enabled: true });
-    expect(inputs).toMatchObject({ domain: "a.example.com", upstream: "folder", port: 3000, address: "", max_upload: 50, staging: false });
+    const inputs = siteInputs({ domain: "a.example.com", www: true, upstream: "folder", https: true, websocket: false, maxUploadMb: 50, enabled: true, compress: false });
+    expect(inputs).toMatchObject({ domain: "a.example.com", upstream: "folder", port: 3000, address: "", max_upload: 50, staging: false, compress: false });
   });
 
   it("hides fields the chosen kind doesn't use", () => {

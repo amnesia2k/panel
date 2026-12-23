@@ -338,3 +338,61 @@ func TestListSitesShowsManagedAndOtherSites(t *testing.T) {
 		t.Fatalf("no nginx: %s", layout)
 	}
 }
+
+func TestSiteCompressesTextWhenAsked(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		p, err := plan(t, "site", siteInputs(map[string]any{"https": false, "compress": on}), siteMachine())
+		if err != nil {
+			t.Fatal(err)
+		}
+		vhost := p.Changes[slices.IndexFunc(p.Changes, func(c Change) bool { return c.Path == siteConf })].Content
+		if strings.Contains(vhost, "gzip on;") != on {
+			t.Fatalf("compress %v:\n%s", on, vhost)
+		}
+		if on && strings.Contains(vhost, "text/html") {
+			t.Fatal("text/html is always compressed; listing it makes nginx -t warn")
+		}
+		if meta, _ := ParseSiteMeta(vhost); meta.Compress != on {
+			t.Fatalf("settings line: %+v", meta)
+		}
+	}
+}
+
+func TestSiteRefusesWhenAnotherProgramHoldsPort80(t *testing.T) {
+	m := siteMachine()
+	m.ports = []ListeningPort{{Port: 80, Address: "0.0.0.0", Program: "apache2"}, {Port: 3000, Address: "127.0.0.1", Program: "node"}}
+	_, err := plan(t, "site", siteInputs(nil), m)
+	var blocked *BlockedError
+	if !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "apache2 already listens on port 80") {
+		t.Fatalf("want blocked by apache2, got %v", err)
+	}
+
+	m.ports[0].Program = "nginx"
+	if _, err := plan(t, "site", siteInputs(nil), m); err != nil {
+		t.Fatalf("Nginx on 80 is expected: %v", err)
+	}
+}
+
+func TestSiteWarnsWhenNothingListensOnTheAppPort(t *testing.T) {
+	m := siteMachine()
+	p, err := plan(t, "site", siteInputs(nil), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "Nothing listens on port 3000") {
+		t.Fatalf("warnings: %v", p.Warnings)
+	}
+	hash := p.Hash()
+
+	m.ports = []ListeningPort{{Port: 3000, Address: "127.0.0.1", Program: "node"}}
+	p, err = plan(t, "site", siteInputs(nil), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Warnings) != 0 {
+		t.Fatalf("warnings: %v", p.Warnings)
+	}
+	if p.Hash() != hash {
+		t.Fatal("a warning must not change the plan's hash: starting the app between preview and apply is fine")
+	}
+}

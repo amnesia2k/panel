@@ -15,6 +15,7 @@ export const siteSettingsSchema = z.object({
   maxUploadMb: z.number().int(),
   enabled: z.boolean(),
   staging: z.boolean().optional(),
+  compress: z.boolean(),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 

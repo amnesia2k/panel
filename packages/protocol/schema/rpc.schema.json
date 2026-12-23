@@ -193,7 +193,8 @@
         "https",
         "websocket",
         "maxUploadMb",
-        "enabled"
+        "enabled",
+        "compress"
       ],
       "properties": {
         "domain": {
@@ -230,6 +231,10 @@
         },
         "staging": {
           "type": "boolean"
+        },
+        "compress": {
+          "type": "boolean",
+          "description": "gzip for text answers."
         }
       }
     },
@@ -892,6 +897,13 @@
         },
         "unchanged": {
           "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "description": "Worth reading before applying, but they don't stop it (such as a site whose app isn't running yet).",
           "items": {
             "type": "string"
           }

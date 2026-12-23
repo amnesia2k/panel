@@ -15,7 +15,7 @@ import (
 var siteInputTypes = map[string]InputType{
 	"domain": InputHostname, "www": InputBool, "upstream": InputChoice, "port": InputPort,
 	"address": InputAddress, "https": InputBool, "websocket": InputBool, "max_upload": InputInteger,
-	"enabled": InputBool, "staging": InputBool,
+	"enabled": InputBool, "staging": InputBool, "compress": InputBool,
 }
 
 // siteRemoveInputTypes are site-remove's inputs.
@@ -59,7 +59,7 @@ func (pl *planner) siteSettings() (SiteSettings, error) {
 	s := SiteSettings{
 		Domain: v["domain"].(string), WWW: v["www"].(bool), Upstream: v["upstream"].(string),
 		HTTPS: v["https"].(bool), WebSocket: v["websocket"].(bool), MaxUploadMB: v["max_upload"].(int),
-		Enabled: v["enabled"].(bool), Staging: v["staging"].(bool),
+		Enabled: v["enabled"].(bool), Staging: v["staging"].(bool), Compress: v["compress"].(bool),
 	}
 	var errs InputErrors
 	if !strings.Contains(s.Domain, ".") || strings.ToLower(s.Domain) != s.Domain || strings.HasPrefix(s.Domain, "www.") {
@@ -131,6 +131,11 @@ func (pl *planner) site(Step) error {
 	}
 	if err := pl.siteOwnership(s, layout); err != nil {
 		return err
+	}
+	if s.Enabled {
+		if err := pl.sitePorts(s); err != nil {
+			return err
+		}
 	}
 	if s.HTTPS && s.Enabled {
 		for _, name := range s.Names() {
@@ -258,6 +263,32 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+// webPorts are the ports Nginx must answer on for a site.
+var webPorts = []int{80, 443}
+
+// sitePorts refuses when another program holds port 80 or 443 (Nginx
+// couldn't answer there), and warns when nothing listens on the app's
+// port: the check at the end would get 502 and undo the site.
+func (pl *planner) sitePorts(s SiteSettings) error {
+	ports, err := pl.probe.Listening(pl.ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range ports {
+		// An unknown program can't be told apart from Nginx: let nginx -t and the check decide.
+		if slices.Contains(webPorts, p.Port) && p.Program != "" && p.Program != "nginx" {
+			return &BlockedError{Reason: fmt.Sprintf("%s already listens on port %d, so Nginx can't answer there. "+
+				"If %s serves other sites, keep it and set this domain up there instead; the panel won't stop it for you.",
+				p.Program, p.Port, p.Program)}
+		}
+	}
+	if s.Upstream == UpstreamPort && !slices.ContainsFunc(ports, func(p ListeningPort) bool { return p.Port == s.Port }) {
+		pl.warn(fmt.Sprintf("Nothing listens on port %d yet. Start the app first: until it runs, visitors get "+
+			"\"502 Bad Gateway\", and the check at the end of this job fails and undoes the site.", s.Port))
 	}
 	return nil
 }

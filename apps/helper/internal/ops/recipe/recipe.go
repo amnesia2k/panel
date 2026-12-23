@@ -165,6 +165,7 @@ func (s *Service) Plan(ctx context.Context, _ rpc.Caller, p protocol.RecipePlanP
 	out.State = protocol.RecipeState(plan.State())
 	out.PlanHash = plan.Hash()
 	out.Unchanged = append(out.Unchanged, plan.Unchanged...)
+	out.Warnings = plan.Warnings
 	for _, c := range plan.Changes {
 		out.Changes = append(out.Changes, toProtocolChange(c))
 	}

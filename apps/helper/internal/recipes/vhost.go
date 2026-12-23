@@ -47,6 +47,9 @@ type SiteSettings struct {
 	MaxUploadMB int    `json:"maxUploadMb"`
 	Enabled     bool   `json:"enabled"`
 	Staging     bool   `json:"staging,omitempty"`
+	// Compress is omitted when off, so sites made before it existed keep
+	// the same settings line and show no change.
+	Compress bool `json:"compress,omitempty"`
 }
 
 // Names are the host names the site answers to, the canonical one first.
@@ -136,6 +139,9 @@ func writeTLS(b *strings.Builder, live string) {
 // the static folder.
 func writeBody(b *strings.Builder, s SiteSettings) {
 	fmt.Fprintf(b, "    client_max_body_size %dm;\n\n", s.MaxUploadMB)
+	if s.Compress {
+		writeGzip(b)
+	}
 	if s.Upstream == UpstreamFolder {
 		fmt.Fprintf(b, "    root %s;\n    index index.html;\n\n    location / {\n        try_files $uri $uri/ =404;\n    }\n", s.Root())
 		return
@@ -162,6 +168,14 @@ func writeBody(b *strings.Builder, s SiteSettings) {
 		b.WriteString("        proxy_set_header Connection \"\";\n")
 	}
 	b.WriteString("    }\n")
+}
+
+// writeGzip compresses text answers. text/html is always compressed once
+// gzip is on (listing it makes nginx -t warn). Small answers aren't worth
+// it, and "proxied any" compresses the app's answers too.
+func writeGzip(b *strings.Builder) {
+	b.WriteString("    gzip on;\n    gzip_vary on;\n    gzip_proxied any;\n    gzip_comp_level 5;\n    gzip_min_length 1024;\n")
+	b.WriteString("    gzip_types text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml;\n\n")
 }
 
 // siteMaps is the http-level map the WebSocket headers use.

@@ -224,9 +224,13 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Site model: domains, upstream type (local port, remote ip:port, static folder), options, certificate, state. Changed from the plan: no SQLite table. A site is the `site` recipe applied to a domain, and its record is a `# panel-site: {json}` line in its own vhost file, so the list can never disagree with what Nginx serves (`sites.list`, `GET /sites`). The app and Docker-container upstreams come with Apps
 - [x] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
 - [ ] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
-  - [x] Domain, www redirect, upstream (port, address, folder), HTTPS on by default, WebSocket, upload size, on/off, staging certificate; fields that don't apply are hidden. Still to do: the live port and container list, gzip, basic auth, extra domains
+  - [x] Domain, www redirect, upstream (port, address, folder), HTTPS on by default, WebSocket, upload size, on/off, staging certificate; fields that don't apply are hidden
+  - [x] gzip (`compress`, on by default for new sites; existing sites keep their settings line and show no change)
+  - [x] Ports in use (`system.ports`, `ss -ltnp`) shown next to the Sites and Apps forms. Running containers show up there as `docker-proxy`
+  - [ ] Basic auth, extra domains
 - [ ] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)
-  - [x] Nginx installed (the Sites page links the Web server recipe), DNS points here (`dns.check`, also for www), no unmanaged vhost already serves the domain. Still to do: nothing else on 80/443, upstream reachable
+  - [x] Nginx installed (the Sites page links the Web server recipe), DNS points here (`dns.check`, also for www), no unmanaged vhost already serves the domain
+  - [x] Nothing else on 80/443 (blocked, naming the program; the panel never stops it), upstream reachable (a plan warning, shown in the preview and kept out of the plan hash: the check at the end would otherwise fail and undo the site)
 - [x] Templates: HTTP-only vhost with ACME challenge location; full vhost with HTTPS, redirect, proxy headers (`Host`, `X-Forwarded-*`), WebSocket upgrade headers, sensible TLS settings
 - [x] Flow: write HTTP vhost in `sites-available` → symlink to `sites-enabled` → test → reload → staging dry-run → real certificate → write HTTPS vhost → test → reload → verify over HTTPS
 - [ ] Site actions: enable/disable, edit (re-plan + diff), delete (keep or remove certificate and web root), renew certificate now

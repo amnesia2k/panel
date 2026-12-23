@@ -96,6 +96,10 @@ export interface SiteSettings {
   maxUploadMb: number;
   enabled: boolean;
   staging?: boolean;
+  /**
+   * gzip for text answers.
+   */
+  compress: boolean;
 }
 
 export interface SiteCertificate {
@@ -416,6 +420,10 @@ export interface RecipePlanResult {
   state: RecipeState;
   changes: RecipeChange[];
   unchanged: string[];
+  /**
+   * Worth reading before applying, but they don't stop it (such as a site whose app isn't running yet).
+   */
+  warnings?: string[];
   /**
    * Rejected inputs, one per field. When not empty, changes and unchanged are empty.
    */

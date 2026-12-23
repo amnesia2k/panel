@@ -85,6 +85,7 @@ export const recipePlanSchema = z.object({
   state: z.enum(RECIPE_STATES),
   changes: z.array(recipeChangeSchema),
   unchanged: z.array(z.string()),
+  warnings: z.array(z.string()).optional(),
   inputErrors: z.array(z.object({ field: z.string(), message: z.string() })),
   planHash: z.string(),
   /** Why it can't run on this server as it is; changes is empty then. */

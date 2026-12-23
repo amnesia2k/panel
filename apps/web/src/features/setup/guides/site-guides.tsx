@@ -71,6 +71,10 @@ export function SiteGuide({ host, values }: GuideContext) {
           <strong>WebSocket support</strong>: keep it on unless you know the app doesn't need it.
         </li>
         <li>
+          <strong>Compress text (gzip)</strong>: pages, CSS, JavaScript and JSON travel compressed, often 3 to 5 times
+          smaller. Keep it on unless your app already compresses its answers itself.
+        </li>
+        <li>
           <strong>Largest upload</strong>: raise it if users upload files bigger than {String(values.max_upload ?? 10)} MB.
         </li>
         <li>
@@ -90,6 +94,16 @@ export function SiteGuide({ host, values }: GuideContext) {
 
       <GuideHeading>When it doesn't work</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>"Nothing listens on port {port} yet"</strong> in the preview: the app isn't running. Start it (Apps, or{" "}
+          <code>pm2 ls</code>) and press Check again, or the check at the end fails and the site is undone.
+        </li>
+        <li>
+          <strong>"apache2 already listens on port 80"</strong> (or another program): only one program can answer on ports 80
+          and 443. Find out what it serves before changing anything:
+          <Command text="sudo ss -ltnp '( sport = :80 or sport = :443 )'" />
+          <span>If it serves other sites, keep it running and set this domain up in that program instead.</span>
+        </li>
         <li>
           <strong>The certificate step fails</strong> with "Timeout during connect" or "unauthorized": Let's Encrypt couldn't
           reach this server for {domain}. Check the DNS record above, and the cloud provider's firewall for port 80.

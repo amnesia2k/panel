@@ -18,6 +18,7 @@ export function siteInputs(s: SiteSettings): Record<string, unknown> {
     max_upload: s.maxUploadMb,
     enabled: s.enabled,
     staging: s.staging ?? false,
+    compress: s.compress,
   };
 }
 

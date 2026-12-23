@@ -730,6 +730,10 @@ type RecipePlanResult struct {
 
 	// Unchanged corresponds to the JSON schema field "unchanged".
 	Unchanged []string `json:"unchanged"`
+
+	// Worth reading before applying, but they don't stop it (such as a site whose app
+	// isn't running yet).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type RecipeState string
@@ -936,6 +940,9 @@ type SiteEntry struct {
 type SiteSettings struct {
 	// Address corresponds to the JSON schema field "address".
 	Address *string `json:"address,omitempty"`
+
+	// gzip for text answers.
+	Compress bool `json:"compress"`
 
 	// Domain corresponds to the JSON schema field "domain".
 	Domain string `json:"domain"`

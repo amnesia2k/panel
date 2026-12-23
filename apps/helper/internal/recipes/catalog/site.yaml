@@ -38,6 +38,11 @@ inputs:
     help: Needed by apps with live updates (Socket.IO, Next.js dev, chat). Harmless otherwise.
     type: bool
     default: true
+  - name: compress
+    label: Compress text (gzip)
+    help: Sends pages, CSS, JavaScript and JSON compressed, so they load faster. Images and videos are already compressed.
+    type: bool
+    default: true
   - name: max_upload
     label: Largest upload (MB)
     help: Bigger requests are refused by Nginx with "413 Request Entity Too Large".

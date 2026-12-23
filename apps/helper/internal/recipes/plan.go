@@ -95,6 +95,9 @@ type Plan struct {
 	RecipeID  string
 	Changes   []Change
 	Unchanged []string
+	// Warnings are worth reading before applying, but don't stop it. Not
+	// in the hash: they describe the server, they aren't changes to it.
+	Warnings []string
 }
 
 // State is how much of a recipe the machine already matches.
@@ -240,6 +243,8 @@ func (pl *planner) step(s Step) error {
 
 func (pl *planner) change(c Change)    { pl.plan.Changes = append(pl.plan.Changes, c) }
 func (pl *planner) unchanged(s string) { pl.plan.Unchanged = append(pl.plan.Unchanged, s) }
+
+func (pl *planner) warn(s string) { pl.plan.Warnings = append(pl.plan.Warnings, s) }
 
 func (pl *planner) packages() (map[string]bool, error) {
 	if pl.installed == nil {
