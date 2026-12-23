@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	// The zone list built into the helper: minimal images (Ubuntu 22.04's
+	// container image, some VPS images) have no /usr/share/zoneinfo until
+	// the timezone recipe installs tzdata, and the name must still validate.
+	_ "time/tzdata"
 	"unicode"
 	"unicode/utf8"
 )

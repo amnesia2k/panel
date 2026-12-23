@@ -93,6 +93,7 @@ func (e SystemExecutor) Download(ctx context.Context, url, want string, size int
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("download %s: %s", url, res.Status)
 	}
+	// #nosec G304 -- dest is the job's own folder plus the base name of a URL from a release table.
 	f, err := os.OpenFile(e.Root+dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err

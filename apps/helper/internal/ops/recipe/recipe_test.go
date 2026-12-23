@@ -21,7 +21,7 @@ type countingProber struct {
 
 func (p *countingProber) InstalledPackages(context.Context) (map[string]bool, error) {
 	p.packageReads++
-	return map[string]bool{"git": true, "curl": true, "ca-certificates": true, "unzip": true, "htop": true, "jq": true}, nil
+	return map[string]bool{"git": true, "curl": true, "ca-certificates": true, "unzip": true, "htop": true, "jq": true, "tzdata": true}, nil
 }
 func (p *countingProber) Timezone(context.Context) (string, error) { return "Etc/UTC", nil }
 func (p *countingProber) ReadFile(context.Context, string) ([]byte, fs.FileMode, bool, error) {

@@ -129,7 +129,12 @@ check "the PostgreSQL account logs in over TCP" sh -c "docker exec -e PGPASSWORD
 applied admin mariadb '{}' >/dev/null
 applied admin mariadb-database '{"database":"shop","user":"shop","password":"db test password 2"}' >/dev/null
 check "the MariaDB account logs in" sh -c "docker exec $NAME mariadb -ushop '-pdb test password 2' shop -NBe 'select 1' | grep -qx 1"
-applied admin redis '{}' >/dev/null
+# The test image already runs redis-server (the "server in use" fixture), so
+# nothing-to-do is the right answer there; a bare image installs it.
+case "$(api run admin redis '{}')" in
+  succeeded*|nothing-to-do*) echo "redis applied or already there ✓" ;;
+  *) echo "redis ✗"; exit 1 ;;
+esac
 check "Redis answers" sh -c "docker exec $NAME redis-cli ping | grep -qx PONG"
 for r in node pm2 go postgresql postgres-database mariadb mariadb-database redis; do
   check "$r is done" [ "$(api state admin "$r")" = done ]

@@ -163,7 +163,7 @@ func (pl *planner) step(s Step) error {
 	case StepAptInstall:
 		return pl.apt(s)
 	case StepTimezoneSet:
-		return planTimezone(pl.ctx, pl.plan, s, pl.values, pl.probe)
+		return pl.timezone(s)
 	case StepFileWrite:
 		return pl.file(s)
 	case StepServiceEnable:
@@ -299,29 +299,42 @@ func planApt(plan *Plan, s Step, values Values, installed map[string]bool) {
 	}
 }
 
-func planTimezone(ctx context.Context, plan *Plan, s Step, values Values, probe Prober) error {
-	want, err := Render(s.Timezone, values)
+func (pl *planner) timezone(s Step) error {
+	want, err := Render(s.Timezone, pl.values)
 	if err != nil {
 		return err
 	}
-	current, err := probe.Timezone(ctx)
+	current, err := pl.probe.Timezone(pl.ctx)
 	if err != nil {
 		return err
 	}
 	if sameZone(current, want) {
-		plan.Unchanged = append(plan.Unchanged, "The time zone is already "+want)
+		pl.unchanged("The time zone is already " + want)
 		return nil
+	}
+	// Minimal images (Docker's ubuntu, debian-slim) ship without the zone
+	// files timedatectl links /etc/localtime to. Real servers have them, so
+	// the install only shows up when it is needed.
+	installed, err := pl.packages()
+	if err != nil {
+		return err
+	}
+	if !installed[tzdataPackage] {
+		pl.change(Change{Kind: StepAptInstall, Packages: []string{tzdataPackage}, Summary: "Install " + tzdataPackage + " (the time zone files)"})
 	}
 	from := current
 	if from == "" {
 		from = "an unknown zone"
 	}
-	plan.Changes = append(plan.Changes, Change{
+	pl.change(Change{
 		Kind: s.Kind, Timezone: want, FromTimezone: current,
 		Summary: "Change the time zone from " + from + " to " + want,
 	})
 	return nil
 }
+
+// tzdataPackage holds /usr/share/zoneinfo on Debian and Ubuntu.
+const tzdataPackage = "tzdata"
 
 // utcNames are links to the same zone file; Debian installs link
 // /etc/localtime to Etc/UTC while people type UTC.

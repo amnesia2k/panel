@@ -183,6 +183,15 @@ func TestPlanChoicesPackagesAndTimezone(t *testing.T) {
 	}
 
 	tz, _ := c.Get("timezone")
+	m.zone = "Etc/UTC"
+	plan, _ = MakePlan(context.Background(), tz, map[string]any{"timezone": "Africa/Lagos"}, m)
+	if len(plan.Changes) != 2 || plan.Changes[0].Kind != StepAptInstall || plan.State() != StateTodo {
+		t.Fatalf("no tzdata: %+v", plan.Changes)
+	}
+	m.packages["tzdata"] = true
+	if plan, _ = MakePlan(context.Background(), tz, map[string]any{"timezone": "Africa/Lagos"}, m); len(plan.Changes) != 1 {
+		t.Fatalf("with tzdata: %+v", plan.Changes)
+	}
 	m.zone = "Africa/Lagos"
 	plan, _ = MakePlan(context.Background(), tz, map[string]any{"timezone": "Africa/Lagos"}, m)
 	if plan.State() != StateDone {
