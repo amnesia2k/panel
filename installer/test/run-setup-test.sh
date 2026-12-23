@@ -12,8 +12,8 @@
 #
 # Left out, because a container can't show them working: hostname (Docker
 # owns /etc/hostname and /etc/hosts), swap (it would turn swap on for the
-# host) and applying ssh-hardening (no sshd in the fixture; its plan and
-# guards are checked).
+# host) and applying ssh-hardening (it would cut off the test's own login;
+# its plan and guards are checked). sshd is installed late, for ssh-port.
 set -eu
 
 TARBALL="${1:?usage: run-setup-test.sh <release tarball>}"
@@ -140,6 +140,10 @@ for r in node pm2 go postgresql postgres-database mariadb mariadb-database redis
   check "$r is done" [ "$(api state admin "$r")" = done ]
 done
 check "no database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'db test password' /var/lib/panel"
+# The fixture has no sshd; a real server always does. Installing it here
+# also covers Ubuntu 24.04's socket-activated sshd (ssh.socket).
+box sh -c 'apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends openssh-server >/dev/null'
+check "sshd is installed" box test -x /usr/sbin/sshd
 SSHPORT=$(applied admin ssh-port '{"port":2222}')
 check "sshd listens on 22 and 2222" sh -c "docker exec $NAME sshd -T | grep -c '^port \\(22\\|2222\\)\$' | grep -qx 2"
 check "closing 22 waits for a login on 2222" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin ssh-port '{\"port\":2222,\"close_old\":true}' | grep -q 'Nobody has connected'"
