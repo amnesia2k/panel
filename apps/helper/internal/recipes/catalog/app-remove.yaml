@@ -3,6 +3,7 @@ title: Delete an app
 description: Stop an app and remove it from the panel. Its files are kept unless you choose to delete them.
 group: apps
 instance: true
+no_verify: true
 inputs:
   - name: name
     label: App name
