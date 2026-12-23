@@ -16,6 +16,7 @@ export const RECIPE_INPUT_TYPES = [
   "password",
   "sshkey",
   "identifier",
+  "address",
 ] as const;
 export type RecipeInputType = (typeof RECIPE_INPUT_TYPES)[number];
 

@@ -1,6 +1,7 @@
 package recipes
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
@@ -166,7 +167,7 @@ func (pl *planner) site(Step) error {
 	}
 	write := Step{Kind: StepFileWrite, Path: layout.file, Mode: "0644"}
 	switch {
-	case needCert && !cert.exists:
+	case needCert && !cert.Exists:
 		// No certificate yet, and nginx -t fails on a vhost naming missing
 		// certificate files: serve plain HTTP (and the challenge) first.
 		first, err := RenderVhost(pl.recipe.ID, s, false)
@@ -265,7 +266,11 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 // entry of sites-enabled is. A file it can't read can't be checked, and is
 // skipped: nginx -t still runs before any reload.
 func (pl *planner) readConf(dir, full string) (string, bool) {
-	target, isLink, err := pl.probe.Readlink(pl.ctx, full)
+	return readConf(pl.ctx, pl.probe, dir, full)
+}
+
+func readConf(ctx context.Context, probe Prober, dir, full string) (string, bool) {
+	target, isLink, err := probe.Readlink(ctx, full)
 	if err != nil {
 		return "", false
 	}
@@ -275,7 +280,7 @@ func (pl *planner) readConf(dir, full string) (string, bool) {
 		}
 		full = target
 	}
-	content, _, ok, err := pl.probe.ReadFile(pl.ctx, full)
+	content, _, ok, err := probe.ReadFile(ctx, full)
 	if err != nil || !ok {
 		return "", false
 	}
@@ -384,47 +389,52 @@ func (pl *planner) nginxApply() {
 	pl.change(Change{Kind: StepNginxReload, Unit: nginxUnit, Summary: "Reload Nginx"})
 }
 
-// siteCertificate is what is known of a certificate certbot keeps.
-type siteCertificate struct {
-	exists   bool
-	names    []string
-	notAfter time.Time
+// Certificate is what is known of a certificate certbot keeps.
+type Certificate struct {
+	Exists   bool
+	Names    []string
+	NotAfter time.Time
 }
 
-func (c siteCertificate) covers(names []string) bool {
-	return c.exists && !slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(c.names, n) })
+func (c Certificate) covers(names []string) bool {
+	return c.Exists && !slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(c.Names, n) })
 }
 
-func (pl *planner) certificate(domain string) (siteCertificate, error) {
-	content, _, exists, err := pl.probe.ReadFile(pl.ctx, letsencryptLive+domain+"/cert.pem")
+func (pl *planner) certificate(domain string) (Certificate, error) {
+	return ReadCertificate(pl.ctx, pl.probe, domain)
+}
+
+// ReadCertificate reads the certificate certbot keeps under domain's name.
+func ReadCertificate(ctx context.Context, probe Prober, domain string) (Certificate, error) {
+	content, _, exists, err := probe.ReadFile(ctx, letsencryptLive+domain+"/cert.pem")
 	if err != nil || !exists {
-		return siteCertificate{}, err
+		return Certificate{}, err
 	}
 	return ParseCertificate(content), nil
 }
 
 // ParseCertificate reads the names and expiry of a PEM certificate; one
 // that can't be read counts as missing.
-func ParseCertificate(content []byte) siteCertificate {
+func ParseCertificate(content []byte) Certificate {
 	block, _ := pem.Decode(content)
 	if block == nil {
-		return siteCertificate{}
+		return Certificate{}
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return siteCertificate{}
+		return Certificate{}
 	}
-	return siteCertificate{exists: true, names: cert.DNSNames, notAfter: cert.NotAfter}
+	return Certificate{Exists: true, Names: cert.DNSNames, NotAfter: cert.NotAfter}
 }
 
-func (pl *planner) planCert(s SiteSettings, cert siteCertificate) {
+func (pl *planner) planCert(s SiteSettings, cert Certificate) {
 	names := strings.Join(s.Names(), " and ")
 	c := Change{Kind: StepCertbotCert, Domain: s.Domain, Domains: s.Names(), Path: acmeWebroot, Staging: s.Staging,
 		Summary: "Get a certificate for " + names + " from Let's Encrypt (a test run against its staging service first)"}
 	if s.Staging {
 		c.Summary = "Get a test certificate for " + names + " from Let's Encrypt's staging service (browsers don't trust it)"
 	}
-	if cert.exists {
+	if cert.Exists {
 		// Adding www to a certificate in use: undo can't take it back
 		// without breaking the names it already had, so it keeps it.
 		c.Expand = true
@@ -482,7 +492,7 @@ func (pl *planner) siteRemove(Step) error {
 		if err != nil {
 			return err
 		}
-		if cert.exists {
+		if cert.Exists {
 			pl.change(Change{Kind: StepCertbotDelete, Domain: domain, Summary: "Delete the certificate for " + domain + " (this can't be undone)"})
 		}
 	}

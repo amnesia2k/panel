@@ -305,6 +305,7 @@ type RecipeInput struct {
 
 type RecipeInputType string
 
+const RecipeInputTypeAddress RecipeInputType = "address"
 const RecipeInputTypeBool RecipeInputType = "bool"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
@@ -376,6 +377,7 @@ const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
 const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
 const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
 const RecipeStepKindFileSymlink RecipeStepKind = "file.symlink"
+const RecipeStepKindFileUnlink RecipeStepKind = "file.unlink"
 const RecipeStepKindFileWrite RecipeStepKind = "file.write"
 const RecipeStepKindFirewallAllow RecipeStepKind = "firewall.allow"
 const RecipeStepKindFirewallEnable RecipeStepKind = "firewall.enable"
@@ -388,6 +390,8 @@ const RecipeStepKindHostnameSet RecipeStepKind = "hostname.set"
 const RecipeStepKindHttpCheck RecipeStepKind = "http.check"
 const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
 const RecipeStepKindNginxReload RecipeStepKind = "nginx.reload"
+const RecipeStepKindNginxSite RecipeStepKind = "nginx.site"
+const RecipeStepKindNginxSiteRemove RecipeStepKind = "nginx.site-remove"
 const RecipeStepKindNginxTest RecipeStepKind = "nginx.test"
 const RecipeStepKindNodeInstall RecipeStepKind = "node.install"
 const RecipeStepKindNvmInstall RecipeStepKind = "nvm.install"
@@ -511,6 +515,90 @@ type SecuritySshSource struct {
 	// Count corresponds to the JSON schema field "count".
 	Count int `json:"count"`
 }
+
+type SiteCertificate struct {
+	// ExpiresAt corresponds to the JSON schema field "expiresAt".
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Names corresponds to the JSON schema field "names".
+	Names []string `json:"names"`
+}
+
+// One Nginx configuration file. managed: the panel made it (settings present);
+// otherwise it is shown read-only.
+type SiteEntry struct {
+	// Certificate corresponds to the JSON schema field "certificate".
+	Certificate *SiteCertificate `json:"certificate,omitempty"`
+
+	// Nginx loads it (linked in sites-enabled, or in conf.d).
+	Enabled bool `json:"enabled"`
+
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Managed corresponds to the JSON schema field "managed".
+	Managed bool `json:"managed"`
+
+	// Its server_name values.
+	Names []string `json:"names"`
+
+	// Settings corresponds to the JSON schema field "settings".
+	Settings *SiteSettings `json:"settings,omitempty"`
+}
+
+// A managed site's form, as recorded in its vhost. These are the site recipe's
+// inputs.
+type SiteSettings struct {
+	// Address corresponds to the JSON schema field "address".
+	Address *string `json:"address,omitempty"`
+
+	// Domain corresponds to the JSON schema field "domain".
+	Domain string `json:"domain"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// Https corresponds to the JSON schema field "https".
+	Https bool `json:"https"`
+
+	// MaxUploadMb corresponds to the JSON schema field "maxUploadMb".
+	MaxUploadMb int `json:"maxUploadMb"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port *int `json:"port,omitempty"`
+
+	// Staging corresponds to the JSON schema field "staging".
+	Staging *bool `json:"staging,omitempty"`
+
+	// Upstream corresponds to the JSON schema field "upstream".
+	Upstream SiteSettingsUpstream `json:"upstream"`
+
+	// Websocket corresponds to the JSON schema field "websocket".
+	Websocket bool `json:"websocket"`
+
+	// Www corresponds to the JSON schema field "www".
+	Www bool `json:"www"`
+}
+
+type SiteSettingsUpstream string
+
+const SiteSettingsUpstreamAddress SiteSettingsUpstream = "address"
+const SiteSettingsUpstreamFolder SiteSettingsUpstream = "folder"
+const SiteSettingsUpstreamPort SiteSettingsUpstream = "port"
+
+type SitesListResult struct {
+	// How this Nginx is laid out; missing: not installed.
+	Nginx SitesListResultNginx `json:"nginx"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites []SiteEntry `json:"sites"`
+}
+
+type SitesListResultNginx string
+
+const SitesListResultNginxConfD SitesListResultNginx = "conf.d"
+const SitesListResultNginxMissing SitesListResultNginx = "missing"
+const SitesListResultNginxSitesEnabled SitesListResultNginx = "sites-enabled"
 
 type SystemInfoResult struct {
 	// Arch corresponds to the JSON schema field "arch".

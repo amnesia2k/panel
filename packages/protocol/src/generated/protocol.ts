@@ -80,6 +80,55 @@ export interface SecuritySshResult {
   bannedTotal: number;
 }
 
+export interface SitesListParams {}
+
+/**
+ * A managed site's form, as recorded in its vhost. These are the site recipe's inputs.
+ */
+export interface SiteSettings {
+  domain: string;
+  www: boolean;
+  upstream: "port" | "address" | "folder";
+  port?: number;
+  address?: string;
+  https: boolean;
+  websocket: boolean;
+  maxUploadMb: number;
+  enabled: boolean;
+  staging?: boolean;
+}
+
+export interface SiteCertificate {
+  names: string[];
+  expiresAt: string;
+}
+
+/**
+ * One Nginx configuration file. managed: the panel made it (settings present); otherwise it is shown read-only.
+ */
+export interface SiteEntry {
+  file: string;
+  /**
+   * Its server_name values.
+   */
+  names: string[];
+  managed: boolean;
+  /**
+   * Nginx loads it (linked in sites-enabled, or in conf.d).
+   */
+  enabled: boolean;
+  settings?: SiteSettings;
+  certificate?: SiteCertificate;
+}
+
+export interface SitesListResult {
+  /**
+   * How this Nginx is laid out; missing: not installed.
+   */
+  nginx: "sites-enabled" | "conf.d" | "missing";
+  sites: SiteEntry[];
+}
+
 export interface SystemRebootParams {}
 
 export interface SystemRebootResult {
@@ -195,7 +244,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given.
  */
 export type RecipeInputType =
   | "hostname"
@@ -208,7 +257,8 @@ export type RecipeInputType =
   | "bool"
   | "password"
   | "sshkey"
-  | "identifier";
+  | "identifier"
+  | "address";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -247,7 +297,10 @@ export type RecipeStepKind =
   | "certbot.cert"
   | "certbot.delete"
   | "http.check"
-  | "dns.check";
+  | "dns.check"
+  | "nginx.site"
+  | "nginx.site-remove"
+  | "file.unlink";
 
 export interface RecipeSummary {
   id: string;
@@ -465,6 +518,7 @@ export interface RpcMethods {
   "system.ping": { params: SystemPingParams; result: SystemPingResult };
   "system.info": { params: SystemInfoParams; result: SystemInfoResult };
   "system.reboot": { params: SystemRebootParams; result: SystemRebootResult };
+  "sites.list": { params: SitesListParams; result: SitesListResult };
   "security.ssh": { params: SecuritySshParams; result: SecuritySshResult };
   "auth.status": { params: AuthStatusParams; result: AuthStatusResult };
   "auth.login": { params: AuthLoginParams; result: AuthLoginResult };
@@ -486,6 +540,7 @@ export const METHODS = {
   "system.ping": { role: "public", destructive: false, setup: true },
   "system.info": { role: "viewer", destructive: false, setup: true },
   "system.reboot": { role: "admin", destructive: true, setup: false },
+  "sites.list": { role: "viewer", destructive: false, setup: false },
   "security.ssh": { role: "viewer", destructive: false, setup: false },
   "auth.status": { role: "public", destructive: false, setup: true },
   "auth.login": { role: "public", destructive: false, setup: true },

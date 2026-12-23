@@ -24,6 +24,7 @@ import (
 	"panel/helper/internal/jobs"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
+	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
@@ -150,6 +151,7 @@ func run() error {
 		},
 	}
 	recipeService.Register(srv)
+	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}

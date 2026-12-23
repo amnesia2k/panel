@@ -86,7 +86,7 @@ planning never changes the server.
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/recipes` | session | | `{ recipes: [{ id, title, description, group, state, blocked? }] }`. `state` is `done`, `partial`, `todo`, `needs-input` (an input has no default, so there is nothing to compare) or `blocked` (it can't run on this server as it is; `blocked` says why, such as a conflicting package or no admin user yet). It is judged against the inputs of the recipe's last successful job, or the defaults if it was never applied |
-| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs? }`. `lastInputs` is what the last successful job used, with passwords blank. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (12 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line) or `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`). An empty `password` or `sshkey` means "not given" |
+| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs? }`. `lastInputs` is what the last successful job used, with passwords blank. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (12 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line), `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`) or `address` (`host:port`, a hostname or IP address and a port). An empty `password`, `sshkey` or `address` means "not given" |
 | POST | `/api/v1/recipes/:id/plan` | admin + CSRF | `{ inputs: { <name>: string \| string[] \| integer \| boolean } }` (missing inputs take their default) | `{ id, state, changes: [{ kind, summary, packages?, path?, content?, previous?, mode?, timezone?, unit? }], unchanged: string[], inputErrors: [{ field, message }], planHash, blocked? }`. Rejected inputs come back in `inputErrors` with a 200; a blocked recipe comes back with `state: "blocked"`, the reason in `blocked`, no changes and an empty `planHash` |
 | POST | `/api/v1/recipes/:id/apply` | admin + CSRF + password within 5 min (1006) | `{ inputs, planHash }` | 202 `{ job }`. The helper plans again and refuses (409, 3003) if the changes differ from the previewed `planHash` |
 | GET | `/api/v1/jobs` | admin | | `{ jobs: Job[] }`, newest first, from the helper's change journal |
@@ -100,6 +100,18 @@ Job states: `running`, `succeeded`, `failed` (a step failed and so did
 undoing it), `rolled-back` (a step failed and every finished step was undone),
 `interrupted` (the helper stopped mid-job). Step states: `pending`, `running`,
 `done`, `failed`, `undone`, `undo-failed`. One job runs at a time.
+
+### Sites
+
+A site is the `site` recipe applied to one domain: it is added, changed and
+deleted through the recipe routes above (`site`, `site-remove`), so every
+change is previewed, journaled and undoable like any other job. The site's
+settings live in its own Nginx file, on a `# panel-site: {json}` line, so
+this list is read from the server, not a database.
+
+| Method | Path | Auth | Body / query | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder, port?, address?, https, websocket, maxUploadMb, enabled, staging? }`); the others are shown read-only. `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
 
 ### Live socket
 

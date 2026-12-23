@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+/** Mirrors packages/protocol (SitesListResult); checked at the edge like every API answer. */
+export const SITE_UPSTREAMS = ["port", "address", "folder"] as const;
+export type SiteUpstream = (typeof SITE_UPSTREAMS)[number];
+
+export const siteSettingsSchema = z.object({
+  domain: z.string(),
+  www: z.boolean(),
+  upstream: z.enum(SITE_UPSTREAMS),
+  port: z.number().int().optional(),
+  address: z.string().optional(),
+  https: z.boolean(),
+  websocket: z.boolean(),
+  maxUploadMb: z.number().int(),
+  enabled: z.boolean(),
+  staging: z.boolean().optional(),
+});
+export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+
+export const siteEntrySchema = z.object({
+  file: z.string(),
+  names: z.array(z.string()),
+  managed: z.boolean(),
+  enabled: z.boolean(),
+  settings: siteSettingsSchema.optional(),
+  certificate: z.object({ names: z.array(z.string()), expiresAt: z.iso.datetime({ offset: true }) }).optional(),
+});
+export type SiteEntry = z.infer<typeof siteEntrySchema>;
+
+export const sitesListSchema = z.object({
+  nginx: z.enum(["sites-enabled", "conf.d", "missing"]),
+  sites: z.array(siteEntrySchema),
+});
+export type SitesList = z.infer<typeof sitesListSchema>;

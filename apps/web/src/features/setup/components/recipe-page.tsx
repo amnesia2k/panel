@@ -17,24 +17,45 @@ import { RecipeGuide } from "../guides/recipe-guides";
 import { PlanPreview } from "./plan-preview";
 import { RecipeField } from "./recipe-field";
 
+/**
+ * How another page (Sites) reuses a recipe's form: its own title and back
+ * link, starting values instead of the last applied ones, fields that can't
+ * change (a site's domain), and fields hidden by other values.
+ */
+export interface RecipeFormOptions {
+  title?: string;
+  description?: string;
+  back?: { to: "/setup" | "/sites"; label: string };
+  start?: Record<string, unknown>;
+  locked?: readonly string[];
+  isHidden?: (name: string, values: FormValues) => boolean;
+}
+
 interface RecipePageProps {
   recipeId: string;
+  options?: RecipeFormOptions;
 }
 
 /** One recipe: its form, the preview of what it would change, and the apply button. */
-export function RecipePage({ recipeId }: RecipePageProps) {
+export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
   const recipe = useRecipe(recipeId);
+  const back = options.back ?? { to: "/setup", label: "Server setup" };
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <Link to="/setup" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={back.to} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft aria-hidden className="h-4 w-4" />
-        Server setup
+        {back.label}
       </Link>
       {recipe.isPending ? <LoadingState /> : null}
       {recipe.isError ? <ErrorState message={recipe.error.message} /> : null}
       {/* Keyed so a different recipe starts with a fresh form. */}
       {recipe.data ? (
-        <RecipeWorkspace key={recipe.data.recipe.id} recipe={recipe.data.recipe} lastInputs={recipe.data.lastInputs} />
+        <RecipeWorkspace
+          key={recipe.data.recipe.id}
+          recipe={recipe.data.recipe}
+          lastInputs={options.start ? undefined : recipe.data.lastInputs}
+          options={options}
+        />
       ) : null}
     </div>
   );
@@ -48,9 +69,10 @@ interface PlannedChanges {
 interface RecipeWorkspaceProps {
   recipe: RecipeDetail;
   lastInputs: Record<string, unknown> | undefined;
+  options: RecipeFormOptions;
 }
 
-function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
+function RecipeWorkspace({ recipe, lastInputs, options }: RecipeWorkspaceProps) {
   const navigate = useNavigate();
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
@@ -58,7 +80,7 @@ function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
   const setupLocked = session.data?.setupOnly === true && recipe.id !== ADMIN_USER_RECIPE;
   const planMutation = usePlanRecipe(recipe.id);
   const applyMutation = useApplyRecipe(recipe.id);
-  const [values, setValues] = useState<FormValues>(() => initialValues(recipe, lastInputs));
+  const [values, setValues] = useState<FormValues>(() => initialValues(recipe, options.start ?? lastInputs));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [planned, setPlanned] = useState<PlannedChanges>();
   const [formError, setFormError] = useState<string>();
@@ -122,8 +144,8 @@ function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
   return (
     <>
       <div>
-        <h1 className="text-2xl font-semibold">{recipe.title}</h1>
-        <p className="text-sm text-muted-foreground">{recipe.description}</p>
+        <h1 className="text-2xl font-semibold">{options.title ?? recipe.title}</h1>
+        <p className="text-sm text-muted-foreground">{options.description ?? recipe.description}</p>
         {lastInputs ? <p className="mt-1 text-xs text-muted-foreground">The form shows the settings you last applied.</p> : null}
       </div>
 
@@ -134,13 +156,15 @@ function RecipeWorkspace({ recipe, lastInputs }: RecipeWorkspaceProps) {
         <PanelBody>
           <form noValidate onSubmit={(event) => void plan(event)} className="flex flex-col gap-5">
             {recipe.inputs.length === 0 ? <p className="text-sm text-muted-foreground">This recipe has nothing to choose.</p> : null}
-            {recipe.inputs.map((input) => (
+            {recipe.inputs
+              .filter((input) => !options.isHidden?.(input.name, values))
+              .map((input) => (
               <RecipeField
                 key={input.name}
                 input={input}
                 value={values[input.name] ?? ""}
                 error={fieldErrors[input.name]}
-                disabled={!isAdmin || busy}
+                disabled={!isAdmin || busy || options.locked?.includes(input.name) === true}
                 username={typeof values.username === "string" ? values.username : undefined}
                 onChange={(value) => change(input.name, value)}
               />

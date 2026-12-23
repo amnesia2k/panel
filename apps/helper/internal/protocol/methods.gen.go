@@ -7,6 +7,7 @@ const (
 	MethodSystemPing   = "system.ping"
 	MethodSystemInfo   = "system.info"
 	MethodSystemReboot = "system.reboot"
+	MethodSitesList    = "sites.list"
 	MethodSecuritySsh  = "security.ssh"
 	MethodAuthStatus   = "auth.status"
 	MethodAuthLogin    = "auth.login"
@@ -44,6 +45,7 @@ var Methods = map[string]MethodMeta{
 	MethodSystemPing:   {Role: RolePublic, Destructive: false, Setup: true},
 	MethodSystemInfo:   {Role: RoleViewer, Destructive: false, Setup: true},
 	MethodSystemReboot: {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSitesList:    {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodSecuritySsh:  {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAuthStatus:   {Role: RolePublic, Destructive: false, Setup: true},
 	MethodAuthLogin:    {Role: RolePublic, Destructive: false, Setup: true},

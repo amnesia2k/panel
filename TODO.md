@@ -130,7 +130,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
   - [x] `ufw.allow|enable` (with lockout guard), `sysctl.set`, `swap.create`, `timezone.set`, `hostname.set`
     - `sysctl.set`: numeric values only, applied with `sysctl -w` and kept in `/etc/sysctl.d/60-panel-<recipe>.conf`; undo writes the previous values back
   - [x] `nginx.test`, `nginx.reload`, `certbot.certonly(domains, webroot, staging)`, `certbot.delete(name)`
-    - As `nginx.test`, `nginx.reload` (only after an earlier change; `nginx -t` first, also before any reload of nginx.service), `certbot.cert` (webroot, one domain, staging option, no email; undo deletes the certificate) and `certbot.delete` (can't be undone). No catalog recipe uses them yet: Sites (Phase 4) will. Unit-tested only
+    - As `nginx.test`, `nginx.reload` (only after an earlier change; `nginx -t` first, also before any reload of nginx.service), `certbot.cert` (webroot, one domain, staging option, no email; undo deletes the certificate) and `certbot.delete` (can't be undone). Used by the `site` and `site-remove` recipes (Phase 4). Unit-tested only
   - [x] `http.check(url, expect)`, `dns.check(domain, expectedIps)`
     - `http.check` runs after the changes (only when there are some) and fails the job, so everything is rolled back, on a wrong status; no redirects followed. `dns.check` is a guard: it blocks with registrar instructions when the domain has no record or points elsewhere; the expected addresses are the server's public interface addresses (behind NAT it can't compare and says so). Unit-tested only
 - [x] Template renderer: only validated typed values can be inserted. Reject `;`, `{`, `}`, quotes, newlines, and control characters in any value that ends up in a config. Fuzz test it (`{{ name }}` only; also rejects `$`, backticks, `\` and `#`)
@@ -212,15 +212,19 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] App page: status, deploy history, logs (PM2 or container), env editor, restart/stop, "Create site"
 
 ### Sites
-- [ ] Site model in SQLite: domains, upstream type (app, local port, remote ip:port, Docker container, static folder), options, certificate, state
+- [x] Site model: domains, upstream type (local port, remote ip:port, static folder), options, certificate, state. Changed from the plan: no SQLite table. A site is the `site` recipe applied to a domain, and its record is a `# panel-site: {json}` line in its own vhost file, so the list can never disagree with what Nginx serves (`sites.list`, `GET /sites`). The app and Docker-container upstreams come with Apps
 - [ ] "Create site" from an app pre-fills the upstream with the app's port. Default order is **app running first, then site**, so the HTTPS check at the end tests the real app
 - [ ] Form: domain(s), www redirect, upstream picker (with live list of listening ports from `ss -ltnp` and running containers), HTTPS on by default, WebSocket, upload size, gzip, basic auth
+  - [x] Domain, www redirect, upstream (port, address, folder), HTTPS on by default, WebSocket, upload size, on/off, staging certificate; fields that don't apply are hidden. Still to do: the live port and container list, gzip, basic auth, extra domains
 - [ ] Pre-checks: Nginx installed (otherwise offer the recipe), nothing else on 80/443, DNS A/AAAA points to this server (with registrar instructions if not), upstream reachable (warning only)
-- [ ] Templates: HTTP-only vhost with ACME challenge location; full vhost with HTTPS, redirect, proxy headers (`Host`, `X-Forwarded-*`), WebSocket upgrade headers, sensible TLS settings
-- [ ] Flow: write HTTP vhost in `sites-available` → symlink to `sites-enabled` → test → reload → staging dry-run → real certificate → write HTTPS vhost → test → reload → verify over HTTPS
+  - [x] Nginx installed (the Sites page links the Web server recipe), DNS points here (`dns.check`, also for www), no unmanaged vhost already serves the domain. Still to do: nothing else on 80/443, upstream reachable
+- [x] Templates: HTTP-only vhost with ACME challenge location; full vhost with HTTPS, redirect, proxy headers (`Host`, `X-Forwarded-*`), WebSocket upgrade headers, sensible TLS settings
+- [x] Flow: write HTTP vhost in `sites-available` → symlink to `sites-enabled` → test → reload → staging dry-run → real certificate → write HTTPS vhost → test → reload → verify over HTTPS
 - [ ] Site actions: enable/disable, edit (re-plan + diff), delete (keep or remove certificate and web root), renew certificate now
+  - [x] Enable/disable and edit (the site recipe again, domain locked, diff in the preview), delete (`site-remove`: only vhosts with the panel's line; certificate optional, web root always kept). Adding www expands the certificate in place. Still to do: renew now
 - [ ] Existing sites: list unmanaged sites read-only from `nginx -T`, with an "Adopt" action (backup + confirm)
-- [ ] Static site: create `/var/www/<domain>` with correct ownership and a placeholder page
+  - [x] Listed read-only from the config files (sites-enabled or conf.d, following links), not `nginx -T`. Still to do: Adopt
+- [x] Static site: create `/var/www/<domain>` with correct ownership and a placeholder page (never replaces an existing index.html)
 - [ ] CI test matrix: each upstream type × HTTPS on/off × Debian/nginx.org layout, using Pebble (a local ACME test server) instead of real Let's Encrypt
 
 - [ ] **Exit:** the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers

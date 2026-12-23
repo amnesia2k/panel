@@ -297,3 +297,44 @@ func TestValidAddressAndServerNames(t *testing.T) {
 		t.Fatalf("names %v", got)
 	}
 }
+
+func TestListSitesShowsManagedAndOtherSites(t *testing.T) {
+	m := siteMachine()
+	vhost, err := RenderVhost("site", SiteSettings{Domain: "app.example.com", Upstream: UpstreamPort, Port: 3000, HTTPS: true, MaxUploadMB: 10, Enabled: true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.files[siteConf] = vhost
+	m.files[siteCert] = testCert(t, "app.example.com")
+	m.files[sitesAvailable+"legacy"] = "server {\n  server_name shop.example.com;\n}\n"
+	m.files[sitesAvailable+"off"] = "server {\n  server_name old.example.com;\n}\n"
+	m.dirs[sitesAvailable] = []string{"app.example.com.conf", "legacy", "off"}
+	m.dirs[sitesEnabled] = []string{"app.example.com.conf", "legacy"}
+	m.links[siteLink] = siteConf
+	m.links[sitesEnabled+"legacy"] = "../sites-available/legacy"
+	m.dirs[nginxConfD] = []string{"panel-maps.conf"}
+
+	layout, files, err := ListSites(context.Background(), m)
+	if err != nil || layout != LayoutSitesEnabled || len(files) != 3 {
+		t.Fatalf("%s %+v %v", layout, files, err)
+	}
+	byFile := map[string]SiteFile{}
+	for _, f := range files {
+		byFile[f.File] = f
+	}
+	app := byFile[siteConf]
+	if app.Settings == nil || !app.Enabled || app.Certificate == nil || app.Certificate.Names[0] != "app.example.com" {
+		t.Fatalf("managed %+v", app)
+	}
+	if l := byFile[sitesAvailable+"legacy"]; l.Settings != nil || !l.Enabled || !slices.Equal(l.Names, []string{"shop.example.com"}) {
+		t.Fatalf("legacy %+v", l)
+	}
+	if o := byFile[sitesAvailable+"off"]; o.Enabled {
+		t.Fatalf("an unlinked site isn't enabled: %+v", o)
+	}
+
+	delete(m.packages, "nginx")
+	if layout, _, _ := ListSites(context.Background(), m); layout != LayoutMissing {
+		t.Fatalf("no nginx: %s", layout)
+	}
+}
