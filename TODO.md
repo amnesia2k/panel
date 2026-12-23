@@ -184,7 +184,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
     - [x] Python (`python`), Go (`go`: 1.27.5 or 1.26.12 into `/usr/local/go`, sha256 built in; replacing a version keeps the old one for undo)
   - [x] Optional: PostgreSQL, MySQL/MariaDB, Redis (localhost only), each with a "create database + user" form
     - `postgresql`, `mariadb`, `redis` (the packages' localhost-only defaults), `postgres-database` and `mariadb-database` (database + account; the password is hashed in the helper; an existing account's password is never changed; undo leaves both, since they may hold data). Redis has no databases or accounts to create
-- [ ] **Exit:** from a fresh VPS with only root, the wizard produces a configured server (user, SSH keys, firewall, Docker, chosen packages) without SSH except the key check, on all 4 distros in CI
+- [x] **Exit:** from a fresh VPS with only root, the wizard produces a configured server (user, SSH keys, firewall, Docker, chosen packages) without SSH except the key check, on all 4 distros in CI. First green run: PR #4, 2026-12-23 (setup test on Debian 12/13 and Ubuntu 22.04/24.04 containers: root in setup mode creates the admin, then every recipe through the API, with undo). Still to confirm by hand on a real fresh VPS
   - [x] CI job `setup` in `install-test.yml` (`installer/test/run-setup-test.sh`): on a fresh install it logs in as root with the claim token, checks root can only create the admin user, creates it, then applies the recipes as that admin and undoes some. Not ticked until it passes in CI. Not covered in containers: `hostname`, `swap`, `ssh-hardening` apply, and `guard.docker-idle` with live containers (unit-tested)
 
 ---
