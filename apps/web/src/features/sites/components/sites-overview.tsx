@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, Plus } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { linkButton, primaryLink } from "@/components/ui/link-styles";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { StatusTone } from "@/components/ui/status-tones";
 import { useSession } from "@/features/auth/auth-hooks";
@@ -12,8 +13,6 @@ import { SitesPageGuide } from "./site-guides";
 
 /** A certificate this close to expiry is worth a look: certbot renews at 30 days left. */
 const CERT_WARN_DAYS = 20;
-
-const linkButton = "inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-sm hover:bg-muted";
 
 /** Sites: the domains Nginx serves, the ones the panel made and the rest. */
 export function SitesOverview() {
@@ -30,7 +29,7 @@ export function SitesOverview() {
           </p>
         </div>
         {isAdmin && sites.data?.nginx !== "missing" ? (
-          <Link to="/sites/new" className={`${linkButton} border-transparent bg-signal-strong text-on-signal hover:bg-signal-strong hover:opacity-90`}>
+          <Link to="/sites/new" className={primaryLink}>
             <Plus aria-hidden className="h-4 w-4" />
             Add a site
           </Link>

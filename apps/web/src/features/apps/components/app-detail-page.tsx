@@ -6,7 +6,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { formatMemory, shortCommit } from "../app-form";
-import { linkButton, primaryLink } from "../app-styles";
+import { linkButton, primaryLink } from "@/components/ui/link-styles";
 import type { AppAction, AppEntry } from "../apps-contracts";
 import { useApps, useControlApp } from "../apps-hooks";
 import { AppStateBadge, ExposedPortsWarning } from "./app-badges";

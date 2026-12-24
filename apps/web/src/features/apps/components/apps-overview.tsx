@@ -4,7 +4,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { shortCommit } from "../app-form";
-import { primaryLink } from "../app-styles";
+import { primaryLink } from "@/components/ui/link-styles";
 import type { AppEntry } from "../apps-contracts";
 import { useApps } from "../apps-hooks";
 import { AppStateBadge, ExposedPortsWarning } from "./app-badges";
