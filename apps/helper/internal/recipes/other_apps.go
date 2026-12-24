@@ -187,8 +187,10 @@ func appLike(p ProcessInfo) bool {
 	return true
 }
 
-// appDir is the app's folder for a process running in cwd: the nearest
-// Git checkout at or above it, or cwd itself.
+// appDir is the app's folder for something running in cwd: the nearest
+// Git checkout at or above it; failing that, the app a release folder
+// belongs to (<app>/releases/<id>, as release-based deploys lay it out);
+// or cwd itself.
 func (f *otherFinder) appDir(cwd string) string {
 	dir := path.Clean(cwd)
 	for range maxAppDirClimb + 1 {
@@ -200,7 +202,19 @@ func (f *otherFinder) appDir(cwd string) string {
 		}
 		dir = path.Dir(dir)
 	}
-	return path.Clean(cwd)
+	return releaseApp(path.Clean(cwd))
+}
+
+// releaseApp is <app> for a folder inside <app>/releases/<id>, else dir.
+func releaseApp(dir string) string {
+	for d := dir; d != "/" && d != "."; d = path.Dir(d) {
+		if path.Base(path.Dir(d)) == "releases" {
+			if app := path.Dir(path.Dir(d)); !slices.Contains(topDirs, app) {
+				return app
+			}
+		}
+	}
+	return dir
 }
 
 // addContainers adds each Compose project, in the folder it was started
@@ -239,7 +253,9 @@ func (f *otherFinder) addContainers(containers []ContainerInfo) {
 		case p.running > 0:
 			status = strconv.Itoa(p.running) + " of " + strconv.Itoa(p.total) + " running"
 		}
-		f.group(p.dir).add(OtherRun{Kind: OtherCompose, Name: name, User: "docker", Status: status}, p.ports)
+		// Like a process, a project started from a release folder
+		// (<app>/releases/<id>) belongs to the checkout above it.
+		f.group(f.appDir(p.dir)).add(OtherRun{Kind: OtherCompose, Name: name, User: "docker", Status: status}, p.ports)
 	}
 }
 

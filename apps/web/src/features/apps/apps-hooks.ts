@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { changeHook, controlApp, getLogs, listApps, listOtherApps, listPorts, saveEnv } from "./apps-api";
+import { changeHook, controlApp, getLogs, listAccounts, listApps, listOtherApps, listPorts, saveEnv } from "./apps-api";
 import type { AppAction, HookAction } from "./apps-contracts";
 import { appsKeys } from "./apps-keys";
 
@@ -21,6 +21,12 @@ export const otherAppsQueryOptions = () =>
     queryKey: appsKeys.others(),
     queryFn: ({ signal }) => listOtherApps(signal),
     refetchInterval: OTHER_APPS_REFRESH_MS,
+  });
+
+export const accountsQueryOptions = () =>
+  queryOptions({
+    queryKey: appsKeys.accounts(),
+    queryFn: ({ signal }) => listAccounts(signal),
   });
 
 export const portsQueryOptions = () =>

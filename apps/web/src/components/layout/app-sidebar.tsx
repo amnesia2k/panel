@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { NAV_SECTIONS } from "@/data/nav";
 import { useHealth } from "@/features/health/health-hooks";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
+import { useUpdateOverview } from "@/features/settings/updates-hooks";
+import { formatPanelVersion } from "@/lib/panel-version";
 import { SITE } from "@/lib/site";
 
 interface SidebarNavProps {
@@ -56,13 +58,13 @@ export function SidebarNav({ onNavigate }: SidebarNavProps) {
           </div>
         ))}
       </nav>
-      <ServerFooter />
+      <ServerFooter onNavigate={onNavigate} />
     </div>
   );
 }
 
 /** Which box this is and which panel version runs it, so two tabs aren't mixed up. */
-function ServerFooter() {
+function ServerFooter({ onNavigate }: SidebarNavProps) {
   const system = useSystemInfo();
   const health = useHealth();
   const ok = health.data?.status === "ok";
@@ -77,7 +79,7 @@ function ServerFooter() {
           {system.data?.hostname ?? "…"}
         </p>
         <p className="text-muted-foreground">
-          {health.data ? `Panel ${health.data.version}` : "Panel"}
+          <PanelVersion version={health.data?.version} onNavigate={onNavigate} />
           <span className="sr-only">{ok ? ", running normally" : health.data ? ", helper not answering" : ""}</span>
         </p>
       </div>
@@ -91,5 +93,20 @@ export function AppSidebar() {
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-border bg-surface md:block">
       <SidebarNav />
     </aside>
+  );
+}
+
+/**
+ * The running version, linking to Settings > Updates, with "update
+ * available" beside it when a newer release is out.
+ */
+function PanelVersion({ version, onNavigate }: { version: string | undefined; onNavigate?: () => void }) {
+  const overview = useUpdateOverview();
+  if (!version) return <>Panel</>;
+  return (
+    <Link to="/settings" onClick={onNavigate} className="hover:text-foreground" title="Settings > Updates">
+      Panel <span className="font-mono">{formatPanelVersion(version)}</span>
+      {overview.data?.available ? <span className="ml-1.5 text-signal-strong">update available</span> : null}
+    </Link>
   );
 }

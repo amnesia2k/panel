@@ -76,6 +76,11 @@ export const otherAppSchema = z.object({
 export type OtherApp = z.infer<typeof otherAppSchema>;
 export const otherAppsSchema = z.object({ apps: z.array(otherAppSchema) });
 
+/** A person's account on the server an app can run as. */
+export const appAccountSchema = z.object({ name: z.string(), admin: z.boolean() });
+export type AppAccount = z.infer<typeof appAccountSchema>;
+export const appAccountsSchema = z.object({ accounts: z.array(appAccountSchema) });
+
 export const hostKeySchema = z.object({
   host: z.string(),
   pinned: z.boolean(),

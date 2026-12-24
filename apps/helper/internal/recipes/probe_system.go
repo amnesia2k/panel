@@ -189,6 +189,26 @@ func (p SystemProber) User(_ context.Context, name string) (UserInfo, error) {
 	return info, nil
 }
 
+// People lists the people's accounts (UID 1000 to 59999), admins marked.
+func (p SystemProber) People(ctx context.Context) ([]Person, error) {
+	accts, err := p.accounts()
+	if err != nil {
+		return nil, err
+	}
+	admins, err := p.AdminUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Person
+	for _, a := range accts {
+		if a.uid >= firstPersonUID && a.uid <= lastPersonUID && !slices.ContainsFunc(out, func(x Person) bool { return x.Name == a.name }) {
+			out = append(out, Person{Name: a.name, Admin: slices.Contains(admins, a.name)})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
 // AdminUsers lists everyone but root in the admin groups.
 func (p SystemProber) AdminUsers(_ context.Context) ([]string, error) {
 	accts, err := p.accounts()

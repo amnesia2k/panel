@@ -52,10 +52,12 @@ export function NewAppGuide() {
             public one. GitLab and Bitbucket have the same Clone button.
           </Note>
         </Step>
-        <Step title="Runs as: the account that will own the files. Check it exists on the server:">
-          <Command text="id deploy" />
-          <Output>{"uid=1001(deploy) gid=1001(deploy) groups=1001(deploy),27(sudo)"}</Output>
-          <Note>"no such user" means it doesn't: make it first in Server setup → Admin account.</Note>
+        <Step title="Runs as: pick the account that will own the files and run the app. The list is this server's accounts; yours is picked first.">
+          <Note>
+            Your admin account is fine for most servers. For a separate account just for apps (like deploy), create it on the server first,
+            then reload this page:
+          </Note>
+          <Command text="sudo adduser deploy" />
         </Step>
         <Step title="The name becomes the folder /var/www/<name> and the PM2 process or Compose project name. It can't be changed later." />
       </Steps>

@@ -128,6 +128,10 @@ check "upgrade switched the release" [ "$(box cat /opt/panel/current/VERSION)" =
 check "upgrade kept the previous release" box test -d "/opt/panel/releases/$V1"
 check "upgrade backed up the database" box test -f "/var/lib/panel/backups/$V1/panel.db"
 check "the claim survived the upgrade" [ "$(login ops ops-test-password)" = 200 ]
+# The API must report the release it runs, not "dev": with "dev" the
+# update check never offered an update (0.5.0).
+HEALTH=$(box curl -sk "$URL/health" || true)
+check "the API reports the new version" [ "${HEALTH#*\"version\":\"$V2\"}" != "$HEALTH" ]
 V3="$V1.broken"; SUM3=$(repack "$V3" break)
 if box env PANEL_HEALTH_WAIT_SECONDS=15 panelctl update --yes --tarball "/root/panel-$V3-linux-$ARCH.tar.gz" --sha256 "$SUM3"; then
   echo "a broken upgrade should fail ✗"; exit 1

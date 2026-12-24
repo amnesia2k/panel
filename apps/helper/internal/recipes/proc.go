@@ -302,12 +302,20 @@ func (p SystemProber) readPlain(file string) []byte {
 
 // ParseGitHead reads .git/HEAD: "ref: refs/heads/main" is on main; a bare
 // commit (a detached checkout) has no branch.
+// A checkout on a commit rather than a branch (a release deployed by its
+// commit) reads "@" and the short commit, as shell prompts show it.
 func ParseGitHead(b []byte) string {
-	ref, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "ref: refs/heads/")
-	if !ok || !ValidBranch(ref) {
+	head := strings.TrimSpace(string(b))
+	if ref, ok := strings.CutPrefix(head, "ref: refs/heads/"); ok {
+		if ValidBranch(ref) {
+			return ref
+		}
 		return ""
 	}
-	return ref
+	if commitPattern.MatchString(head) {
+		return "@" + short(head)
+	}
+	return ""
 }
 
 // ParseGitOrigin finds `url = ...` under [remote "origin"] in .git/config.
