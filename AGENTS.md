@@ -131,6 +131,13 @@ the guide for the stack you are touching.
   CODEBASE.md › Supply-chain hygiene.
 - Before finishing: `bun run lint`, `bun run build` (it is the type check), and
   the tests for what you touched. Report failures honestly.
+- **Test only what the change touches.** Run the package's tests for the
+  files you changed (`go test ./internal/recipes/`, `bun run test` in
+  `apps/web` only if web code changed), not every suite. Container tests
+  (`installer/test/run-*.sh`) run locally only when the installer, a recipe's
+  real commands or a test script itself changed; otherwise CI runs them on
+  the PR. A docs-only change needs no tests. CI runs everything before a
+  merge, so that is where the full picture comes from.
 - Prefer the smallest change that fixes the problem. Don't refactor unrelated
   code in the same commit.
 - Ask before: deleting files or data, force-pushing, changing auth, money,

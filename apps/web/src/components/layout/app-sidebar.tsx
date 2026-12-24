@@ -5,7 +5,10 @@ import { SITE } from "@/lib/site";
 /** Main navigation. Roadmap items are listed but not yet links. */
 export function AppSidebar() {
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface md:flex">
+    // Sticky at full height: it stays in view while a long page scrolls. Only
+    // the page moves; the sidebar scrolls on its own just if the window is
+    // shorter than its links.
+    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-border bg-surface md:flex">
       <div className="flex h-14 items-center gap-2.5 border-b border-border px-5">
         <img src="favicon.svg" alt="" className="h-7 w-7" />
         <span className="font-display text-lg font-semibold">{SITE.name}</span>

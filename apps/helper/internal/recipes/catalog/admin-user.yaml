@@ -10,7 +10,7 @@ inputs:
     type: username
   - name: password
     label: Password
-    help: At least 12 characters. You use it for sudo and to log in to the panel. Leave it empty if the account already exists.
+    help: At least 10 characters. You use it for sudo and to log in to the panel. Leave it empty if the account already exists.
     type: password
   - name: ssh_key
     label: SSH public key

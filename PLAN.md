@@ -178,6 +178,8 @@ user + group "panel" (system, no shell, no home login)
 
 `panelctl update` downloads and verifies the new release, unpacks it into `releases/<new>`, runs migrations on a **copy** of the database, swaps the symlink, and restarts only `panel-api` and `panel-helper`. It then runs a health check, and if that fails it swaps back to the previous release and restores the database. The last 2 releases are kept.
 
+Updates can also be started from the browser (Settings → Updates, Phase 6). The API checks GitHub's latest release once a day, and an admin who has entered their password in the last 5 minutes can start the update. The helper runs the same `panelctl update` in its own transient systemd unit, so the update carries on while it restarts the panel's services, with the same signature check, backup, health check and rollback. The page waits, reconnects, and shows the result. `panelctl update` over SSH stays as the way in when the panel won't open.
+
 ### 4.4 Uninstall
 
 `panelctl uninstall [--keep-data]` stops and disables the units, then reverses the manifest. It removes only paths listed in the manifest, and it refuses to delete any path outside the allowed prefixes, even if the manifest has been tampered with.
@@ -315,7 +317,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once |
+| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. MongoDB and its database form come in Phase 7 |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
@@ -324,6 +326,23 @@ User-installed Node, through nvm or NodeSource, is always kept separate from the
 ### 5.8 Supported Nginx layouts
 
 Debian and Ubuntu packages use `sites-available` / `sites-enabled`. Nginx from nginx.org uses `conf.d`. The Nginx recipe detects which one is in use and writes to the right place, so the user never has to know the difference.
+
+### 5.9 Databases: viewer and editor (Phase 7)
+
+People who set up a database through the panel still need a desktop client and an SSH tunnel to see what's in it. Phase 7 puts a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB. The user picks the engine, then a database on this server or a connection string for one anywhere else.
+
+| Decision | Why |
+|---|---|
+| The **API** connects to databases, not the helper | Database traffic doesn't need root. Keeping four drivers and their parsers out of the root helper keeps the code that runs as root small |
+| Pure-JavaScript drivers only (`pg`, `mysql2`, `ioredis`, `mongodb` without native add-ons) | Nothing may compile or download a native module on a user's server (the same rule that ruled out `better-sqlite3`) |
+| Connections are **read-only by default** | Most visits are to look. Read-write is set per connection, only by an admin, and viewers never get it |
+| Changes need re-auth, a preview of the exact statement, and typed confirmation for destructive ones | A mistake on a production database can't be undone the way a recipe can. The preview shows what will run, and the audit log records who ran it |
+| Saved passwords are encrypted with a key outside the database, and never sent back to the browser | A copy of the panel's database alone doesn't give away the logins |
+| Every query has a timeout and a row cap; Redis keys are found with `SCAN`, never `KEYS *` | One careless click mustn't lock a production table or freeze Redis |
+| Remote hosts need an admin; private and cloud-metadata addresses are refused unless allowed per connection | A connection form is otherwise a way to probe the server's internal network |
+| Phase 7 comes after hardening | Editing live data leans on re-auth, 2FA and the audit log viewer being in place |
+
+MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB's own apt repository with its signing key built into the panel (the same approach as Docker). It binds to 127.0.0.1 with authorization on, and is refused with a reason where MongoDB publishes no packages.
 
 ---
 
@@ -351,7 +370,8 @@ Debian and Ubuntu packages use `sites-available` / `sites-enabled`. Nginx from n
 | **3. Provisioning engine + Server setup wizard** | Recipe runner, primitive steps, plan preview, jobs with live output, change journal; setup mode; wizard steps 1–5 (base system, admin user + SSH key, firewall, Docker, packages) | From a fresh VPS with only root, the wizard produces a configured server on all 4 distros in CI |
 | **4. Apps + Sites** | Deploy keys, clone, runtime detection, .env editor, build/migrate/start with PM2 or Compose, redeploy + rollback, webhook; Sites with Nginx + HTTPS | The full journey (section 5.4) works **without SSH** in under 10 minutes, for a PM2 app and for a Compose app |
 | **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs) | Daily use without needing SSH for these tasks |
-| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback | Public beta |
+| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback, **started from Settings in the browser** (an available-update badge; can ship ahead of the rest of the phase) | Public beta |
+| **7. Databases** | MongoDB setup recipes; a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in each engine, here and on a remote database, without SSH or a desktop client |
 | **Post-v1** | Backups, zero-downtime deploys, PHP/WordPress recipe, file manager, opt-in web terminal, multi-server agent mode, community recipes | — |
 
 Following the original recommendation, Phase 2 runs on your own servers before Phase 3 starts.

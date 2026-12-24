@@ -292,7 +292,30 @@ func (pl *planner) userGroups(s Step) error {
 	if !info.Exists && !pl.createdHere(name) {
 		return InputErrors{{Field: refName(s.User), Message: "There is no user named " + name}}
 	}
+	if err := pl.groupsExist(s.Groups); err != nil {
+		return err
+	}
 	pl.addGroups(name, info, s.Groups)
+	return nil
+}
+
+// groupsExist refuses to plan adding someone to a group the server doesn't
+// have: usermod fails on it. Docker without sudo applied before Docker
+// itself did exactly that, and then its undo failed the same way.
+func (pl *planner) groupsExist(groups []string) error {
+	names, known, err := existingGroups(pl.ctx, pl.probe)
+	if err != nil || !known {
+		return err
+	}
+	for _, g := range groups {
+		if names[g] {
+			continue
+		}
+		if by := groupSetUpBy[g]; by != "" {
+			return &BlockedError{Reason: "There is no " + g + " group yet. Set up " + by + " first (it creates the group), then come back."}
+		}
+		return &BlockedError{Reason: "There is no " + g + " group on this server."}
+	}
 	return nil
 }
 

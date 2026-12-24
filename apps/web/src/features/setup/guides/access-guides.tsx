@@ -201,6 +201,10 @@ export function DockerAccessGuide({ values }: GuideContext) {
         Anyone in the docker group can start a container that mounts the whole disk, which is the same as being root. Only
         add admins.
       </Warning>
+      <Note>
+        Set up <strong>Docker</strong> first: installing it creates the docker group. Until then this recipe says it is
+        blocked.
+      </Note>
       <Steps>
         <Step title={`After applying, ${user} must log out of SSH and log back in: group changes only apply to new logins.`}>
           <Note>To use it in the current session without logging out, run:</Note>
