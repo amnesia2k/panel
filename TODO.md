@@ -300,10 +300,11 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [ ] Tests: the tool list and detection in the helper; the generated screen in the web app; installing and removing one tool in the setup container test
 
 ### systemd (H)
-- [ ] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
-- [ ] `services.status(unit)`, `services.start|stop|restart|reload(unit)`, `services.enable|disable(unit)`
-- [ ] Protected units list (`ssh`, `sshd`, `panel-*`, `systemd-*`, `dbus`) that need re-auth plus typed confirmation
-- [ ] UI: searchable list, status badges, action buttons, unit detail with recent journal entries
+- [x] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
+- [x] `services.status(unit)`, `services.start|stop|restart|reload(unit)`, `services.enable|disable(unit)`
+- [x] Protected units list (`ssh`, `sshd`, `panel-*`, `systemd-*`, `dbus`) that need re-auth plus typed confirmation
+  - `panel-*` are locked instead: stopping them from the panel would end the request doing it, so Settings and `panelctl` own them
+- [x] UI: searchable list, status badges, action buttons, unit detail with recent journal entries
 
 ### Docker (H)
 - [ ] Minimal Docker Engine API client over `/var/run/docker.sock` (HTTP over Unix)
@@ -313,7 +314,8 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [ ] UI: containers table with live CPU and memory, a log drawer, compose-project grouping (from the `com.docker.compose.project` label), "Create site for this container" shortcut
 
 ### Re-auth flow (S)
-- [ ] API middleware: destructive ops require `lastAuthAt` within 5 minutes, otherwise a 401 `reauth_required` and a password modal in the UI (shared with provisioning)
+- [x] API middleware: destructive ops require `lastAuthAt` within 5 minutes, otherwise a 401 `reauth_required` and a password modal in the UI (shared with provisioning)
+  - Enforced in the helper (`destructive` in `methods.json`, or per call for secret files and guarded units); the web's `useWithPassword` + `ReauthDialog` retry the action
 
 ### Logs
 - [ ] Helper (H): `logs.journal(query)` streaming `journalctl -o json` with unit, priority, since/until, and follow options

@@ -2061,6 +2061,166 @@
           "type": "string"
         }
       }
+    },
+    "ServiceUnit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "load",
+        "active",
+        "sub",
+        "enabled",
+        "guard"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The unit, like nginx.service."
+        },
+        "description": {
+          "type": "string"
+        },
+        "load": {
+          "type": "string",
+          "description": "loaded, not-found, masked, or not-loaded for an installed unit nothing has started."
+        },
+        "active": {
+          "type": "string",
+          "description": "active, inactive, failed, activating, deactivating, reloading."
+        },
+        "sub": {
+          "type": "string",
+          "description": "running, exited, dead, failed..."
+        },
+        "enabled": {
+          "type": "string",
+          "description": "The unit file's state: enabled, disabled, static, masked, indirect, generated, alias, or empty."
+        },
+        "guard": {
+          "type": "string",
+          "enum": [
+            "none",
+            "confirm",
+            "locked"
+          ],
+          "description": "none: any admin may control it. confirm: stopping, restarting, reloading or disabling it needs the password within 5 minutes and the name typed (SSH, D-Bus, systemd's own). locked: the panel runs on it, so it is controlled from Settings or panelctl only."
+        }
+      }
+    },
+    "ServicesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "ServicesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "units"
+      ],
+      "properties": {
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServiceUnit"
+          }
+        }
+      }
+    },
+    "ServicesGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_@:.\\\\][A-Za-z0-9_@:.\\\\-]{0,250}\\.service$"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 1000,
+          "description": "Journal lines to return; 100 by default."
+        }
+      }
+    },
+    "ServicesGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "journal"
+      ],
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/ServiceUnit"
+        },
+        "mainPid": {
+          "type": "integer"
+        },
+        "memoryBytes": {
+          "type": "integer"
+        },
+        "since": {
+          "type": "string",
+          "description": "When it last entered its current active state, as systemd prints it."
+        },
+        "fragmentPath": {
+          "type": "string",
+          "description": "The unit file."
+        },
+        "journal": {
+          "type": "string",
+          "description": "The newest journal lines for the unit."
+        }
+      }
+    },
+    "ServicesControlParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "action"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_@:.\\\\][A-Za-z0-9_@:.\\\\-]{0,250}\\.service$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "stop",
+            "restart",
+            "reload",
+            "enable",
+            "disable"
+          ]
+        },
+        "confirm": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The unit's name without .service, typed, for a confirm-guarded unit."
+        }
+      }
+    },
+    "ServicesControlResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit"
+      ],
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/ServiceUnit"
+        }
+      }
     }
   }
 }

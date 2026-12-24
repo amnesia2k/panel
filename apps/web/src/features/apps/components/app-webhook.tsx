@@ -9,7 +9,7 @@ import { webhookUrl } from "../app-form";
 import type { HookAction } from "../apps-contracts";
 import { useChangeHook } from "../apps-hooks";
 import { WebhookGuide } from "./app-guides";
-import { useWithPassword } from "./use-with-password";
+import { useWithPassword } from "@/features/auth/use-with-password";
 
 interface AppWebhookProps {
   name: string;

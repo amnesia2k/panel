@@ -39,6 +39,9 @@ const (
 	MethodAppsEnvSet        = "apps.envSet"
 	MethodAppsHook          = "apps.hook"
 	MethodAppsWebhook       = "apps.webhook"
+	MethodServicesList      = "services.list"
+	MethodServicesGet       = "services.get"
+	MethodServicesControl   = "services.control"
 )
 
 // Role is the minimum role needed to call a method.
@@ -95,4 +98,7 @@ var Methods = map[string]MethodMeta{
 	MethodAppsEnvSet:        {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodAppsHook:          {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodAppsWebhook:       {Role: RolePublic, Destructive: false, Setup: false},
+	MethodServicesList:      {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodServicesGet:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodServicesControl:   {Role: RoleAdmin, Destructive: false, Setup: false},
 }

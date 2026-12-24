@@ -245,6 +245,27 @@
       "role": "public",
       "destructive": false,
       "setup": false
+    },
+    "services.list": {
+      "params": "ServicesListParams",
+      "result": "ServicesListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "services.get": {
+      "params": "ServicesGetParams",
+      "result": "ServicesGetResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "services.control": {
+      "params": "ServicesControlParams",
+      "result": "ServicesControlResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
     }
   }
 }

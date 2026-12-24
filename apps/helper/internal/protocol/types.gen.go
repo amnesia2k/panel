@@ -1103,6 +1103,98 @@ type SecuritySshSource struct {
 	Count int `json:"count"`
 }
 
+type ServiceUnit struct {
+	// active, inactive, failed, activating, deactivating, reloading.
+	Active string `json:"active"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// The unit file's state: enabled, disabled, static, masked, indirect, generated,
+	// alias, or empty.
+	Enabled string `json:"enabled"`
+
+	// none: any admin may control it. confirm: stopping, restarting, reloading or
+	// disabling it needs the password within 5 minutes and the name typed (SSH,
+	// D-Bus, systemd's own). locked: the panel runs on it, so it is controlled from
+	// Settings or panelctl only.
+	Guard ServiceUnitGuard `json:"guard"`
+
+	// loaded, not-found, masked, or not-loaded for an installed unit nothing has
+	// started.
+	Load string `json:"load"`
+
+	// The unit, like nginx.service.
+	Name string `json:"name"`
+
+	// running, exited, dead, failed...
+	Sub string `json:"sub"`
+}
+
+type ServiceUnitGuard string
+
+const ServiceUnitGuardConfirm ServiceUnitGuard = "confirm"
+const ServiceUnitGuardLocked ServiceUnitGuard = "locked"
+const ServiceUnitGuardNone ServiceUnitGuard = "none"
+
+type ServicesControlParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action ServicesControlParamsAction `json:"action"`
+
+	// The unit's name without .service, typed, for a confirm-guarded unit.
+	Confirm *string `json:"confirm,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type ServicesControlParamsAction string
+
+const ServicesControlParamsActionDisable ServicesControlParamsAction = "disable"
+const ServicesControlParamsActionEnable ServicesControlParamsAction = "enable"
+const ServicesControlParamsActionReload ServicesControlParamsAction = "reload"
+const ServicesControlParamsActionRestart ServicesControlParamsAction = "restart"
+const ServicesControlParamsActionStart ServicesControlParamsAction = "start"
+const ServicesControlParamsActionStop ServicesControlParamsAction = "stop"
+
+type ServicesControlResult struct {
+	// Unit corresponds to the JSON schema field "unit".
+	Unit ServiceUnit `json:"unit"`
+}
+
+type ServicesGetParams struct {
+	// Journal lines to return; 100 by default.
+	Lines *int `json:"lines,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type ServicesGetResult struct {
+	// The unit file.
+	FragmentPath *string `json:"fragmentPath,omitempty"`
+
+	// The newest journal lines for the unit.
+	Journal string `json:"journal"`
+
+	// MainPid corresponds to the JSON schema field "mainPid".
+	MainPid *int `json:"mainPid,omitempty"`
+
+	// MemoryBytes corresponds to the JSON schema field "memoryBytes".
+	MemoryBytes *int `json:"memoryBytes,omitempty"`
+
+	// When it last entered its current active state, as systemd prints it.
+	Since *string `json:"since,omitempty"`
+
+	// Unit corresponds to the JSON schema field "unit".
+	Unit ServiceUnit `json:"unit"`
+}
+
+type ServicesListResult struct {
+	// Units corresponds to the JSON schema field "units".
+	Units []ServiceUnit `json:"units"`
+}
+
 type SiteCertificate struct {
 	// ExpiresAt corresponds to the JSON schema field "expiresAt".
 	ExpiresAt time.Time `json:"expiresAt"`

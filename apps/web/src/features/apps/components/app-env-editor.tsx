@@ -6,7 +6,7 @@ import { getEnv } from "../apps-api";
 import type { AppRuntime } from "../apps-contracts";
 import { useSaveEnv } from "../apps-hooks";
 import { EnvGuide } from "./app-guides";
-import { useWithPassword } from "./use-with-password";
+import { useWithPassword } from "@/features/auth/use-with-password";
 
 /** The helper's limit for a .env file. */
 const MAX_ENV_BYTES = 65_536;

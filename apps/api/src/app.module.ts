@@ -5,6 +5,7 @@ import { RealtimeModule } from './app/realtime/realtime.module';
 import { SetupModule } from './app/setup/setup.module';
 import { AppsModule } from './app/apps/apps.module';
 import { FilesModule } from './app/files/files.module';
+import { ServicesModule } from './app/services/services.module';
 import { UpdatesModule } from './app/updates/updates.module';
 import { SitesModule } from './app/sites/sites.module';
 import { AppController } from './app.controller';
@@ -31,6 +32,7 @@ export class AppModule {
         SitesModule,
         AppsModule,
         FilesModule,
+        ServicesModule,
         UpdatesModule,
       ],
       controllers: [AppController],

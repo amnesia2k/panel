@@ -5,7 +5,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
-import { useWithPassword } from "@/features/apps/components/use-with-password";
+import { useWithPassword } from "@/features/auth/use-with-password";
 import { startUpdate } from "../updates-api";
 import { useCheckForUpdates, useUpdateOverview, useUpdateStatus } from "../updates-hooks";
 import { UpdateProgress } from "./update-progress";

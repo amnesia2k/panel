@@ -157,6 +157,21 @@ is refused (400).
 | GET | `/api/v1/files` | admin | `dir`, `path` | `{ dir, path, owner, entries: [{ name, kind: dir \| file \| link \| other, size, modified, secret }], truncated }`. Folders first; at most 5,000 entries. `secret` marks files that usually hold passwords or keys (`.env`, `.env.*` except templates, `*.pem`, `*.key`, Git's config, ...). 403 for a folder the panel doesn't show |
 | GET | `/api/v1/files/content` | admin; a `secret` file also needs the password within 5 min (1006) | `dir`, `path` | `{ path, folder, size, binary, truncated, content }`. At most the first 1 MB; `binary` (a NUL byte in the first 8,000) leaves `content` empty. `folder` is true for a link to a folder (list it instead). 403 for a link leading outside the folder |
 
+### Services
+
+The server's systemd services (Phase 5). Each unit carries a `guard`:
+`none`, `confirm` (SSH, D-Bus, networking, `systemd-*`, `getty@*`, `user@*`:
+stop, restart, reload and disable need the password within 5 min (1006)
+and `confirm` set to the name without `.service`, else 400) or `locked`
+(`panel-*`: every action is 403; the panel restarts from Settings or
+`panelctl`). Every action is written to the helper's audit log.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/services` | viewer | | `{ units: [{ name, description, load, active, sub, enabled, guard }] }`, sorted by name. Loaded units plus installed ones nothing has loaded (`load: not-loaded`); template units (`name@.service`) are left out. `enabled` is the unit file state (`enabled`, `disabled`, `static`, `masked`, ...) |
+| GET | `/api/v1/services/:name` | admin | `lines` (10 to 1000, default 100) | `{ unit, mainPid?, memoryBytes?, since?, fragmentPath?, journal }`: `journal` is the newest lines of `journalctl -u`, at most 256 KB. 404 for a unit that doesn't exist |
+| POST | `/api/v1/services/:name/control` | admin; see `guard` | `{ action: start \| stop \| restart \| reload \| enable \| disable, confirm? }` | `{ unit }`: its state after the action. 409 with systemd's message when the action fails |
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for

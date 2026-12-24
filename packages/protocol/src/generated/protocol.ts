@@ -985,6 +985,79 @@ export interface AppsWebhookResult {
   jobId?: string;
 }
 
+export interface ServiceUnit {
+  /**
+   * The unit, like nginx.service.
+   */
+  name: string;
+  description: string;
+  /**
+   * loaded, not-found, masked, or not-loaded for an installed unit nothing has started.
+   */
+  load: string;
+  /**
+   * active, inactive, failed, activating, deactivating, reloading.
+   */
+  active: string;
+  /**
+   * running, exited, dead, failed...
+   */
+  sub: string;
+  /**
+   * The unit file's state: enabled, disabled, static, masked, indirect, generated, alias, or empty.
+   */
+  enabled: string;
+  /**
+   * none: any admin may control it. confirm: stopping, restarting, reloading or disabling it needs the password within 5 minutes and the name typed (SSH, D-Bus, systemd's own). locked: the panel runs on it, so it is controlled from Settings or panelctl only.
+   */
+  guard: "none" | "confirm" | "locked";
+}
+
+export interface ServicesListParams {}
+
+export interface ServicesListResult {
+  units: ServiceUnit[];
+}
+
+export interface ServicesGetParams {
+  name: string;
+  /**
+   * Journal lines to return; 100 by default.
+   */
+  lines?: number;
+}
+
+export interface ServicesGetResult {
+  unit: ServiceUnit;
+  mainPid?: number;
+  memoryBytes?: number;
+  /**
+   * When it last entered its current active state, as systemd prints it.
+   */
+  since?: string;
+  /**
+   * The unit file.
+   */
+  fragmentPath?: string;
+  /**
+   * The newest journal lines for the unit.
+   */
+  journal: string;
+}
+
+export interface ServicesControlParams {
+  name: string;
+  action: "start" | "stop" | "restart" | "reload" | "enable" | "disable";
+  /**
+   * The unit's name without .service, typed, for a confirm-guarded unit.
+   */
+  confirm?: string;
+}
+
+export interface ServicesControlResult {
+  unit: ServiceUnit;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1023,6 +1096,9 @@ export interface RpcMethods {
   "apps.envSet": { params: AppsEnvSetParams; result: AppsEnvSetResult };
   "apps.hook": { params: AppsHookParams; result: AppsHookResult };
   "apps.webhook": { params: AppsWebhookParams; result: AppsWebhookResult };
+  "services.list": { params: ServicesListParams; result: ServicesListResult };
+  "services.get": { params: ServicesGetParams; result: ServicesGetResult };
+  "services.control": { params: ServicesControlParams; result: ServicesControlResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1063,4 +1139,7 @@ export const METHODS = {
   "apps.envSet": { role: "admin", destructive: true, setup: false },
   "apps.hook": { role: "admin", destructive: true, setup: false },
   "apps.webhook": { role: "public", destructive: false, setup: false },
+  "services.list": { role: "viewer", destructive: false, setup: false },
+  "services.get": { role: "admin", destructive: false, setup: false },
+  "services.control": { role: "admin", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

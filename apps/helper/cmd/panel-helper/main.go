@@ -27,6 +27,7 @@ import (
 	"panel/helper/internal/ops/files"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
+	"panel/helper/internal/ops/services"
 	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/ops/update"
@@ -164,6 +165,7 @@ func run() error {
 	recipeService.Register(srv)
 	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
 	(&files.Service{Probe: recipeService.Probe}).Register(srv)
+	services.New(auditLog.Record).Register(srv)
 	(&update.Service{
 		Version: version, StateDir: *stateDir, OptDir: "/opt/panel", Busy: recipeService.Jobs.Busy,
 		Run: func(ctx context.Context, path string, args ...string) (execx.Result, error) {

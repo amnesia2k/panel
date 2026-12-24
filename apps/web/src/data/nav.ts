@@ -4,7 +4,7 @@ import { Boxes, FileText, Gauge, Globe, Rocket, Server, Settings, Wand2, type Lu
 export interface NavItem {
   label: string;
   icon: LucideIcon;
-  to?: "/" | "/setup" | "/apps" | "/sites" | "/settings";
+  to?: "/" | "/setup" | "/apps" | "/sites" | "/services" | "/settings";
   /** Roadmap phase where the page arrives (TODO.md). */
   phase?: number;
 }
@@ -28,7 +28,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   {
     label: "Server",
     items: [
-      { label: "Services", icon: Server, phase: 5 },
+      { label: "Services", icon: Server, to: "/services" },
       { label: "Docker", icon: Boxes, phase: 5 },
       { label: "Logs", icon: FileText, phase: 5 },
     ],
