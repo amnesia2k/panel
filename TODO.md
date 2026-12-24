@@ -163,7 +163,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
   - [x] Recipes `system-upgrade` (any server, not only fresh ones: it is shown and run on request), `timezone`, `hostname` (and cloud-init's `preserve_hostname`), `swap` (sized to memory by default: twice the memory up to 2 GiB of it, else the same, 1 to 4 GiB; or a size you pick; a server with 90% of it already is left alone), `unattended-upgrades`, `essentials`
   - [x] Reboot: after an upgrade that needs one, the job output says so and the dashboard shows which packages asked, with "Restart the server" for admins (confirm, then password; `system.reboot`, `POST /system/reboot`). The panel never restarts the server by itself
 - [x] **2. Admin user:** create the user, add to `sudo`, require a strong password (strength check + generator), then let the user choose a login method:
-  - [x] Recipe `admin-user`: username, password (12+ characters, generator and strength guide in the form), optional SSH public key (checked: type, base64 body, no private keys or options). An existing account is just added to `sudo`
+  - [x] Recipe `admin-user`: username, password (10+ characters, generator and strength guide in the form), optional SSH public key (checked: type, base64 body, no private keys or options). An existing account is just added to `sudo`
   - [x] **SSH key:** paste a public key. "Check the key works" is the `ssh-hardening` recipe's guard: turning passwords off is blocked until an admin has logged in with a key in the last 7 days (sshd's journal), and the block says how. Changed from the plan: no live wait on the page
   - [x] **Password:** keep password login, explain the risk once, and apply protections that can each be switched off: stricter fail2ban sshd jail, `ufw limit` on the SSH port, optional SSH port change
     - [x] fail2ban (`fail2ban` recipe, systemd backend, retries and ban time to choose) and `ufw limit` (in `firewall`, on by default)
@@ -279,6 +279,18 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 
 ## Phase 6: Hardening, history, alerts, updates
 
+### Updates from the browser (the first Settings item; can ship ahead of the rest of this phase)
+
+Updating shouldn't need SSH: the panel exists to cut that out. It uses what is already built (`panelctl update`, the password check on recipe applies, helper jobs), so it doesn't wait for the rest of Phase 6.
+
+- [ ] API: check GitHub's latest release about once a day (and on demand), compare it with the running version, keep the result and the release notes. A setting turns the check off for servers that mustn't call out. A failed check is shown as such, never as "up to date"
+- [ ] Web: Settings → Updates shows the running version, the latest one, its release notes and when it last checked; a badge in the top bar when one is available
+- [ ] Helper (H)(S): `panel.update` runs `panelctl update` in its own transient systemd unit (`systemd-run`), so it carries on while the update restarts `panel-api` and `panel-helper`. Same path as SSH: signature check, database backup, health check, automatic rollback. Its output is saved where the next helper can read it
+- [ ] Admin only, with the password within the last 5 minutes (as for recipe applies). Refused while a job is running, and while another update runs
+- [ ] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
+- [ ] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
+- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back
+
 - [ ] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
 - [ ] IP allowlist management UI (S)
 - [ ] Session management UI: list and revoke active sessions
@@ -291,6 +303,47 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta
+
+---
+
+## Phase 7: Databases (viewer and editor, MongoDB setup)
+
+Browse and edit the data in PostgreSQL, MySQL/MariaDB, Redis and MongoDB from the panel: this server's databases and any other one reached by a connection string. After Phase 6 on purpose: changing live data leans on re-auth (Phase 5), 2FA and the audit log viewer (Phase 6). Design: `PLAN.md` section 5.9.
+
+### MongoDB setup (H)
+- [ ] Recipe `mongodb`: MongoDB Community from MongoDB's own apt repository, signed with MongoDB's key built into the panel and checked (like Docker's). Listens on 127.0.0.1 only, with authorization turned on and an admin account whose password is shown once. Refused, with the reason, on a distribution or CPU MongoDB doesn't publish packages for (check Debian 13 and arm64 when building it)
+- [ ] Recipe `mongodb-database`: a database and an account with readWrite on it for one app, like `postgres-database`; the connection string is shown once. Undo leaves both in place, since they may hold data by then
+- [ ] Guides for both recipes (installing, connecting from an app, the SSH tunnel for a desktop client) and the catalog entries under Software
+
+### Connections (S)
+- [ ] The API connects, not the root helper: database traffic needs no root, and the drivers stay out of the helper. Pure-JavaScript drivers only (`pg`, `mysql2`, `ioredis`, `mongodb` without its optional native add-ons), since nothing may compile or download a native module on a user's server
+- [ ] This server's databases offered automatically: what's listening on 127.0.0.1 on each engine's port, asking for a login the first time (the panel never reads the databases' own password files)
+- [ ] Saved connections: engine, host, port, database, user, TLS mode, or a pasted connection string (`postgres://`, `mysql://`, `redis://` / `rediss://`, `mongodb://` / `mongodb+srv://`), parsed and checked before saving
+- [ ] Passwords encrypted at rest (AES-256-GCM, key in a file only the `panel` account can read, outside the database), never sent back to the browser, never logged or in an error
+- [ ] Each connection is read-only or read-write; read-only is the default. Viewers (non-admins) always get read-only
+- [ ] Limits on every query: a statement timeout, a row cap per page, a cap on a single value's size shown, and a cap on open connections per database
+- [ ] A test-connection button that says what failed in plain words (wrong password, host unreachable, TLS required, database missing)
+- [ ] Connecting to a host other than this server needs an admin, and private and link-local addresses (cloud metadata at 169.254.169.254 included) are refused unless the admin allows them for that connection
+
+### Viewer
+- [ ] SQL (PostgreSQL, MySQL/MariaDB): databases → schemas → tables and views with row counts (estimated on big tables); columns, types, keys and indexes; rows paged with sort and filter, never a whole table at once
+- [ ] Redis: databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`), each type shown its own way (string, hash, list, set, sorted set, stream), with its TTL and memory size
+- [ ] MongoDB: databases → collections with counts and indexes; documents paged as JSON with a filter, sort and projection
+- [ ] Query editor: SQL, Redis commands, or a MongoDB find or aggregate, with results in a table or as JSON, the time it took, and the row count
+- [ ] Export the current result (CSV or JSON), size-capped
+
+### Editor (S)
+- [ ] Edit a cell or field, insert a row or document, delete rows. Every change previewed as the exact statement or command before it runs, in a transaction where the engine has one
+- [ ] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (the re-auth flow)
+- [ ] Destructive statements (`DROP`, `TRUNCATE`, `DELETE` or `UPDATE` without a `WHERE`, `FLUSHDB`, `FLUSHALL`, dropping a collection or database) need the database's name typed to confirm
+- [ ] Every change written to the audit log: who, which connection, the statement with its values left out, and how many rows it changed
+- [ ] Guides on every screen: connecting, reading a query plan, what a change can't undo, and to take a backup before a big change
+
+### Tests
+- [ ] CI: each engine in a container, seeded with data, covering browse, query, edit, the destructive-statement confirmation, read-only connections refusing changes, and timeouts
+- [ ] A test that no password ever reaches a response, a log line or an error
+
+- [ ] **Exit:** on a server set up by the panel, find, read and change a row in PostgreSQL and MariaDB, a key in Redis and a document in MongoDB, and do the same on a database elsewhere through a connection string, without SSH or a desktop client
 
 ---
 
