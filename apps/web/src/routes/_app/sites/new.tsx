@@ -3,6 +3,7 @@ import { z } from "zod";
 import { NewSitePage } from "@/features/sites/components/site-pages";
 import { recipeQueryOptions } from "@/features/setup/setup-hooks";
 import { SITE_RECIPE } from "@/features/sites/site-form";
+import { inBackground } from "@/lib/prefetch";
 
 /**
  * ?port=3000 when an app's "Create a site for it" opened the page;
@@ -18,7 +19,7 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute("/_app/sites/new")({
   validateSearch: searchSchema,
-  loader: ({ context: { queryClient } }) => queryClient.prefetchQuery(recipeQueryOptions(SITE_RECIPE)),
+  loader: ({ context: { queryClient } }) => inBackground(queryClient.prefetchQuery(recipeQueryOptions(SITE_RECIPE))),
   head: () => ({ meta: [{ title: "Add a site | Panel" }] }),
   component: NewSiteRoute,
 });

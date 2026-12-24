@@ -3,10 +3,11 @@ import { DeleteSitePage } from "@/features/sites/components/site-pages";
 import { recipeQueryOptions } from "@/features/setup/setup-hooks";
 import { SITE_REMOVE_RECIPE } from "@/features/sites/site-form";
 import { sitesQueryOptions } from "@/features/sites/sites-hooks";
+import { inBackground } from "@/lib/prefetch";
 
 export const Route = createFileRoute("/_app/sites/delete/$domain")({
   loader: ({ context: { queryClient } }) =>
-    Promise.all([queryClient.prefetchQuery(sitesQueryOptions()), queryClient.prefetchQuery(recipeQueryOptions(SITE_REMOVE_RECIPE))]),
+    inBackground(queryClient.prefetchQuery(sitesQueryOptions()), queryClient.prefetchQuery(recipeQueryOptions(SITE_REMOVE_RECIPE))),
   head: () => ({ meta: [{ title: "Delete site | Panel" }] }),
   component: DeleteSiteRoute,
 });

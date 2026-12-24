@@ -50,13 +50,21 @@ func (p SystemProber) SimulateRemove(ctx context.Context, packages []string) ([]
 	return parseAptSim(out, "Remv"), nil
 }
 
-// Upgradable simulates `apt-get upgrade` on the current package lists.
+// Upgradable simulates `apt-get upgrade` on the current package lists,
+// reusing the last answer while apt's state files are unchanged.
 func (p SystemProber) Upgradable(ctx context.Context) ([]string, time.Duration, error) {
+	stamp := p.aptStamp()
+	if pkgs, ok := cachedUpgradable(stamp); ok {
+		return slices.Clone(pkgs), p.listsAge(), nil
+	}
 	out, err := p.run(ctx, aptGet, "-s", "-q", "upgrade")
 	if err != nil {
 		return nil, 0, err
 	}
-	return parseAptSim(out, "Inst"), p.listsAge(), nil
+	pkgs := parseAptSim(out, "Inst")
+	// Stamped before the run: a change during it makes the next call miss.
+	storeUpgradable(stamp, pkgs)
+	return slices.Clone(pkgs), p.listsAge(), nil
 }
 
 // parseAptSim reads "Inst name [old] (new ...)" / "Remv name [old]" lines.

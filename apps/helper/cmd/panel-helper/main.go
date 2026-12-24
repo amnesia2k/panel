@@ -121,6 +121,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("built-in recipes: %w", err)
 	}
+	// Fill the upgrade simulation's cache (3 to 4 seconds of apt) ahead of
+	// time: now, and after every job (one that installs packages invalidates
+	// it), so the setup page doesn't wait for it on the next visit.
+	warmUpgradable := func() { go func() { _, _, _ = recipeService.Probe.Upgradable(context.Background()) }() }
+	warmUpgradable()
 	journal, err := jobs.OpenJournal(filepath.Join(*stateDir, "journal.jsonl"), time.Now())
 	if err != nil {
 		return fmt.Errorf("change journal: %w", err)
@@ -145,6 +150,7 @@ func run() error {
 			})
 		},
 		OnFinish: func(j *jobs.Job) {
+			warmUpgradable()
 			// The admin account now exists, so root's setup session has
 			// done its one job.
 			if j.RecipeID == recipe.AdminUserRecipe && j.UndoOf == "" && j.State == jobs.StateSucceeded {

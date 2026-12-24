@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"panel/helper/internal/jobs"
@@ -62,25 +63,51 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 		return out, internal("Couldn't list the apps", err)
 	}
 	sort.Strings(names)
+	var apps []string
 	for _, file := range names {
-		name, ok := strings.CutSuffix(file, ".json")
-		if !ok || checkSlug(name) != nil {
-			continue
+		if name, ok := strings.CutSuffix(file, ".json"); ok && checkSlug(name) == nil {
+			apps = append(apps, name)
 		}
-		a, err := s.app(ctx, name)
-		if err != nil {
-			continue
+	}
+	// Each status asks PM2 or Docker as the app's account (~0.8 s), so they
+	// run side by side: one after another, five apps took four seconds.
+	entries := make([]*protocol.AppEntry, len(apps))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, listWorkers)
+	for i, name := range apps {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			entries[i] = s.entry(ctx, name)
+		}()
+	}
+	wg.Wait()
+	for _, e := range entries {
+		if e != nil {
+			out.Apps = append(out.Apps, *e)
 		}
-		entry := protocol.AppEntry{Settings: toSettings(a.record.Settings), Commit: a.record.Commit, Webhook: s.hookExists(name)}
-		st, err := recipes.ReadAppStatus(ctx, s.Probe, a.record.Settings, a.home)
-		entry.Status = toStatus(st)
-		if err != nil {
-			msg := err.Error()
-			entry.Status.Error = &msg
-		}
-		out.Apps = append(out.Apps, entry)
 	}
 	return out, nil
+}
+
+// listWorkers is how many app statuses List reads at once.
+const listWorkers = 8
+
+// entry is one app in the list; nil when its record can't be read.
+func (s *Service) entry(ctx context.Context, name string) *protocol.AppEntry {
+	a, err := s.app(ctx, name)
+	if err != nil {
+		return nil
+	}
+	entry := protocol.AppEntry{Settings: toSettings(a.record.Settings), Commit: a.record.Commit, Webhook: s.hookExists(name)}
+	st, err := recipes.ReadAppStatus(ctx, s.Probe, a.record.Settings, a.home)
+	entry.Status = toStatus(st)
+	if err != nil {
+		msg := err.Error()
+		entry.Status.Error = &msg
+	}
+	return &entry
 }
 
 func toSettings(s recipes.AppSettings) protocol.AppSettings {

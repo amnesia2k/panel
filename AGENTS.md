@@ -55,6 +55,11 @@ the guide for the stack you are touching.
     `app/auth/guards/` because they need the sessions repository; the
     decorators (`@Public()`, `@MinRole()`, `@CurrentSession()`) are in
     `common/decorators/`.
+  - Route loaders never await their data: they start it with
+    `inBackground(queryClient.prefetchQuery(...))` (`apps/web/src/lib/prefetch.ts`)
+    and the page shows its own loading state. Some reads ask the server to
+    inspect the machine and take seconds; awaiting them froze the old page
+    on every click.
 
 - **Every screen ships its how-to guide.** Panel exists to make server
   setup easy for people who don't know the commands. Each page, card and
