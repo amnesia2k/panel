@@ -33,6 +33,7 @@ import (
 	"panel/helper/internal/ops/services"
 	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/system"
+	"panel/helper/internal/ops/tools"
 	"panel/helper/internal/ops/update"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
@@ -171,6 +172,7 @@ func run() error {
 	services.New(auditLog.Record).Register(srv)
 	docker.New(auditLog.Record).Register(srv)
 	logs.New().Register(srv)
+	tools.New().Register(srv)
 	firewall.New(recipeService.Probe.SSHPorts, auditLog.Record).Register(srv)
 	(&update.Service{
 		Version: version, StateDir: *stateDir, OptDir: "/opt/panel", Busy: recipeService.Jobs.Busy,

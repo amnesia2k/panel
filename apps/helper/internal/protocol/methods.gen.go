@@ -54,6 +54,7 @@ const (
 	MethodFirewallRules      = "firewall.rules"
 	MethodFirewallRuleAdd    = "firewall.ruleAdd"
 	MethodFirewallRuleDelete = "firewall.ruleDelete"
+	MethodToolsList          = "tools.list"
 )
 
 // Role is the minimum role needed to call a method.
@@ -125,4 +126,5 @@ var Methods = map[string]MethodMeta{
 	MethodFirewallRules:      {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodFirewallRuleAdd:    {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodFirewallRuleDelete: {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodToolsList:          {Role: RoleViewer, Destructive: false, Setup: false},
 }

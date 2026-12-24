@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { useState } from "react";
 import { Command } from "@/components/help/help-guide";
 import { Button } from "@/components/ui/button";
@@ -67,9 +68,9 @@ export function AppWebhook({ name, enabled, branch }: AppWebhookProps) {
           )}
         </div>
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+          <InlineError>
             {error}
-          </p>
+          </InlineError>
         ) : null}
         <WebhookGuide url={url} branch={branch} />
       </PanelBody>

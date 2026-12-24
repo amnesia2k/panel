@@ -61,12 +61,18 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"mariadb-database":  {"database": "shop", "user": "shop", "password": "correct horse battery"},
 		"site":              {"domain": "app.example.com", "https": false},
 		"site-remove":       {"domain": "app.example.com"},
+		"tool":              {"tool": "htop"},
+		"tool-remove":       {"tool": "htop"},
+		"git-config":        {"user": "alice", "name": "Alice", "email": "alice@example.com"},
+		"tmux-config":       {"user": "alice"},
+		"vim-config":        {"user": "alice"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
 	m.packages["postgresql"] = true
 	m.packages["mariadb-server"] = true
 	m.packages["nginx"] = true
+	m.packages["git"] = true // git-config sets git's settings
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
 		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" {
@@ -79,8 +85,9 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		}
 		// Partial: a guard that passes, or alice already existing, counts
 		// as already done.
-		// Deleting a site that doesn't exist rightly has nothing to do.
-		if st := plan.State(); st != StateTodo && st != StatePartial && r.ID != "site-remove" {
+		// Deleting a site that doesn't exist, or removing a tool that isn't
+		// installed, rightly has nothing to do.
+		if st := plan.State(); st != StateTodo && st != StatePartial && r.ID != "site-remove" && r.ID != "tool-remove" {
 			t.Errorf("%s on an empty machine: state %s, want todo or partial", r.ID, st)
 		}
 	}

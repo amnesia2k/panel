@@ -53,9 +53,10 @@ export function ProcessTable() {
             <table className="w-full text-sm">
               <thead className="text-xs text-muted-foreground">
                 <tr className="text-left">
-                  <th scope="col" className="py-1.5 pr-3 font-medium">PID</th>
+                  {/* PID and user fold under the name on phones, so nothing scrolls sideways. */}
+                  <th scope="col" className="hidden py-1.5 pr-3 font-medium sm:table-cell">PID</th>
                   <th scope="col" className="py-1.5 pr-3 font-medium">Name</th>
-                  <th scope="col" className="py-1.5 pr-3 font-medium">User</th>
+                  <th scope="col" className="hidden py-1.5 pr-3 font-medium sm:table-cell">User</th>
                   <th scope="col" className="py-1.5 pr-3 text-right font-medium">CPU</th>
                   <th scope="col" className="py-1.5 text-right font-medium">Memory</th>
                 </tr>
@@ -63,15 +64,18 @@ export function ProcessTable() {
               <tbody className="tabular-nums">
                 {processes.data.processes.map((p) => (
                   <tr key={p.pid} className="border-t border-border">
-                    <td className="py-1.5 pr-3 font-mono text-xs text-muted-foreground">{p.pid}</td>
-                    <td className="max-w-[16rem] truncate py-1.5 pr-3 font-mono text-xs" title={p.command}>
-                      {p.name}
+                    <td className="hidden py-1.5 pr-3 font-mono text-xs text-muted-foreground sm:table-cell">{p.pid}</td>
+                    <td className="max-w-[10rem] py-1.5 pr-3 font-mono text-xs sm:max-w-[16rem]" title={p.command}>
+                      <span className="block truncate">{p.name}</span>
+                      <span className="block truncate font-sans text-muted-foreground sm:hidden">
+                        {p.user} · {p.pid}
+                      </span>
                     </td>
-                    <td className="py-1.5 pr-3 text-xs">{p.user}</td>
+                    <td className="hidden py-1.5 pr-3 text-xs sm:table-cell">{p.user}</td>
                     <td className="py-1.5 pr-3 text-right font-mono text-xs">{formatPercent(p.cpuPercent)}</td>
                     <td className="py-1.5 text-right font-mono text-xs">
                       {formatBytes(p.memoryBytes)}
-                      <span className="ml-1.5 text-muted-foreground">{formatPercent(p.memoryPercent)}</span>
+                      <span className="ml-1.5 hidden text-muted-foreground sm:inline">{formatPercent(p.memoryPercent)}</span>
                     </td>
                   </tr>
                 ))}

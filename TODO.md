@@ -259,13 +259,17 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 
 The panel should look designed, not generated: one clear visual system used everywhere, and help that explains without burying the page.
 
-- [ ] Guides, brief by default: say what the action does, what changes and what to check, in a few lines. Long, step-by-step content (an SSH key from scratch, Windows and macOS/Linux steps, recovering from a failure) stays long, but behind its own heading. Rewrite the existing guides to that standard
+- [x] Guides, brief by default: say what the action does, what changes and what to check, in a few lines. Long, step-by-step content (an SSH key from scratch, Windows and macOS/Linux steps, recovering from a failure) stays long, but behind its own heading. Rewrite the existing guides to that standard
+  - Reviewed every guide by length and shape: each opens with a short paragraph, and the long ones (Sites, SSH key, Apps, SSH port, jobs) keep their steps under headings
 - [x] Guides open in a dialog (a "How this works" button by the page or field title) instead of a fold that pushes the page down; long guides get sections inside the dialog. Keyboard and screen-reader friendly (focus trapped, Escape closes, the heading names the dialog)
 - [x] Sidebar redesigned: grouped (Overview, Setup and deploy, Server, Settings), the server's name and version at the bottom, and on phones a menu button that opens it as a drawer (focus trapped, closes on navigation). Today it disappears below `md` with no way to navigate
 - [x] Server setup grouped by goal (Get started, Secure the server, Software, Databases), each recipe marked **Recommended** or **Optional**, the next recommended step on top, and done steps folded away
-- [ ] One set of page parts used everywhere: page header (title, one-line description, actions), buttons (primary, secondary, danger) from one component, cards, tables, empty states with one next action, status badges, and form fields with their hint and error in one place
-- [ ] Spacing, type scale and colour tokens reviewed in both themes for contrast (WCAG AA), with focus rings on everything you can tab to
-- [ ] Phone layouts for every page: tables become stacked rows, action rows wrap, nothing scrolls sideways
+- [x] One set of page parts used everywhere: page header (title, one-line description, actions), buttons (primary, secondary, danger) from one component, cards, tables, empty states with one next action, status badges, and form fields with their hint and error in one place
+  - Every page starts with `PageHeader` (the app and job pages moved over); `Button` gained a `danger` variant, used by confirmations that stop or delete; `InlineError` replaced 14 hand-made error notes
+- [x] Spacing, type scale and colour tokens reviewed in both themes for contrast (WCAG AA), with focus rings on everything you can tab to
+  - Text is 5.3:1 or better everywhere in both themes. Form fields were outlined at 1.3:1; a new `--input` token makes it 3.5:1 (WCAG 1.4.11). One global focus ring, never turned off
+- [x] Phone layouts for every page: tables become stacked rows, action rows wrap, nothing scrolls sideways
+  - Checked in the code: the process and timer tables fold their extra columns under the first one, journal lines put the message on its own line. Still to confirm by hand on a real phone (the Phase 5 exit)
 - [x] A `/dev/components` page (dev builds only) showing every part in both themes, so new screens reuse them
 - [x] One custom dropdown (`components/ui/select.tsx`) instead of the browser's `<select>`, everywhere
 - [x] An open tab notices the panel was updated and offers a reload (the page is one bundle loaded once)
@@ -283,21 +287,24 @@ Updating shouldn't need SSH: the panel exists to cut that out. It uses what is a
   - The update logs everyone out, so the result shows after logging in again (Settings keeps the last update's result and log)
 - [x] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
 - [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back (not written yet: the helper's update service and the API are unit-tested only)
+  - Blocked on a decision: the updater only accepts releases from GitHub over HTTPS signed with the key in `install.sh`, so a container test needs a test-only release source and key in the update path
 
 ### Tools, one screen each (Server setup › Essential tools)
 
 Today Essential tools is one form with a row of checkboxes. Each tool gets its own screen instead, built from what the helper detects, so you can see and set up one tool at a time.
 
-- [ ] Essential tools becomes a list of tool cards (curl, git, unzip, htop, jq, ncdu, rsync, tmux, vim, neovim, and more later). Each card shows whether the tool is installed, its version and where it came from (apt, or installed by hand), detected live
-- [ ] A screen for each tool: what it is for, install or remove it on its own (previewed and undoable like every recipe; removing never takes packages other software depends on), and its version against what the distribution offers
-- [ ] Per-tool settings where they matter, written as a managed file or block and backed up first, for the logged-in account unless an admin picks another:
-  - git: name, email, default branch, pull strategy (`git config --global`)
-  - tmux: a sensible `~/.tmux.conf` (mouse, scrollback, status bar), with its options in a form
-  - vim and neovim: a starter config (neovim: LazyVim or kickstart.nvim), and whether either is the default editor (Settings › your terminal)
-  - htop: which meters and columns it shows
-- [ ] The screen is built from the recipe's data (the helper describes each tool: package, command, detect, settings), so adding a tool means adding its description, not a new page
-- [ ] A guide on each tool's screen, brief: what it does, the two or three commands people use first, and how to undo by hand
-- [ ] Tests: the tool list and detection in the helper; the generated screen in the web app; installing and removing one tool in the setup container test
+- [x] Essential tools becomes a list of tool cards (curl, wget, git, unzip, zip, htop, jq, ncdu, rsync, tmux, vim, neovim, tree, ripgrep, fzf). Each card shows whether the tool is installed, its version and where it came from (apt, a snap, or installed by hand), detected live (Tools in the sidebar; `tools.list`). The Essential tools recipe stays, as "Install the basics together"
+- [x] A screen for each tool: what it is for, install or remove it on its own (the `tool` and `tool-remove` recipes, previewed and undoable; the new `apt.remove` step blocks the plan when apt would take another package with it, such as Ubuntu's `ubuntu-server`), and its version against what the distribution offers. Tools put there without apt are left alone
+- Per-tool settings, for the logged-in account unless an admin picks another (root refused), backed up first and undoable:
+  - [x] git: name, email, default branch, pull strategy (`git-config`, the `git.config` step runs `git config --global` as the account; new `person` and `email` input types)
+  - [x] tmux: a starter `~/.tmux.conf` (mouse, scrollback, status bar) from a form (`tmux-config`, the new `user.file` step)
+  - [x] vim: a starter `~/.vimrc` (indent width, line numbers) (`vim-config`)
+  - [ ] neovim: a starter config (LazyVim or kickstart.nvim). Not yet: both clone a repository into `~/.config/nvim` and need Neovim 0.10 or newer, newer than Ubuntu 24.04 and Debian 12 ship
+  - [ ] htop: which meters and columns it shows. Not yet: htop rewrites `~/.config/htop/htoprc` itself on exit, in a format that changes between versions
+  - Whether vim or neovim is the default editor is the "Default editor" item under Settings › your terminal
+- [x] The screen is built from the helper's description of each tool (`internal/ops/tools/catalog.go`: package, command, examples, settings recipe), so adding a tool means adding its entry and its package to the two recipes' options (a test checks they match)
+- [x] A guide on each tool's screen, brief: what it does, the commands people use first, and how to install or remove it by hand
+- [x] Tests: the tool list and detection in the helper (`ops/tools`), the remove guard and the settings steps (`recipes`), the card formatting in the web app, and installing, removing, undoing and setting up one tool (tree, git, tmux) in the setup container test
 
 ### systemd (H)
 - [x] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
@@ -324,6 +331,7 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [x] Helper (H): `logs.file(path, follow)` limited to an allowlist (`/var/log/**`, Nginx log paths from detected config, PM2 log directory), with symlinks resolved and checked against the allowlist
   - Opened beneath the allowed folder with openat2, newest 2 MB; follow re-reads every 3 s
 - [ ] Stream multiplexing over the WebSocket, with backpressure and a per-user maximum number of concurrent streams
+  - Not built, and not needed yet: the journal, log files, container stats and job output poll every 2 to 3 seconds with a cursor, which costs little on one server. Revisit if polling shows up in the API's load
 - [x] Log viewer UI: virtualized list, follow toggle, regex search, severity colors, time range, copy, and download (size-capped)
   - Not virtualized: capped at 5,000 lines instead, which renders fine
 - [x] Per-site access and error logs on each site page

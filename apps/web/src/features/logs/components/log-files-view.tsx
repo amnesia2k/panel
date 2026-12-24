@@ -44,7 +44,7 @@ export function LogFilesView({ file }: { file?: string }) {
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Find a file, e.g. nginx or auth"
         aria-label="Find a log file"
-        className="h-9 rounded-md border border-border bg-surface px-3 text-sm"
+        className="h-9 rounded-md border border-input bg-surface px-3 text-sm"
       />
       {files.isPending ? <LoadingState label="Listing log files…" /> : null}
       {files.isError ? <ErrorState message={files.error.message} /> : null}

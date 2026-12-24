@@ -18,18 +18,25 @@ export function SchedulesView() {
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b border-border">
                 <th className="px-4 py-2 font-medium">Timer</th>
-                <th className="px-4 py-2 font-medium">Starts</th>
+                {/* On phones the unit it starts and the last run fold under the timer's name. */}
+                <th className="hidden px-4 py-2 font-medium sm:table-cell">Starts</th>
                 <th className="px-4 py-2 font-medium">Next run</th>
-                <th className="px-4 py-2 font-medium">Last run</th>
+                <th className="hidden px-4 py-2 font-medium md:table-cell">Last run</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {timers.map((t) => (
                 <tr key={t.unit}>
-                  <td className="px-4 py-2 font-mono">{t.unit.replace(/\.timer$/, "")}</td>
-                  <td className="px-4 py-2 font-mono text-muted-foreground">{t.activates}</td>
-                  <td className="px-4 py-2 whitespace-nowrap">{when(t.next)}</td>
-                  <td className="px-4 py-2 whitespace-nowrap text-muted-foreground">{when(t.last)}</td>
+                  <td className="px-4 py-2 font-mono break-all">
+                    {t.unit.replace(/\.timer$/, "")}
+                    <span className="block text-xs text-muted-foreground sm:hidden">{t.activates}</span>
+                  </td>
+                  <td className="hidden px-4 py-2 font-mono text-muted-foreground sm:table-cell">{t.activates}</td>
+                  <td className="px-4 py-2 sm:whitespace-nowrap">
+                    {when(t.next)}
+                    <span className="block text-xs text-muted-foreground md:hidden">last {when(t.last)}</span>
+                  </td>
+                  <td className="hidden px-4 py-2 whitespace-nowrap text-muted-foreground md:table-cell">{when(t.last)}</td>
                 </tr>
               ))}
             </tbody>

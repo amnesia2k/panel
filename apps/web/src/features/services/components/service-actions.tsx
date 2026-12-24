@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -69,9 +70,9 @@ export function ServiceActions({ unit }: { unit: ServiceUnit }) {
         ))}
       </div>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       ) : null}
       {asking ? (
         <ConfirmDialog unit={unit} action={asking} onCancel={() => setAsking(undefined)} onConfirm={(typed) => void run(asking, typed)} />
@@ -120,7 +121,7 @@ function ConfirmDialog({ unit, action, onCancel, onConfirm }: ConfirmDialogProps
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" form="service-confirm" disabled={!ready}>
+          <Button variant="danger" type="submit" form="service-confirm" disabled={!ready}>
             {ACTION_LABEL[action]}
           </Button>
         </>

@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { RotateCw } from "lucide-react";
 import { useState } from "react";
 import { Command, HelpGuide, Note } from "@/components/help/help-guide";
@@ -74,9 +75,9 @@ export function RebootNotice() {
       ) : null}
       {!reboot.isSuccess ? <RestartGuide /> : null}
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       ) : null}
       <ReauthDialog
         open={askPassword}

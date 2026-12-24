@@ -215,6 +215,21 @@ lets SSH in (per IP version) and denying an SSH port. Changes are audited.
 | POST | `/api/v1/firewall/rules` | admin, password within 5 min (1006) | `{ action: allow \| deny \| limit, port, proto: tcp \| udp \| any, from? }` (`from`: an address or CIDR) | `{ rules }` after the change |
 | DELETE | `/api/v1/firewall/rules/:number` | admin, password within 5 min (1006) | | `{ rules }` after the change; 404 for a number that no longer exists |
 
+### Tools
+
+The command-line tools Panel offers, one card each (Phase 5). The helper
+describes each tool (package, command, examples, settings recipe) and detects
+it live with `dpkg-query` and `apt-cache policy`. Installing, removing and
+per-account settings are recipes, applied through the Recipes routes like
+every other change, so they are previewed, journaled and undoable: `tool`
+(`{ tool }`), `tool-remove` (`{ tool }`, blocked when apt would also remove
+another package), `git-config`, `tmux-config` and `vim-config` (`{ user, ... }`,
+root refused).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| manual \| snap \| none, version, candidate, path, settings }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for

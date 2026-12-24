@@ -39,7 +39,7 @@ export function LogFileViewer({ path, missing }: LogFileViewerProps) {
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search (text or a regular expression)"
           aria-label="Search the lines"
-          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-surface px-3 text-sm"
         />
         <Select size="sm" className="w-32" aria-label="How many lines" value={String(lines)} options={LINE_OPTIONS} onChange={(v) => setLines(Number(v))} />
         <Button variant={follow ? "primary" : "outline"} size="sm" aria-pressed={follow} onClick={() => setFollow((on) => !on)}>

@@ -24,6 +24,8 @@ export const RECIPE_INPUT_TYPES = [
   "secret",
   "hostnames",
   "login",
+  "person",
+  "email",
 ] as const;
 export type RecipeInputType = (typeof RECIPE_INPUT_TYPES)[number];
 

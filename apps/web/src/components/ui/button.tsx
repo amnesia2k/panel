@@ -7,6 +7,8 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: "bg-signal-strong text-on-signal hover:opacity-90",
   outline: "border border-border bg-surface hover:bg-muted",
   ghost: "hover:bg-muted",
+  // Background-coloured text: 6.1:1 on light danger, 7.6:1 on dark danger.
+  danger: "bg-danger text-background hover:opacity-90",
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {

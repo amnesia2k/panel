@@ -55,7 +55,7 @@ export function JournalView({ initialUnit = "" }: { initialUnit?: string }) {
             placeholder="All, or e.g. nginx"
             autoCapitalize="none"
             spellCheck={false}
-            className="h-9 rounded-md border border-border bg-surface px-3 font-mono text-sm text-foreground"
+            className="h-9 rounded-md border border-input bg-surface px-3 font-mono text-sm text-foreground"
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -78,7 +78,7 @@ export function JournalView({ initialUnit = "" }: { initialUnit?: string }) {
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search the lines (text or a regular expression)"
           aria-label="Search the lines"
-          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-surface px-3 text-sm"
         />
         <Button variant={follow ? "primary" : "outline"} size="sm" aria-pressed={follow} onClick={() => setFollow((on) => !on)}>
           {follow ? <Pause aria-hidden className="h-3.5 w-3.5" /> : <Play aria-hidden className="h-3.5 w-3.5" />}
@@ -109,14 +109,18 @@ export function JournalView({ initialUnit = "" }: { initialUnit?: string }) {
           <div className="max-h-[65vh] overflow-auto rounded-md bg-background py-2 font-mono text-xs">
             {shown.length === 0 ? <p className="px-3 text-muted-foreground">No lines.</p> : null}
             {shown.map((e, i) => (
-              <div key={`${e.time}-${i}`} className={cn("flex gap-3 px-3 py-0.5 hover:bg-muted/50", priorityClass(e.priority))}>
+              // Phones put time and unit on a line of their own, so the message gets the full width.
+              <div
+                key={`${e.time}-${i}`}
+                className={cn("flex flex-wrap gap-x-3 px-3 py-0.5 hover:bg-muted/50 sm:flex-nowrap", priorityClass(e.priority))}
+              >
                 <span className="shrink-0 text-muted-foreground" title={e.time}>
                   {entryTime(e.time)}
                 </span>
-                <span className="w-40 shrink-0 truncate text-muted-foreground" title={`${e.unit} · ${priorityName(e.priority)}`}>
+                <span className="min-w-0 truncate text-muted-foreground sm:w-40 sm:shrink-0" title={`${e.unit} · ${priorityName(e.priority)}`}>
                   {e.unit}
                 </span>
-                <span className="min-w-0 break-words whitespace-pre-wrap">{e.message}</span>
+                <span className="w-full min-w-0 break-words whitespace-pre-wrap sm:w-auto">{e.message}</span>
               </div>
             ))}
           </div>

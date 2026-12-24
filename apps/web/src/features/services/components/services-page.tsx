@@ -56,7 +56,7 @@ export function ServicesPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search by name or description"
-            className="h-10 w-full rounded-md border border-border bg-surface pr-3 pl-9 text-sm"
+            className="h-10 w-full rounded-md border border-input bg-surface pr-3 pl-9 text-sm"
           />
         </label>
         <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">

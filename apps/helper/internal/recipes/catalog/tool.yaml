@@ -1,0 +1,15 @@
+id: tool
+title: Install a tool
+description: Install one command-line tool from your distribution's packages. Undo removes it again.
+group: tools
+instance: true
+inputs:
+  - name: tool
+    label: Tool
+    help: The package to install. Tools lists what each one is for.
+    type: choice
+    # Keep in step with the tool list in internal/ops/tools (a test checks).
+    options: [curl, wget, git, unzip, zip, htop, jq, ncdu, rsync, tmux, vim, neovim, tree, ripgrep, fzf]
+steps:
+  - kind: apt.install
+    packages: ["{{ tool }}"]

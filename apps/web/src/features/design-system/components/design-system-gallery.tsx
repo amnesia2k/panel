@@ -3,6 +3,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { BUTTON_SIZES, BUTTON_VARIANTS } from "@/components/ui/button-variants";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
+import { InlineError } from "@/components/ui/inline-error";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { Select, SelectField } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
@@ -157,7 +158,7 @@ export function DesignSystemGallery() {
               </label>
               <label className="flex flex-col gap-1">
                 Domain
-                <input className="rounded-md border border-border bg-surface px-3 py-2" defaultValue="app.example.com" />
+                <input className="rounded-md border border-input bg-surface px-3 py-2" defaultValue="app.example.com" />
               </label>
             </PanelBody>
           </Panel>
@@ -220,6 +221,12 @@ export function DesignSystemGallery() {
             <PanelHeader title="Panel API" />
             <PanelBody>
               <ErrorState message="The panel can't be reached. Check your connection." />
+            </PanelBody>
+          </Panel>
+          <Panel>
+            <PanelHeader title="After a failed action" />
+            <PanelBody>
+              <InlineError>Port 22 lets SSH in, so it can&apos;t be denied.</InlineError>
             </PanelBody>
           </Panel>
         </div>

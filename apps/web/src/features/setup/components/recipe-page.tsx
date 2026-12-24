@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -26,7 +27,7 @@ import { PageHeader } from "@/components/layout/page-header";
 export interface RecipeFormOptions {
   title?: string;
   description?: string;
-  back?: { to: "/setup" | "/sites" | "/apps"; label: string };
+  back?: { to: "/setup" | "/sites" | "/apps" | "/tools"; label: string };
   start?: Record<string, unknown>;
   locked?: readonly string[];
   isHidden?: (name: string, values: FormValues) => boolean;
@@ -199,9 +200,9 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
       </Panel>
 
       {formError ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {formError}
-        </p>
+        </InlineError>
       ) : null}
 
       {planned ? (

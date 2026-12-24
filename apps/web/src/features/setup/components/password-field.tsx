@@ -49,7 +49,7 @@ export function PasswordField({ label, value, hint, error, disabled, onChange }:
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
           onChange={(event) => onChange(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 font-mono text-sm aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-10 min-w-0 flex-1 rounded-md border border-input bg-surface px-3 font-mono text-sm aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60"
         />
         <Button variant="outline" size="icon" disabled={disabled} onClick={() => setVisible((v) => !v)} aria-label={visible ? "Hide password" : "Show password"}>
           {visible ? <EyeOff aria-hidden className="h-4 w-4" /> : <Eye aria-hidden className="h-4 w-4" />}

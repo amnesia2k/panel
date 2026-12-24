@@ -1,3 +1,5 @@
+import { InlineError } from "@/components/ui/inline-error";
+import { PageHeader } from "@/components/layout/page-header";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, FolderOpen, Globe, Rocket } from "lucide-react";
 import type { ReactNode } from "react";
@@ -24,19 +26,23 @@ export function AppDetailPage({ name }: { name: string }) {
     <FindApp name={name}>
       {(app) => (
         <div className="mx-auto flex max-w-4xl flex-col gap-6">
-          <BackToApps />
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <h1 className="flex items-center gap-3 text-2xl font-semibold">
+          <PageHeader
+            eyebrow={<BackToApps />}
+            title={
+              <span className="flex flex-wrap items-center gap-3">
                 {app.settings.name}
                 <AppStateBadge status={app.status} />
-              </h1>
-              <p className="font-mono text-sm break-all text-muted-foreground">
+              </span>
+            }
+            description={
+              <span className="font-mono break-all">
                 {app.settings.repo} · {app.settings.branch} · {shortCommit(app.commit)}
-              </p>
-            </div>
-            {isAdmin ? (
-              <div className="flex flex-wrap gap-2">
+              </span>
+            }
+            help={<AppPageGuide app={app.settings} />}
+            actions={
+              isAdmin ? (
+                <>
                 <Link to="/apps/$name/deploy" params={{ name }} className={primaryLink}>
                   <Rocket aria-hidden className="h-4 w-4" />
                   Deploy
@@ -50,10 +56,10 @@ export function AppDetailPage({ name }: { name: string }) {
                   <FolderOpen aria-hidden className="h-4 w-4" />
                   Browse files
                 </Link>
-              </div>
-            ) : null}
-          </div>
-          <AppPageGuide app={app.settings} />
+                </>
+              ) : null
+            }
+          />
           <ExposedPortsWarning exposed={app.status.exposed} />
           <StatusPanel app={app} isAdmin={isAdmin} />
           {isAdmin ? (
@@ -134,9 +140,9 @@ function StatusPanel({ app, isAdmin }: { app: AppEntry; isAdmin: boolean }) {
           </div>
         ) : null}
         {control.isError ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+          <InlineError>
             {control.error.message}
-          </p>
+          </InlineError>
         ) : null}
       </PanelBody>
     </Panel>

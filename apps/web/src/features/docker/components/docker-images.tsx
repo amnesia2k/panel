@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,9 +28,9 @@ export function DockerImages({ images, isAdmin }: { images: DockerImage[]; isAdm
     <Panel className="overflow-hidden">
       <PanelHeader title={`Images · ${images.length} · ${formatBytes(total)}`} />
       {error ? (
-        <p role="alert" className="mx-5 mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError className="mx-5 mt-2">
           {error}
-        </p>
+        </InlineError>
       ) : null}
       {images.length === 0 ? (
         <p className="px-5 py-4 text-sm text-muted-foreground">No images.</p>
@@ -64,7 +65,7 @@ export function DockerImages({ images, isAdmin }: { images: DockerImage[]; isAdm
         </ul>
       )}
       {asking ? (
-        <ConfirmDialog title={`Remove ${imageName(asking)}?`} confirmLabel="Remove" onCancel={() => setAsking(undefined)} onConfirm={() => void run(asking)}>
+        <ConfirmDialog destructive title={`Remove ${imageName(asking)}?`} confirmLabel="Remove" onCancel={() => setAsking(undefined)} onConfirm={() => void run(asking)}>
           It frees {formatBytes(asking.size)} (less if other images share its layers). It is downloaded again the next time
           something needs it.
         </ConfirmDialog>

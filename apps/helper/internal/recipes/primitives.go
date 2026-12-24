@@ -68,6 +68,8 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 		if s.User != "" {
 			return requireRef("user", s.User, inputs, InputUsername)
 		}
+	case StepGitConfig, StepUserFile:
+		return validateUserSettings(s, inputs)
 	case StepSysctlSet:
 		if len(s.Settings) == 0 {
 			return errors.New("settings is required")

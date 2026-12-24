@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/page-header";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -39,16 +40,16 @@ export function JobPage({ jobId }: { jobId: string }) {
       {error ? <ErrorState message={error.message} /> : null}
       {job ? (
         <>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-semibold">{job.title}</h1>
-              <p className="text-sm text-muted-foreground">
+          <PageHeader
+            title={job.title}
+            description={
+              <>
                 Started {formatDateTime(job.startedAt)} by <span className="font-mono">{job.user}</span>
                 {job.finishedAt ? <>, took {formatDuration(job.startedAt, job.finishedAt)}</> : null}
-              </p>
-            </div>
-            <StatusBadge tone={JOB_STATE_LABELS[job.state].tone}>{JOB_STATE_LABELS[job.state].label}</StatusBadge>
-          </div>
+              </>
+            }
+            actions={<StatusBadge tone={JOB_STATE_LABELS[job.state].tone}>{JOB_STATE_LABELS[job.state].label}</StatusBadge>}
+          />
 
           <p role="status" className="text-sm">
             {job.undoOf && job.state === "failed" ? UNDO_FAILED : JOB_STATE_LABELS[job.state].explain}

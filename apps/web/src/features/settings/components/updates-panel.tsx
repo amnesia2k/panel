@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { ReleaseNotesView } from "./release-notes-view";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -70,9 +71,9 @@ export function UpdatesPanel() {
               </dd>
             </dl>
             {overview.data.error ? (
-              <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+              <InlineError>
                 The last check failed, so the panel doesn't know whether an update exists. {overview.data.error}
-              </p>
+              </InlineError>
             ) : null}
             {!overview.data.error && overview.data.latest && !overview.data.available ? (
               <p className="text-signal-strong">You're running the newest release.</p>
@@ -107,9 +108,9 @@ export function UpdatesPanel() {
           </>
         ) : null}
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+          <InlineError>
             {error}
-          </p>
+          </InlineError>
         ) : null}
         {following && !last?.running ? (
           <p role="status" className="text-muted-foreground">Starting the update and waiting for the panel to restart…</p>

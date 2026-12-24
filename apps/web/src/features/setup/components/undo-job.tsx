@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { useNavigate } from "@tanstack/react-router";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
@@ -68,9 +69,9 @@ export function UndoJob({ job }: { job: Job }) {
         </div>
       )}
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       ) : null}
       <ReauthDialog
         open={askPassword}

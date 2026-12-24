@@ -1,0 +1,36 @@
+id: git-config
+title: Git settings
+description: Your name and email on commits, the first branch of new repositories, and how git pull combines work, for one account.
+group: tools
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The server account these settings are for. Root is refused.
+    type: username
+  - name: name
+    label: Your name
+    help: Shown on every commit you make. Leave empty to keep the current one.
+    type: person
+  - name: email
+    label: Email
+    help: Shown on commits; use the one your Git host knows so commits link to you.
+    type: email
+  - name: default_branch
+    label: First branch of new repositories
+    type: branch
+    default: main
+  - name: pull
+    label: When git pull finds new work
+    help: merge adds a merge commit; rebase replays your commits on top, keeping history in a line.
+    type: choice
+    options: [merge, rebase]
+    default: merge
+steps:
+  - kind: git.config
+    user: "{{ user }}"
+    settings:
+      user.name: "{{ name }}"
+      user.email: "{{ email }}"
+      init.defaultBranch: "{{ default_branch }}"
+      pull.rebase: "{{ pull }}"

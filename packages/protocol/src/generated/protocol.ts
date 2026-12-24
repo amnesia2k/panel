@@ -260,7 +260,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one.
  */
 export type RecipeInputType =
   | "hostname"
@@ -281,7 +281,9 @@ export type RecipeInputType =
   | "command"
   | "secret"
   | "hostnames"
-  | "login";
+  | "login"
+  | "person"
+  | "email";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -1343,6 +1345,48 @@ export interface FirewallRulesChangeResult {
   rules: FirewallRule[];
 }
 
+export interface ToolsListParams {}
+
+export interface ToolsListResult {
+  tools: ToolInfo[];
+}
+
+export interface ToolExample {
+  command: string;
+  what: string;
+}
+
+export interface ToolInfo {
+  id: string;
+  name: string;
+  package: string;
+  command: string;
+  purpose: string;
+  about: string;
+  examples: ToolExample[];
+  installed: boolean;
+  /**
+   * apt: from the distribution's package; manual: on PATH but no package owns it; snap: a snap; none: not installed.
+   */
+  source: "apt" | "manual" | "snap" | "none";
+  /**
+   * The installed package's version; empty when not from apt.
+   */
+  version: string;
+  /**
+   * The version apt would install now; empty when the package lists don't have it.
+   */
+  candidate: string;
+  /**
+   * Where the command is; empty when it isn't on PATH.
+   */
+  path: string;
+  /**
+   * The recipe that sets this tool up for an account (git-config); empty when it has none.
+   */
+  settings: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1396,6 +1440,7 @@ export interface RpcMethods {
   "firewall.rules": { params: FirewallRulesParams; result: FirewallRulesResult };
   "firewall.ruleAdd": { params: FirewallRuleAddParams; result: FirewallRulesChangeResult };
   "firewall.ruleDelete": { params: FirewallRuleDeleteParams; result: FirewallRulesChangeResult };
+  "tools.list": { params: ToolsListParams; result: ToolsListResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1451,4 +1496,5 @@ export const METHODS = {
   "firewall.rules": { role: "viewer", destructive: false, setup: false },
   "firewall.ruleAdd": { role: "admin", destructive: true, setup: false },
   "firewall.ruleDelete": { role: "admin", destructive: true, setup: false },
+  "tools.list": { role: "viewer", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

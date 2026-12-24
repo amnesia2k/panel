@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -70,7 +71,7 @@ export function AppEnvEditor({ name, runtime }: { name: string; runtime: AppRunt
                 setContent(event.target.value);
                 setNote(undefined);
               }}
-              className="rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs"
+              className="rounded-md border border-input bg-surface px-3 py-2 font-mono text-xs"
             />
             {tooBig ? <p className="text-danger">The file is over 64 KB; the panel won't save it.</p> : null}
             <div className="flex flex-wrap gap-2">
@@ -88,9 +89,9 @@ export function AppEnvEditor({ name, runtime }: { name: string; runtime: AppRunt
           </>
         )}
         {error ? (
-          <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-danger">
+          <InlineError>
             {error}
-          </p>
+          </InlineError>
         ) : null}
         <EnvGuide />
       </PanelBody>

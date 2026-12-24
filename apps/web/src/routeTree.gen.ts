@@ -26,6 +26,8 @@ import { Route as AppServicesNameRouteImport } from './routes/_app/services/$nam
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup/index'
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
 import { Route as AppSitesNewRouteImport } from './routes/_app/sites/new'
+import { Route as AppToolsIndexRouteImport } from './routes/_app/tools/index'
+import { Route as AppToolsToolIdRouteImport } from './routes/_app/tools/$toolId'
 import { Route as AppAppsNameIndexRouteImport } from './routes/_app/apps/$name/index'
 import { Route as AppAppsNameDeleteRouteImport } from './routes/_app/apps/$name/delete'
 import { Route as AppAppsNameDeployRouteImport } from './routes/_app/apps/$name/deploy'
@@ -35,6 +37,9 @@ import { Route as AppSitesDeleteDomainRouteImport } from './routes/_app/sites/de
 import { Route as AppSitesEditDomainRouteImport } from './routes/_app/sites/edit/$domain'
 import { Route as AppSitesLogsDomainRouteImport } from './routes/_app/sites/logs/$domain'
 import { Route as AppSitesRenewDomainRouteImport } from './routes/_app/sites/renew/$domain'
+import { Route as AppToolsInstallToolIdRouteImport } from './routes/_app/tools/install/$toolId'
+import { Route as AppToolsRemoveToolIdRouteImport } from './routes/_app/tools/remove/$toolId'
+import { Route as AppToolsSettingsToolIdRouteImport } from './routes/_app/tools/settings/$toolId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -119,6 +124,16 @@ const AppSitesNewRoute = AppSitesNewRouteImport.update({
   path: '/sites/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppToolsIndexRoute = AppToolsIndexRouteImport.update({
+  id: '/tools/',
+  path: '/tools/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppToolsToolIdRoute = AppToolsToolIdRouteImport.update({
+  id: '/tools/$toolId',
+  path: '/tools/$toolId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAppsNameIndexRoute = AppAppsNameIndexRouteImport.update({
   id: '/apps/$name/',
   path: '/apps/$name/',
@@ -164,6 +179,21 @@ const AppSitesRenewDomainRoute = AppSitesRenewDomainRouteImport.update({
   path: '/sites/renew/$domain',
   getParentRoute: () => AppRoute,
 } as any)
+const AppToolsInstallToolIdRoute = AppToolsInstallToolIdRouteImport.update({
+  id: '/tools/install/$toolId',
+  path: '/tools/install/$toolId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppToolsRemoveToolIdRoute = AppToolsRemoveToolIdRouteImport.update({
+  id: '/tools/remove/$toolId',
+  path: '/tools/remove/$toolId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppToolsSettingsToolIdRoute = AppToolsSettingsToolIdRouteImport.update({
+  id: '/tools/settings/$toolId',
+  path: '/tools/settings/$toolId',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -177,10 +207,12 @@ export interface FileRoutesByFullPath {
   '/apps/new': typeof AppAppsNewRoute
   '/services/$name': typeof AppServicesNameRoute
   '/sites/new': typeof AppSitesNewRoute
+  '/tools/$toolId': typeof AppToolsToolIdRoute
   '/apps/': typeof AppAppsIndexRoute
   '/services/': typeof AppServicesIndexRoute
   '/setup/': typeof AppSetupIndexRoute
   '/sites/': typeof AppSitesIndexRoute
+  '/tools/': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
@@ -189,6 +221,9 @@ export interface FileRoutesByFullPath {
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
+  '/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
+  '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name/': typeof AppAppsNameIndexRoute
 }
 export interface FileRoutesByTo {
@@ -203,10 +238,12 @@ export interface FileRoutesByTo {
   '/apps/new': typeof AppAppsNewRoute
   '/services/$name': typeof AppServicesNameRoute
   '/sites/new': typeof AppSitesNewRoute
+  '/tools/$toolId': typeof AppToolsToolIdRoute
   '/apps': typeof AppAppsIndexRoute
   '/services': typeof AppServicesIndexRoute
   '/setup': typeof AppSetupIndexRoute
   '/sites': typeof AppSitesIndexRoute
+  '/tools': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
@@ -215,6 +252,9 @@ export interface FileRoutesByTo {
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
+  '/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
+  '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name': typeof AppAppsNameIndexRoute
 }
 export interface FileRoutesById {
@@ -232,10 +272,12 @@ export interface FileRoutesById {
   '/_app/apps/new': typeof AppAppsNewRoute
   '/_app/services/$name': typeof AppServicesNameRoute
   '/_app/sites/new': typeof AppSitesNewRoute
+  '/_app/tools/$toolId': typeof AppToolsToolIdRoute
   '/_app/apps/': typeof AppAppsIndexRoute
   '/_app/services/': typeof AppServicesIndexRoute
   '/_app/setup/': typeof AppSetupIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
+  '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/_app/apps/$name/deploy': typeof AppAppsNameDeployRoute
   '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
@@ -244,6 +286,9 @@ export interface FileRoutesById {
   '/_app/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/_app/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/_app/sites/renew/$domain': typeof AppSitesRenewDomainRoute
+  '/_app/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/_app/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
+  '/_app/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/_app/apps/$name/': typeof AppAppsNameIndexRoute
 }
 export interface FileRouteTypes {
@@ -260,10 +305,12 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/services/$name'
     | '/sites/new'
+    | '/tools/$toolId'
     | '/apps/'
     | '/services/'
     | '/setup/'
     | '/sites/'
+    | '/tools/'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
     | '/setup/jobs/$jobId'
@@ -272,6 +319,9 @@ export interface FileRouteTypes {
     | '/sites/edit/$domain'
     | '/sites/logs/$domain'
     | '/sites/renew/$domain'
+    | '/tools/install/$toolId'
+    | '/tools/remove/$toolId'
+    | '/tools/settings/$toolId'
     | '/apps/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -286,10 +336,12 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/services/$name'
     | '/sites/new'
+    | '/tools/$toolId'
     | '/apps'
     | '/services'
     | '/setup'
     | '/sites'
+    | '/tools'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
     | '/setup/jobs/$jobId'
@@ -298,6 +350,9 @@ export interface FileRouteTypes {
     | '/sites/edit/$domain'
     | '/sites/logs/$domain'
     | '/sites/renew/$domain'
+    | '/tools/install/$toolId'
+    | '/tools/remove/$toolId'
+    | '/tools/settings/$toolId'
     | '/apps/$name'
   id:
     | '__root__'
@@ -314,10 +369,12 @@ export interface FileRouteTypes {
     | '/_app/apps/new'
     | '/_app/services/$name'
     | '/_app/sites/new'
+    | '/_app/tools/$toolId'
     | '/_app/apps/'
     | '/_app/services/'
     | '/_app/setup/'
     | '/_app/sites/'
+    | '/_app/tools/'
     | '/_app/apps/$name/delete'
     | '/_app/apps/$name/deploy'
     | '/_app/setup/jobs/$jobId'
@@ -326,6 +383,9 @@ export interface FileRouteTypes {
     | '/_app/sites/edit/$domain'
     | '/_app/sites/logs/$domain'
     | '/_app/sites/renew/$domain'
+    | '/_app/tools/install/$toolId'
+    | '/_app/tools/remove/$toolId'
+    | '/_app/tools/settings/$toolId'
     | '/_app/apps/$name/'
   fileRoutesById: FileRoutesById
 }
@@ -456,6 +516,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tools/': {
+      id: '/_app/tools/'
+      path: '/tools'
+      fullPath: '/tools/'
+      preLoaderRoute: typeof AppToolsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tools/$toolId': {
+      id: '/_app/tools/$toolId'
+      path: '/tools/$toolId'
+      fullPath: '/tools/$toolId'
+      preLoaderRoute: typeof AppToolsToolIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/apps/$name/': {
       id: '/_app/apps/$name/'
       path: '/apps/$name'
@@ -519,6 +593,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSitesRenewDomainRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tools/install/$toolId': {
+      id: '/_app/tools/install/$toolId'
+      path: '/tools/install/$toolId'
+      fullPath: '/tools/install/$toolId'
+      preLoaderRoute: typeof AppToolsInstallToolIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tools/remove/$toolId': {
+      id: '/_app/tools/remove/$toolId'
+      path: '/tools/remove/$toolId'
+      fullPath: '/tools/remove/$toolId'
+      preLoaderRoute: typeof AppToolsRemoveToolIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/tools/settings/$toolId': {
+      id: '/_app/tools/settings/$toolId'
+      path: '/tools/settings/$toolId'
+      fullPath: '/tools/settings/$toolId'
+      preLoaderRoute: typeof AppToolsSettingsToolIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -532,10 +627,12 @@ interface AppRouteChildren {
   AppAppsNewRoute: typeof AppAppsNewRoute
   AppServicesNameRoute: typeof AppServicesNameRoute
   AppSitesNewRoute: typeof AppSitesNewRoute
+  AppToolsToolIdRoute: typeof AppToolsToolIdRoute
   AppAppsIndexRoute: typeof AppAppsIndexRoute
   AppServicesIndexRoute: typeof AppServicesIndexRoute
   AppSetupIndexRoute: typeof AppSetupIndexRoute
   AppSitesIndexRoute: typeof AppSitesIndexRoute
+  AppToolsIndexRoute: typeof AppToolsIndexRoute
   AppAppsNameDeleteRoute: typeof AppAppsNameDeleteRoute
   AppAppsNameDeployRoute: typeof AppAppsNameDeployRoute
   AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
@@ -544,6 +641,9 @@ interface AppRouteChildren {
   AppSitesEditDomainRoute: typeof AppSitesEditDomainRoute
   AppSitesLogsDomainRoute: typeof AppSitesLogsDomainRoute
   AppSitesRenewDomainRoute: typeof AppSitesRenewDomainRoute
+  AppToolsInstallToolIdRoute: typeof AppToolsInstallToolIdRoute
+  AppToolsRemoveToolIdRoute: typeof AppToolsRemoveToolIdRoute
+  AppToolsSettingsToolIdRoute: typeof AppToolsSettingsToolIdRoute
   AppAppsNameIndexRoute: typeof AppAppsNameIndexRoute
 }
 
@@ -557,10 +657,12 @@ const AppRouteChildren: AppRouteChildren = {
   AppAppsNewRoute: AppAppsNewRoute,
   AppServicesNameRoute: AppServicesNameRoute,
   AppSitesNewRoute: AppSitesNewRoute,
+  AppToolsToolIdRoute: AppToolsToolIdRoute,
   AppAppsIndexRoute: AppAppsIndexRoute,
   AppServicesIndexRoute: AppServicesIndexRoute,
   AppSetupIndexRoute: AppSetupIndexRoute,
   AppSitesIndexRoute: AppSitesIndexRoute,
+  AppToolsIndexRoute: AppToolsIndexRoute,
   AppAppsNameDeleteRoute: AppAppsNameDeleteRoute,
   AppAppsNameDeployRoute: AppAppsNameDeployRoute,
   AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
@@ -569,6 +671,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppSitesEditDomainRoute: AppSitesEditDomainRoute,
   AppSitesLogsDomainRoute: AppSitesLogsDomainRoute,
   AppSitesRenewDomainRoute: AppSitesRenewDomainRoute,
+  AppToolsInstallToolIdRoute: AppToolsInstallToolIdRoute,
+  AppToolsRemoveToolIdRoute: AppToolsRemoveToolIdRoute,
+  AppToolsSettingsToolIdRoute: AppToolsSettingsToolIdRoute,
   AppAppsNameIndexRoute: AppAppsNameIndexRoute,
 }
 

@@ -1228,12 +1228,14 @@ const RecipeInputTypeBranch RecipeInputType = "branch"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
+const RecipeInputTypeEmail RecipeInputType = "email"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
 const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
 const RecipeInputTypeLogin RecipeInputType = "login"
 const RecipeInputTypePassword RecipeInputType = "password"
+const RecipeInputTypePerson RecipeInputType = "person"
 const RecipeInputTypePort RecipeInputType = "port"
 const RecipeInputTypeRepo RecipeInputType = "repo"
 const RecipeInputTypeSecret RecipeInputType = "secret"
@@ -1713,4 +1715,67 @@ type SystemTimer struct {
 
 	// Unit corresponds to the JSON schema field "unit".
 	Unit string `json:"unit"`
+}
+
+type ToolExample struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// What corresponds to the JSON schema field "what".
+	What string `json:"what"`
+}
+
+type ToolInfo struct {
+	// About corresponds to the JSON schema field "about".
+	About string `json:"about"`
+
+	// The version apt would install now; empty when the package lists don't have it.
+	Candidate string `json:"candidate"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// Examples corresponds to the JSON schema field "examples".
+	Examples []ToolExample `json:"examples"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Installed corresponds to the JSON schema field "installed".
+	Installed bool `json:"installed"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Package corresponds to the JSON schema field "package".
+	Package string `json:"package"`
+
+	// Where the command is; empty when it isn't on PATH.
+	Path string `json:"path"`
+
+	// Purpose corresponds to the JSON schema field "purpose".
+	Purpose string `json:"purpose"`
+
+	// The recipe that sets this tool up for an account (git-config); empty when it
+	// has none.
+	Settings string `json:"settings"`
+
+	// apt: from the distribution's package; manual: on PATH but no package owns it;
+	// snap: a snap; none: not installed.
+	Source ToolInfoSource `json:"source"`
+
+	// The installed package's version; empty when not from apt.
+	Version string `json:"version"`
+}
+
+type ToolInfoSource string
+
+const ToolInfoSourceApt ToolInfoSource = "apt"
+const ToolInfoSourceManual ToolInfoSource = "manual"
+const ToolInfoSourceNone ToolInfoSource = "none"
+const ToolInfoSourceSnap ToolInfoSource = "snap"
+
+type ToolsListResult struct {
+	// Tools corresponds to the JSON schema field "tools".
+	Tools []ToolInfo `json:"tools"`
 }

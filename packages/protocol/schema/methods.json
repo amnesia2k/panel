@@ -350,6 +350,13 @@
       "role": "admin",
       "destructive": true,
       "setup": false
+    },
+    "tools.list": {
+      "params": "ToolsListParams",
+      "result": "ToolsListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }

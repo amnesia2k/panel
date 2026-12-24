@@ -1,0 +1,15 @@
+id: tool-remove
+title: Remove a tool
+description: Remove one command-line tool. Blocked when other software on the server needs it; undo installs it again.
+group: tools
+instance: true
+inputs:
+  - name: tool
+    label: Tool
+    help: The package to remove. Its settings files stay, so installing it again brings it back as it was.
+    type: choice
+    # Keep in step with the tool list in internal/ops/tools (a test checks).
+    options: [curl, wget, git, unzip, zip, htop, jq, ncdu, rsync, tmux, vim, neovim, tree, ripgrep, fzf]
+steps:
+  - kind: apt.remove
+    packages: ["{{ tool }}"]

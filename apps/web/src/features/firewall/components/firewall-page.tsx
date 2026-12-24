@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -78,9 +79,9 @@ function Rules({ state, isAdmin }: { state: FirewallState; isAdmin: boolean }) {
       <Panel className="overflow-hidden">
         <PanelHeader title={`Rules · ${state.rules.length}`} />
         {error ? (
-          <p role="alert" className="mx-5 mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+          <InlineError className="mx-5 mt-2">
             {error}
-          </p>
+          </InlineError>
         ) : null}
         {state.rules.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No rules.</p> : null}
         <ul className="mt-2 divide-y divide-border border-t border-border">
@@ -118,6 +119,7 @@ function Rules({ state, isAdmin }: { state: FirewallState; isAdmin: boolean }) {
       {asking ? (
         <ConfirmDialog
           title={`Delete rule ${asking.number}?`}
+          destructive
           confirmLabel="Delete"
           onCancel={() => setAsking(undefined)}
           onConfirm={() => void run(asking)}

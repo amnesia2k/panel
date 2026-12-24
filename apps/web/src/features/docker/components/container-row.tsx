@@ -102,13 +102,13 @@ function ContainerActions({ container, running, port }: { container: DockerConta
         </p>
       ) : null}
       {asking === "stop" ? (
-        <ConfirmDialog title={`Stop ${name}?`} confirmLabel="Stop" onCancel={() => setAsking(undefined)} onConfirm={() => void run("stop")}>
+        <ConfirmDialog destructive title={`Stop ${name}?`} confirmLabel="Stop" onCancel={() => setAsking(undefined)} onConfirm={() => void run("stop")}>
           It gets 10 seconds to finish, then is stopped. Anything that uses it stops answering until it is started again
           {container.project ? "" : ", and a restart policy may start it again after a reboot"}.
         </ConfirmDialog>
       ) : null}
       {asking === "remove" ? (
-        <ConfirmDialog title={`Remove ${name}?`} confirmLabel="Remove" onCancel={() => setAsking(undefined)} onConfirm={() => void run("remove")}>
+        <ConfirmDialog destructive title={`Remove ${name}?`} confirmLabel="Remove" onCancel={() => setAsking(undefined)} onConfirm={() => void run("remove")}>
           The container is deleted. Its image and volumes (your data) stay
           {container.project ? `, so running docker compose up in ${container.workingDir ?? "its folder"} brings it back` : ""}.
         </ConfirmDialog>

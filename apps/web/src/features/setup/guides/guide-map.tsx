@@ -4,6 +4,7 @@ import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHar
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
+import { GitConfigGuide, TmuxConfigGuide, ToolGuide, ToolRemoveGuide, VimConfigGuide } from "./tool-guides";
 import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
 import type { GuideContext } from "./guide-context";
 
@@ -18,6 +19,7 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "docker-access": DockerAccessGuide,
   essentials: EssentialsGuide,
   fail2ban: Fail2banGuide,
+  "git-config": GitConfigGuide,
   firewall: FirewallGuide,
   go: GoGuide,
   hostname: HostnameGuide,
@@ -37,7 +39,11 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   swap: SwapGuide,
   "system-upgrade": SystemUpgradeGuide,
   timezone: TimezoneGuide,
+  "tmux-config": TmuxConfigGuide,
+  tool: ToolGuide,
+  "tool-remove": ToolRemoveGuide,
   "unattended-upgrades": UnattendedUpgradesGuide,
+  "vim-config": VimConfigGuide,
   "web-server": WebServerGuide,
 };
 

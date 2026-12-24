@@ -27,7 +27,7 @@ export function DockerResources({ volumes, networks }: { volumes: DockerVolume[]
         <ul className="mt-2 divide-y divide-border border-t border-border">
           {networks.map((n) => (
             <li key={n.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
-              <span className="truncate font-mono text-sm">{n.name}</span>
+              <span className="min-w-0 truncate font-mono text-sm">{n.name}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {n.project ? `${n.project} · ` : ""}
                 {n.driver}

@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import type { UpdateRun } from "../updates-contracts";
 
@@ -27,10 +28,10 @@ export function UpdateProgress({ run, version }: { run: UpdateRun; version: stri
           Updated from {run.from} to {run.to} ({started}).
         </p>
       ) : (
-        <p role="alert" className="flex items-center gap-2 rounded-md bg-danger-soft px-3 py-2 text-danger">
+        <InlineError className="flex items-center gap-2">
           <XCircle aria-hidden className="h-4 w-4 shrink-0" />
           The update to {run.to} ({started}) failed and was rolled back: Panel {version} is running. The log below says why.
-        </p>
+        </InlineError>
       )}
       {run.log ? (
         <details>
