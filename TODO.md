@@ -260,13 +260,15 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 The panel should look designed, not generated: one clear visual system used everywhere, and help that explains without burying the page.
 
 - [ ] Guides, brief by default: say what the action does, what changes and what to check, in a few lines. Long, step-by-step content (an SSH key from scratch, Windows and macOS/Linux steps, recovering from a failure) stays long, but behind its own heading. Rewrite the existing guides to that standard
-- [ ] Guides open in a dialog (a "How this works" button by the page or field title) instead of a fold that pushes the page down; long guides get sections inside the dialog. Keyboard and screen-reader friendly (focus trapped, Escape closes, the heading names the dialog)
-- [ ] Sidebar redesigned: grouped (Overview, Setup and deploy, Server, Settings), the server's name and version at the bottom, and on phones a menu button that opens it as a drawer (focus trapped, closes on navigation). Today it disappears below `md` with no way to navigate
-- [ ] Server setup grouped by goal (Get started, Secure the server, Software, Databases), each recipe marked **Recommended** or **Optional**, the next recommended step on top, and done steps folded away
+- [x] Guides open in a dialog (a "How this works" button by the page or field title) instead of a fold that pushes the page down; long guides get sections inside the dialog. Keyboard and screen-reader friendly (focus trapped, Escape closes, the heading names the dialog)
+- [x] Sidebar redesigned: grouped (Overview, Setup and deploy, Server, Settings), the server's name and version at the bottom, and on phones a menu button that opens it as a drawer (focus trapped, closes on navigation). Today it disappears below `md` with no way to navigate
+- [x] Server setup grouped by goal (Get started, Secure the server, Software, Databases), each recipe marked **Recommended** or **Optional**, the next recommended step on top, and done steps folded away
 - [ ] One set of page parts used everywhere: page header (title, one-line description, actions), buttons (primary, secondary, danger) from one component, cards, tables, empty states with one next action, status badges, and form fields with their hint and error in one place
 - [ ] Spacing, type scale and colour tokens reviewed in both themes for contrast (WCAG AA), with focus rings on everything you can tab to
 - [ ] Phone layouts for every page: tables become stacked rows, action rows wrap, nothing scrolls sideways
-- [ ] A `/dev/components` page (dev builds only) showing every part in both themes, so new screens reuse them
+- [x] A `/dev/components` page (dev builds only) showing every part in both themes, so new screens reuse them
+- [x] One custom dropdown (`components/ui/select.tsx`) instead of the browser's `<select>`, everywhere
+- [x] An open tab notices the panel was updated and offers a reload (the page is one bundle loaded once)
 
 ### Updates from the browser (Settings → Updates)
 
