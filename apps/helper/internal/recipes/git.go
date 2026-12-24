@@ -187,7 +187,7 @@ func GitEnv(home, app string, r Repo) []string {
 // tokenHelper is a credential helper that answers with the token from the
 // environment. Git asks helpers over their stdin, so the token can't come
 // from there; it comes from a variable only this process tree can read.
-const tokenHelper = `!f() { test "$1" = get && echo username=x-access-token && echo "password=${PANEL_GIT_TOKEN}"; }; f`
+const tokenHelper = `!f() { test "$1" = get && echo username=x-access-token && echo "password=${PANEL_GIT_TOKEN}"; }; f` // #nosec G101 -- reads the token from the environment at run time; no credential is in the code
 
 // GitWithToken builds a git run for a token that isn't stored yet (the
 // access test, a plan before the token is saved): bash reads the token from
