@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
+import { SelectField } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
 import { RecipePage } from "@/features/setup/components/recipe-page";
 import { APP_RECIPE, isAppFieldHidden, newAppInputs, type NewAppSource } from "../app-form";
@@ -205,17 +206,14 @@ function BranchStep({ source, token, access, onFound }: BranchStepProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Branch
-        <select value={branch} onChange={(event) => setBranch(event.target.value)} className="h-10 max-w-sm rounded-md border border-border bg-surface px-3 font-mono text-sm font-normal">
-          {access.branches.map((b) => (
-            <option key={b} value={b}>
-              {b}
-              {b === access.defaultBranch ? " (default)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <SelectField
+        label="Branch"
+        mono
+        className="max-w-sm"
+        value={branch}
+        options={access.branches.map((b) => ({ value: b, label: b, detail: b === access.defaultBranch ? "default" : undefined }))}
+        onChange={setBranch}
+      />
       <p className="text-sm text-muted-foreground">
         The panel reads the branch's files (nothing runs) to fill in how to install, build and start the app.
       </p>

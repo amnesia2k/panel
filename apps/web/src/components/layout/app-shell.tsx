@@ -3,6 +3,7 @@ import { Menu } from "lucide-react";
 import { useState } from "react";
 import { SetupBanner } from "@/features/auth/components/setup-banner";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { StalePageBar } from "@/features/health/components/stale-page-bar";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
 import { UpdateBadge } from "@/features/settings/components/update-badge";
 import { SITE } from "@/lib/site";
@@ -46,6 +47,7 @@ export function AppShell() {
             <UserMenu onLoggedOut={() => void navigate({ to: "/login", replace: true })} />
           </div>
         </header>
+        <StalePageBar />
         <SetupBanner />
         <main id="main" className="flex-1 px-4 py-6 md:px-8 md:py-8">
           <Outlet />

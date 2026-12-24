@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SelectField } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
 import type { FieldValue } from "../recipe-form";
 import type { RecipeInput } from "../setup-contracts";
@@ -54,28 +55,15 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
       );
     case "choice":
       return (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={id} className="text-sm font-medium">
-            {input.label}
-          </label>
-          <select
-            id={id}
-            value={typeof value === "string" ? value : ""}
-            disabled={disabled}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => onChange(event.target.value)}
-            className="h-10 rounded-md border border-border bg-surface px-3 text-sm aria-invalid:border-danger"
-          >
-            {typeof value === "string" && value === "" ? <option value="">Choose…</option> : null}
-            {(input.options ?? []).map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-          {error ? <p className="text-xs text-danger">{error}</p> : null}
-        </div>
+        <SelectField
+          label={input.label}
+          value={typeof value === "string" ? value : ""}
+          options={(input.options ?? []).map((option) => ({ value: option, label: option }))}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={onChange}
+        />
       );
     case "choices": {
       const selected = Array.isArray(value) ? value : [];
