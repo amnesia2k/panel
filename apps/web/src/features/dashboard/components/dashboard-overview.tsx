@@ -9,6 +9,7 @@ import { StatTiles } from "@/features/monitoring/components/stat-tiles";
 import { SystemSummary } from "@/features/monitoring/components/system-summary";
 import { UsageGuide } from "@/features/monitoring/components/monitoring-guides";
 import { useLiveMetrics } from "@/features/monitoring/monitoring-hooks";
+import { PageHeader } from "@/components/layout/page-header";
 
 /** The dashboard: the server's numbers now and over time, and the panel's own health. */
 export function DashboardOverview() {
@@ -16,10 +17,7 @@ export function DashboardOverview() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">Your server's health at a glance.</p>
-      </div>
+      <PageHeader title="Dashboard" description="Your server's health at a glance." />
 
       <RebootNotice />
 

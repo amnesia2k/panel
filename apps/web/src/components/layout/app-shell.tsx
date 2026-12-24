@@ -1,37 +1,51 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Menu } from "lucide-react";
+import { useState } from "react";
 import { SetupBanner } from "@/features/auth/components/setup-banner";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
 import { SITE } from "@/lib/site";
 import { AppSidebar } from "./app-sidebar";
+import { MobileNav } from "./mobile-nav";
 import { ThemeToggle } from "./theme-toggle";
 
-/** Signed-in layout: sidebar, top bar, page content. */
+/** Signed-in layout: sidebar (a drawer on phones), top bar, page content. */
 export function AppShell() {
   const navigate = useNavigate();
   const systemInfo = useSystemInfo();
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="flex min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">
         Skip to content
       </a>
       <AppSidebar />
+      <MobileNav open={menuOpen} onClose={() => setMenuOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-border bg-surface px-4 md:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur md:px-6">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
+          >
+            <Menu aria-hidden className="h-5 w-5" />
+          </button>
           <span className="font-display font-semibold md:hidden">{SITE.name}</span>
           {/* Which server this is, so a tab for one box isn't mistaken for another. */}
           {systemInfo.data ? (
-            <span className="ml-3 truncate font-mono text-sm text-muted-foreground md:ml-0" title="Hostname">
+            <span className="ml-1 hidden truncate font-mono text-sm text-muted-foreground sm:inline md:ml-0" title="Hostname">
               {systemInfo.data.hostname}
             </span>
           ) : null}
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5">
             <ThemeToggle />
             <UserMenu onLoggedOut={() => void navigate({ to: "/login", replace: true })} />
           </div>
         </header>
         <SetupBanner />
-        <main id="main" className="flex-1 p-4 md:p-6">
+        <main id="main" className="flex-1 px-4 py-6 md:px-8 md:py-8">
           <Outlet />
         </main>
       </div>

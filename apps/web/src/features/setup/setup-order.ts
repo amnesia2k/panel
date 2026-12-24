@@ -1,5 +1,5 @@
 import type { RecipeSummary } from "./setup-contracts";
-import { SETUP_ORDER } from "./setup-labels";
+import { type RecipeNeed, SETUP_SECTIONS } from "./setup-labels";
 
 /**
  * Groups whose recipes have their own page and run once per thing (one per
@@ -7,44 +7,67 @@ import { SETUP_ORDER } from "./setup-labels";
  */
 const PAGE_GROUPS: readonly string[] = ["sites", "apps"];
 
-export interface OrderedGroup {
-  group: string;
-  recipes: { recipe: RecipeSummary; step: number }[];
+export interface SectionRecipe {
+  recipe: RecipeSummary;
+  need: RecipeNeed;
+}
+
+export interface OrderedSection {
+  id: string;
+  title: string;
+  description: string;
+  /** Still to do (or partly done, blocked, waiting for input), in setup order. */
+  open: SectionRecipe[];
+  /** Done, folded away under the section. */
+  done: SectionRecipe[];
+}
+
+/** Recipes the sections don't list yet (added later) land here, so nothing is ever hidden. */
+const OTHER = { id: "other", title: "More", description: "Other things this panel can set up." };
+
+/** The catalog sorted into the setup sections, open steps first and done ones apart. */
+export function sectionRecipes(all: readonly RecipeSummary[]): OrderedSection[] {
+  const recipes = all.filter((recipe) => !PAGE_GROUPS.includes(recipe.group));
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const listed = new Set<string>();
+  const sections = SETUP_SECTIONS.map((section) => {
+    const items: SectionRecipe[] = [];
+    for (const { id, need } of section.recipes) {
+      const recipe = byId.get(id);
+      if (!recipe) continue;
+      listed.add(id);
+      items.push({ recipe, need });
+    }
+    return { ...section, items };
+  });
+  const rest = recipes.filter((recipe) => !listed.has(recipe.id)).map((recipe) => ({ recipe, need: "optional" as const }));
+  if (rest.length > 0) sections.push({ ...OTHER, recipes: [], items: rest });
+
+  return sections
+    .filter((section) => section.items.length > 0)
+    .map(({ id, title, description, items }) => ({
+      id,
+      title,
+      description,
+      open: items.filter((item) => item.recipe.state !== "done"),
+      done: items.filter((item) => item.recipe.state === "done"),
+    }));
 }
 
 /**
- * Sorts recipes into setup order, grouped, and numbers them 1, 2, 3… as
- * shown, so the catalog reads as a checklist. A group appears where its
- * first recipe falls.
+ * The step to suggest next: the first recommended one not done, in setup
+ * order. Optional steps are never pushed: whether you need one depends on
+ * what you run.
  */
-export function orderRecipes(all: readonly RecipeSummary[]): OrderedGroup[] {
-  const recipes = all.filter((recipe) => !PAGE_GROUPS.includes(recipe.group));
-  const rank = (id: string) => {
-    const index = SETUP_ORDER.indexOf(id);
-    return index === -1 ? SETUP_ORDER.length : index;
-  };
-  const sorted = recipes
-    .map((recipe, index) => ({ recipe, index }))
-    .sort((a, b) => rank(a.recipe.id) - rank(b.recipe.id) || a.index - b.index);
-
-  const groups: OrderedGroup[] = [];
-  for (const { recipe } of sorted) {
-    let group = groups.find((g) => g.group === recipe.group);
-    if (!group) {
-      group = { group: recipe.group, recipes: [] };
-      groups.push(group);
-    }
-    group.recipes.push({ recipe, step: 0 });
-  }
-  // Numbered as shown, so the steps read 1, 2, 3… down the page.
-  let step = 0;
-  for (const group of groups) for (const item of group.recipes) item.step = ++step;
-  return groups;
+export function nextRecipe(recipes: readonly RecipeSummary[]): RecipeSummary | undefined {
+  return sectionRecipes(recipes)
+    .flatMap((section) => section.open)
+    .find((item) => item.need === "recommended" && item.recipe.state !== "blocked")?.recipe;
 }
 
-/** The first recipe in setup order that still needs doing, if any. */
-export function nextRecipe(recipes: readonly RecipeSummary[]): RecipeSummary | undefined {
-  return orderRecipes(recipes)
-    .flatMap((g) => g.recipes)
-    .find(({ recipe }) => recipe.state !== "done")?.recipe;
+/** How many recommended steps are done, for the page's progress line. */
+export function recommendedProgress(recipes: readonly RecipeSummary[]): { done: number; total: number } {
+  const all = sectionRecipes(recipes).flatMap((section) => [...section.open, ...section.done]);
+  const recommended = all.filter((item) => item.need === "recommended");
+  return { done: recommended.filter((item) => item.recipe.state === "done").length, total: recommended.length };
 }

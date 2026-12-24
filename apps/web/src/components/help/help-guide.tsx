@@ -1,29 +1,49 @@
-import { Check, ChevronDown, CircleHelp, Copy } from "lucide-react";
+import { Check, CircleHelp, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Dialog } from "@/components/ui/dialog";
 import type { Platform } from "./platform";
 
 /** How long a copy button shows its tick. */
 const COPIED_MS = 1500;
 
 interface HelpGuideProps {
+  /** The topic, as the button and the dialog's heading show it. */
   title: string;
   children: ReactNode;
 }
 
+/** "Need help? Using docker" reads as a topic once it sits on a help button. */
+const HELP_PREFIX = /^(need help\?|can't log in\?)\s*/i;
+
+function topic(title: string): string {
+  const rest = title.replace(HELP_PREFIX, "");
+  if (rest === "") return title;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 /**
- * A folded "Need help?" section. Closed by default: people who know the
- * task only need the form, and the guide is there for everyone else.
+ * A guide behind a small help button. It opens in a dialog, so reading it
+ * doesn't push the form down the page, and people who know the task only
+ * see one line.
  */
 export function HelpGuide({ title, children }: HelpGuideProps) {
+  const [open, setOpen] = useState(false);
+  const heading = topic(title);
   return (
-    <details className="group rounded-md border border-border bg-surface/50 text-sm">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium [&::-webkit-details-marker]:hidden">
-        <CircleHelp aria-hidden className="h-4 w-4 shrink-0 text-signal-strong" />
-        <span className="flex-1">{title}</span>
-        <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
-      </summary>
-      <div className="flex flex-col gap-4 border-t border-border px-3 py-3 leading-relaxed">{children}</div>
-    </details>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-sm text-signal-strong hover:bg-signal-soft"
+      >
+        <CircleHelp aria-hidden className="h-4 w-4 shrink-0" />
+        <span className="truncate">{heading}</span>
+      </button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={heading} size="lg">
+        <div className="flex flex-col gap-4 text-sm leading-relaxed">{children}</div>
+      </Dialog>
+    </>
   );
 }
 

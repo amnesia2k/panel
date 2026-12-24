@@ -249,6 +249,31 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 
 ## Phase 5: Services, Docker, and Logs
 
+### Design refresh (web)
+
+The panel should look designed, not generated: one clear visual system used everywhere, and help that explains without burying the page.
+
+- [ ] Guides, brief by default: say what the action does, what changes and what to check, in a few lines. Long, step-by-step content (an SSH key from scratch, Windows and macOS/Linux steps, recovering from a failure) stays long, but behind its own heading. Rewrite the existing guides to that standard
+- [ ] Guides open in a dialog (a "How this works" button by the page or field title) instead of a fold that pushes the page down; long guides get sections inside the dialog. Keyboard and screen-reader friendly (focus trapped, Escape closes, the heading names the dialog)
+- [ ] Sidebar redesigned: grouped (Overview, Setup and deploy, Server, Settings), the server's name and version at the bottom, and on phones a menu button that opens it as a drawer (focus trapped, closes on navigation). Today it disappears below `md` with no way to navigate
+- [ ] Server setup grouped by goal (Get started, Secure the server, Software, Databases), each recipe marked **Recommended** or **Optional**, the next recommended step on top, and done steps folded away
+- [ ] One set of page parts used everywhere: page header (title, one-line description, actions), buttons (primary, secondary, danger) from one component, cards, tables, empty states with one next action, status badges, and form fields with their hint and error in one place
+- [ ] Spacing, type scale and colour tokens reviewed in both themes for contrast (WCAG AA), with focus rings on everything you can tab to
+- [ ] Phone layouts for every page: tables become stacked rows, action rows wrap, nothing scrolls sideways
+- [ ] A `/dev/components` page (dev builds only) showing every part in both themes, so new screens reuse them
+
+### Updates from the browser (Settings → Updates)
+
+Updating shouldn't need SSH: the panel exists to cut that out. It uses what is already built (`panelctl update`, the password check on recipe applies, helper jobs), so it ships in this phase rather than with the rest of the Settings page in Phase 6.
+
+- [ ] API: check GitHub's latest release about once a day (and on demand), compare it with the running version, keep the result and the release notes. A setting turns the check off for servers that mustn't call out. A failed check is shown as such, never as "up to date"
+- [ ] Web: Settings → Updates shows the running version, the latest one, its release notes and when it last checked; a badge in the top bar when one is available
+- [ ] Helper (H)(S): `panel.update` runs `panelctl update` in its own transient systemd unit (`systemd-run`), so it carries on while the update restarts `panel-api` and `panel-helper`. Same path as SSH: signature check, database backup, health check, automatic rollback. Its output is saved where the next helper can read it
+- [ ] Admin only, with the password within the last 5 minutes (as for recipe applies). Refused while a job is running, and while another update runs
+- [ ] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
+- [ ] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
+- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back
+
 ### systemd (H)
 - [ ] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
 - [ ] `services.status(unit)`, `services.start|stop|restart|reload(unit)`, `services.enable|disable(unit)`
@@ -273,23 +298,11 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [ ] Per-site access and error logs on each site page
 - [ ] Other tool views: cron and timers (read-only), UFW rules list/add/remove (lockout guard), PM2 process list
 
-- [ ] **Exit:** daily use without SSH for service, container, and log tasks
+- [ ] **Exit:** daily use without SSH for service, container, and log tasks, updating the panel included, on a phone as well as a desktop
 
 ---
 
-## Phase 6: Hardening, history, alerts, updates
-
-### Updates from the browser (the first Settings item; can ship ahead of the rest of this phase)
-
-Updating shouldn't need SSH: the panel exists to cut that out. It uses what is already built (`panelctl update`, the password check on recipe applies, helper jobs), so it doesn't wait for the rest of Phase 6.
-
-- [ ] API: check GitHub's latest release about once a day (and on demand), compare it with the running version, keep the result and the release notes. A setting turns the check off for servers that mustn't call out. A failed check is shown as such, never as "up to date"
-- [ ] Web: Settings → Updates shows the running version, the latest one, its release notes and when it last checked; a badge in the top bar when one is available
-- [ ] Helper (H)(S): `panel.update` runs `panelctl update` in its own transient systemd unit (`systemd-run`), so it carries on while the update restarts `panel-api` and `panel-helper`. Same path as SSH: signature check, database backup, health check, automatic rollback. Its output is saved where the next helper can read it
-- [ ] Admin only, with the password within the last 5 minutes (as for recipe applies). Refused while a job is running, and while another update runs
-- [ ] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
-- [ ] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
-- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back
+## Phase 6: Hardening, history, alerts
 
 - [ ] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
 - [ ] IP allowlist management UI (S)

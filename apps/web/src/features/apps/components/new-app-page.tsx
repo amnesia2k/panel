@@ -12,6 +12,7 @@ import { GitAccessStep } from "./git-access-step";
 import { InspectionNotes } from "./inspection-notes";
 import { NewAppGuide } from "./app-guides";
 import { ListeningPorts } from "./listening-ports";
+import { PageHeader } from "@/components/layout/page-header";
 
 /** The same rules the helper checks, so a typo is caught before any call. */
 const NAME_PATTERN = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
@@ -60,13 +61,11 @@ export function NewAppPage() {
         <ArrowLeft aria-hidden className="h-4 w-4" />
         Apps
       </Link>
-      <div>
-        <h1 className="text-2xl font-semibold">Add an app</h1>
-        <p className="text-sm text-muted-foreground">
-          The panel clones the repository into /var/www/&lt;name&gt;, builds it and keeps it running as the account you choose.
-        </p>
-      </div>
-      <NewAppGuide />
+      <PageHeader
+        title="Add an app"
+        description="The panel clones the repository into /var/www/<name>, builds it and keeps it running as the account you choose."
+        help={<NewAppGuide />}
+      />
       <Panel>
         <PanelHeader title="1. Where the code is" />
         <PanelBody>

@@ -61,12 +61,15 @@ the guide for the stack you are touching.
     inspect the machine and take seconds; awaiting them froze the old page
     on every click.
 
-- **Every screen ships its how-to guide.** Panel exists to make server
-  setup easy for people who don't know the commands. Each page, card and
-  recipe has a folded "Need help?" guide (`components/help/help-guide.tsx`):
-  exact commands with copy buttons, sample output for success and failure,
-  Windows and macOS/Linux steps where the user's own computer is involved,
-  and a warning before anything risky. Recipe guides live in
+- **Every screen ships its how-to guide, brief by default.** Panel exists
+  to make server setup easy for people who don't know the commands. Each
+  page, card and recipe has a "Need help?" guide (`components/help/help-guide.tsx`):
+  what the action does and what to check, in a few lines, with exact
+  commands and copy buttons where a command is involved, and a warning
+  before anything risky. Keep it short wherever short is enough; only
+  content that has to be long (an SSH key from scratch, Windows and
+  macOS/Linux steps, recovering from a failure) is long, under its own
+  heading. Recipe guides live in
   `features/setup/guides/` and a test fails when a recipe has none. Write
   the guide in the same change as the feature, and never give casually
   destructive advice for a server that may be in production.

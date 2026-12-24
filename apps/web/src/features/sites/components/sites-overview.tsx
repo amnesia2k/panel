@@ -10,6 +10,7 @@ import { adoptStart, daysLeft } from "../site-form";
 import type { SiteEntry, SitesList } from "../sites-contracts";
 import { useSites } from "../sites-hooks";
 import { SitesPageGuide } from "./site-guides";
+import { PageHeader } from "@/components/layout/page-header";
 
 /** A certificate this close to expiry is worth a look: certbot renews at 30 days left. */
 const CERT_WARN_DAYS = 20;
@@ -21,21 +22,19 @@ export function SitesOverview() {
   const isAdmin = session.data?.role === "admin";
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Sites</h1>
-          <p className="text-sm text-muted-foreground">
-            Put a domain in front of an app or a folder, with HTTPS from Let's Encrypt that renews by itself.
-          </p>
-        </div>
-        {isAdmin && sites.data?.nginx !== "missing" ? (
-          <Link to="/sites/new" className={primaryLink}>
-            <Plus aria-hidden className="h-4 w-4" />
-            Add a site
-          </Link>
-        ) : null}
-      </div>
-      <SitesPageGuide />
+      <PageHeader
+        title="Sites"
+        description="Put a domain in front of an app or a folder, with HTTPS from Let's Encrypt that renews by itself."
+        help={<SitesPageGuide />}
+        actions={
+          isAdmin && sites.data?.nginx !== "missing" ? (
+            <Link to="/sites/new" className={primaryLink}>
+              <Plus aria-hidden className="h-4 w-4" />
+              Add a site
+            </Link>
+          ) : null
+        }
+      />
       {sites.isPending ? <LoadingState /> : null}
       {sites.isError ? <ErrorState message={sites.error.message} /> : null}
       {sites.data ? <SitesLists data={sites.data} isAdmin={isAdmin} /> : null}
