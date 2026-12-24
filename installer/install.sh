@@ -344,14 +344,18 @@ PLAN
 }
 
 # confirm QUESTION. Under `curl ... | sudo bash` stdin is the script itself,
-# so the answer is read from the terminal directly.
+# so the answer is read from the terminal directly. One key answers it, no
+# Enter needed; anything but y is no, so a stray key never says yes.
 confirm() {
   [ "$ASSUME_YES" = 1 ] && return 0
-  local answer
-  if [ -t 0 ]; then read -r -p "$1 [y/N] " answer
-  elif { : </dev/tty; } 2>/dev/null; then read -r -p "$1 [y/N] " answer </dev/tty
+  local answer="" tty=/dev/stdin
+  if [ -t 0 ]; then :
+  elif { : </dev/tty; } 2>/dev/null; then tty=/dev/tty
   else die "no terminal to ask on; re-run with --yes to confirm"; fi
-  case "$answer" in y|Y|yes|YES) ;; *) die "cancelled; nothing was changed" ;; esac
+  read -r -n 1 -p "$1 [y/N] " answer <"$tty"
+  # Enter alone leaves the cursor on a new line already; any other key doesn't.
+  [ -z "$answer" ] || echo
+  case "$answer" in y|Y) ;; *) die "cancelled; nothing was changed" ;; esac
 }
 
 # ───────────────────────── fetch and verify ─────────────────────────
