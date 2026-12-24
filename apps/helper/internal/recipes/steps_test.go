@@ -225,6 +225,12 @@ func TestAdminUserPlan(t *testing.T) {
 	if _, err := plan(t, "admin-user", map[string]any{"username": "alice"}, m); !isFieldError(err, "password") {
 		t.Fatalf("new user without password: %v", err)
 	}
+	if _, err := plan(t, "admin-user", map[string]any{"username": "alice", "password": "ninechars"}, m); !isFieldError(err, "password") {
+		t.Fatalf("9-character password: %v", err)
+	}
+	if _, err := plan(t, "admin-user", map[string]any{"username": "alice", "password": "tencharsok"}, m); err != nil {
+		t.Fatalf("10-character password: %v", err)
+	}
 	if _, err := plan(t, "admin-user", map[string]any{"username": "root"}, m); !isFieldError(err, "username") {
 		t.Fatalf("root: %v", err)
 	}
@@ -435,5 +441,30 @@ func TestSSHReloadChecksTheConfigFirst(t *testing.T) {
 	}
 	if len(rec.argv) != 2 || rec.argv[0][0] != sshdBin || rec.argv[0][1] != "-t" {
 		t.Fatalf("ran %v", rec.argv)
+	}
+}
+
+func TestDockerAccessWaitsForTheDockerGroup(t *testing.T) {
+	m := newStepMachine()
+	m.users["alice"] = UserInfo{Exists: true, Home: "/home/alice", Groups: []string{"alice", "sudo"}}
+	m.files["/etc/group"] = "root:x:0:\nsudo:x:27:alice\nalice:x:1000:\n"
+	var blocked *BlockedError
+	if _, err := plan(t, "docker-access", map[string]any{"username": "alice"}, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "Set up Docker first") {
+		t.Fatalf("want the docker group guard, got %v", err)
+	}
+	m.files["/etc/group"] += "docker:x:999:\n"
+	if _, err := plan(t, "docker-access", map[string]any{"username": "alice"}, m); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGroupUndoSkipsGroupsTheUserIsNotIn(t *testing.T) {
+	m := newStepMachine()
+	m.users["alice"] = UserInfo{Exists: true, Home: "/home/alice", Groups: []string{"alice", "docker"}}
+	rec := &recorder{}
+	a := &Applier{Exec: rec, Probe: m}
+	undo := Undo{Kind: undoGroupsRemove, User: "alice", Groups: []string{"docker", "sudo"}}
+	if err := a.Revert(context.Background(), undo, io.Discard); err != nil || len(rec.argv) != 1 || !slices.Contains(rec.argv[0], "docker") {
+		t.Fatalf("err %v, ran %v", err, rec.argv)
 	}
 }

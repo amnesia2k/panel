@@ -461,7 +461,18 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		}
 		return a.Exec.Run(ctx, []string{userdel, "--remove", "--", u.User}, out)
 	case undoGroupsRemove:
+		// Only groups the user is in now: the step may have failed before
+		// adding any (a group that didn't exist), and then there is nothing
+		// to take back.
+		info, err := a.Probe.User(ctx, u.User)
+		if err != nil {
+			return err
+		}
 		for _, g := range u.Groups {
+			if !slices.Contains(info.Groups, g) {
+				_, _ = fmt.Fprintf(out, "%s isn't in %s: nothing to take back\n", u.User, g)
+				continue
+			}
 			if err := a.Exec.Run(ctx, []string{gpasswd, "--delete", u.User, g}, out); err != nil {
 				return err
 			}
