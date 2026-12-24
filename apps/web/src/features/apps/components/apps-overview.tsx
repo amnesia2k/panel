@@ -9,6 +9,7 @@ import type { AppEntry } from "../apps-contracts";
 import { useApps } from "../apps-hooks";
 import { AppStateBadge, ExposedPortsWarning } from "./app-badges";
 import { AppsPageGuide } from "./app-guides";
+import { PageHeader } from "@/components/layout/page-header";
 
 /** Apps: the panel's deployed apps, each run by one of the server's accounts. */
 export function AppsOverview() {
@@ -17,22 +18,19 @@ export function AppsOverview() {
   const isAdmin = session.data?.role === "admin";
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Apps</h1>
-          <p className="text-sm text-muted-foreground">
-            Deploy an app from GitHub, GitLab or any Git server, keep it running with PM2 or Docker Compose, and roll back if a
-            new version doesn't start.
-          </p>
-        </div>
-        {isAdmin ? (
-          <Link to="/apps/new" className={primaryLink}>
-            <Plus aria-hidden className="h-4 w-4" />
-            Add an app
-          </Link>
-        ) : null}
-      </div>
-      <AppsPageGuide />
+      <PageHeader
+        title="Apps"
+        description="Deploy an app from GitHub, GitLab or any Git server, keep it running with PM2 or Docker Compose, and roll back if a new version doesn't start."
+        help={<AppsPageGuide />}
+        actions={
+          isAdmin ? (
+            <Link to="/apps/new" className={primaryLink}>
+              <Plus aria-hidden className="h-4 w-4" />
+              Add an app
+            </Link>
+          ) : null
+        }
+      />
       {apps.isPending ? <LoadingState /> : null}
       {apps.isError ? <ErrorState message={apps.error.message} /> : null}
       {apps.data ? (

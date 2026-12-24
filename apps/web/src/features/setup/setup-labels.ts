@@ -38,44 +38,82 @@ export const STEP_STATE_LABELS: Record<JobStepState, string> = {
   "undo-failed": "Undo failed",
 };
 
-/** The catalog's group ids as headings. Unknown groups show as they are. */
-export const GROUP_LABELS: Readonly<Record<string, string>> = {
-  base: "Base system",
-  access: "Your access",
-  security: "Security",
-  software: "Software",
+/** How much a recipe matters on a typical server. */
+export type RecipeNeed = "recommended" | "optional";
+
+export const NEED_LABELS: Record<RecipeNeed, string> = {
+  recommended: "Recommended",
+  optional: "Optional",
 };
 
+export interface SetupSection {
+  id: string;
+  title: string;
+  description: string;
+  /** In the order they are best applied. */
+  recipes: readonly { id: string; need: RecipeNeed }[];
+}
+
 /**
- * The order a new server is best set up in: updates first, your own admin
- * account before SSH is locked down, the firewall before software that
- * opens ports. Recipes not listed (added later) go last, in catalog order.
+ * Server setup, grouped by what you are trying to do. The order inside a
+ * section is the order a new server is best set up in: updates first, your
+ * own account before SSH is locked down, the firewall before software that
+ * opens ports. Recommended is what nearly every server wants; optional
+ * depends on what you run on it.
  */
-export const SETUP_ORDER: readonly string[] = [
-  "system-upgrade",
-  "unattended-upgrades",
-  "timezone",
-  "hostname",
-  "swap",
-  "essentials",
-  "admin-user",
-  "ssh-hardening",
-  "firewall",
-  "fail2ban",
-  "docker",
-  "docker-access",
-  "web-server",
-  "ssh-port",
-  "build-tools",
-  "python",
-  "node",
-  "pm2",
-  "go",
-  "postgresql",
-  "postgres-database",
-  "mariadb",
-  "mariadb-database",
-  "redis",
+export const SETUP_SECTIONS: readonly SetupSection[] = [
+  {
+    id: "start",
+    title: "Get started",
+    description: "Updates, your own admin account and the basics every server needs.",
+    recipes: [
+      { id: "system-upgrade", need: "recommended" },
+      { id: "admin-user", need: "recommended" },
+      { id: "essentials", need: "recommended" },
+      { id: "unattended-upgrades", need: "recommended" },
+      { id: "timezone", need: "recommended" },
+      { id: "swap", need: "optional" },
+      { id: "hostname", need: "optional" },
+    ],
+  },
+  {
+    id: "secure",
+    title: "Secure the server",
+    description: "Close the ports you don't use and slow down anyone guessing passwords.",
+    recipes: [
+      { id: "firewall", need: "recommended" },
+      { id: "fail2ban", need: "recommended" },
+      { id: "ssh-hardening", need: "recommended" },
+      { id: "ssh-port", need: "optional" },
+    ],
+  },
+  {
+    id: "apps",
+    title: "Run your apps",
+    description: "The web server for your sites, and only the runtimes your code uses.",
+    recipes: [
+      { id: "web-server", need: "recommended" },
+      { id: "node", need: "optional" },
+      { id: "pm2", need: "optional" },
+      { id: "docker", need: "optional" },
+      { id: "docker-access", need: "optional" },
+      { id: "python", need: "optional" },
+      { id: "go", need: "optional" },
+      { id: "build-tools", need: "optional" },
+    ],
+  },
+  {
+    id: "databases",
+    title: "Databases",
+    description: "Install only the ones your apps use. Each one listens on this server only.",
+    recipes: [
+      { id: "postgresql", need: "optional" },
+      { id: "postgres-database", need: "optional" },
+      { id: "mariadb", need: "optional" },
+      { id: "mariadb-database", need: "optional" },
+      { id: "redis", need: "optional" },
+    ],
+  },
 ];
 
 /** The recipe root may run in setup mode: creating the admin account. */

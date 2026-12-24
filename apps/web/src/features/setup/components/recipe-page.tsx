@@ -16,6 +16,7 @@ import { ADMIN_USER_RECIPE } from "../setup-labels";
 import { RecipeGuide } from "../guides/recipe-guides";
 import { PlanPreview } from "./plan-preview";
 import { RecipeField } from "./recipe-field";
+import { PageHeader } from "@/components/layout/page-header";
 
 /**
  * How another page (Sites) reuses a recipe's form: its own title and back
@@ -145,13 +146,16 @@ function RecipeWorkspace({ recipe, lastInputs, options }: RecipeWorkspaceProps) 
 
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold">{options.title ?? recipe.title}</h1>
-        <p className="text-sm text-muted-foreground">{options.description ?? recipe.description}</p>
-        {lastInputs ? <p className="mt-1 text-xs text-muted-foreground">The form shows the settings you last applied.</p> : null}
-      </div>
-
-      <RecipeGuide recipeId={recipe.id} values={values} />
+      <PageHeader
+        title={options.title ?? recipe.title}
+        description={
+          <>
+            {options.description ?? recipe.description}
+            {lastInputs ? <span className="mt-1 block text-xs">The form shows the settings you last applied.</span> : null}
+          </>
+        }
+        help={<RecipeGuide recipeId={recipe.id} values={values} />}
+      />
       {options.intro}
 
       <Panel>

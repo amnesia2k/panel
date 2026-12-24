@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
-import { useRecipes } from "../setup-hooks";
-import { nextRecipe } from "../setup-order";
 import { SetupOverviewGuide } from "../guides/page-guides";
+import { useRecipes } from "../setup-hooks";
+import { nextRecipe, recommendedProgress } from "../setup-order";
 import { JobHistory } from "./job-history";
 import { RecipeCatalog } from "./recipe-catalog";
 
@@ -12,30 +13,63 @@ export function SetupOverview() {
   const session = useSession();
   const recipes = useRecipes();
   const next = recipes.data && !session.data?.setupOnly ? nextRecipe(recipes.data) : undefined;
+  const progress = recipes.data ? recommendedProgress(recipes.data) : undefined;
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Server setup</h1>
+    <div className="mx-auto flex max-w-4xl flex-col gap-8">
+      <PageHeader
+        title="Server setup"
+        description="Each step checks this server first and shows exactly what it would change before anything runs. Steps already done are left alone."
+        help={<SetupOverviewGuide />}
+      />
+      {progress ? <NextStep next={next} done={progress.done} total={progress.total} /> : null}
+      <RecipeCatalog />
+      {/* Job details can show file contents and package lists, so only admins see them. */}
+      {session.data?.role === "admin" ? <JobHistory /> : null}
+    </div>
+  );
+}
+
+interface NextStepProps {
+  next?: { id: string; title: string; description: string };
+  done: number;
+  total: number;
+}
+
+/** Where to go now, and how far along the recommended steps are. */
+function NextStep({ next, done, total }: NextStepProps) {
+  const percent = total === 0 ? 100 : Math.round((done / total) * 100);
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 sm:flex-row sm:items-center">
+      <div className="min-w-0 flex-1">
         <p className="text-sm text-muted-foreground">
-          Work down the list in order. Each step checks this server first and shows exactly what it would change before anything
-          runs; steps already done are left alone.
+          {done} of {total} recommended steps done
         </p>
+        <div
+          role="progressbar"
+          aria-label="Recommended steps done"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+          className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <div className="h-full rounded-full bg-signal transition-[width] duration-500" style={{ width: `${percent}%` }} />
+        </div>
       </div>
-      <SetupOverviewGuide />
       {next ? (
         <Link
           to="/setup/recipes/$recipeId"
           params={{ recipeId: next.id }}
-          className="flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm hover:bg-muted"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-signal-strong px-4 text-sm font-medium text-on-signal hover:opacity-90"
         >
-          <span className="text-muted-foreground">Next step:</span>
-          <span className="font-medium">{next.title}</span>
-          <ArrowRight aria-hidden className="ml-auto h-4 w-4 text-muted-foreground" />
+          Next: {next.title}
+          <ArrowRight aria-hidden className="h-4 w-4" />
         </Link>
-      ) : null}
-      <RecipeCatalog />
-      {/* Job details can show file contents and package lists, so only admins see them. */}
-      {session.data?.role === "admin" ? <JobHistory /> : null}
+      ) : (
+        <p className="flex items-center gap-2 text-sm font-medium text-signal-strong">
+          <CircleCheck aria-hidden className="h-5 w-5" />
+          The recommended setup is done. Add what your apps need below.
+        </p>
+      )}
     </div>
   );
 }

@@ -9,13 +9,29 @@ export interface NavItem {
   phase?: number;
 }
 
-export const NAV_ITEMS: readonly NavItem[] = [
-  { label: "Dashboard", icon: Gauge, to: "/" },
-  { label: "Server setup", icon: Wand2, to: "/setup" },
-  { label: "Apps", icon: Rocket, to: "/apps" },
-  { label: "Sites", icon: Globe, to: "/sites" },
-  { label: "Services", icon: Server, phase: 5 },
-  { label: "Docker", icon: Boxes, phase: 5 },
-  { label: "Logs", icon: FileText, phase: 5 },
-  { label: "Settings", icon: Settings, phase: 6 },
+/** A labelled group of links, so the sidebar reads by what you came to do. */
+export interface NavSection {
+  label: string;
+  items: readonly NavItem[];
+}
+
+export const NAV_SECTIONS: readonly NavSection[] = [
+  { label: "Overview", items: [{ label: "Dashboard", icon: Gauge, to: "/" }] },
+  {
+    label: "Set up and deploy",
+    items: [
+      { label: "Server setup", icon: Wand2, to: "/setup" },
+      { label: "Apps", icon: Rocket, to: "/apps" },
+      { label: "Sites", icon: Globe, to: "/sites" },
+    ],
+  },
+  {
+    label: "Server",
+    items: [
+      { label: "Services", icon: Server, phase: 5 },
+      { label: "Docker", icon: Boxes, phase: 5 },
+      { label: "Logs", icon: FileText, phase: 5 },
+    ],
+  },
+  { label: "Panel", items: [{ label: "Settings", icon: Settings, phase: 5 }] },
 ];
