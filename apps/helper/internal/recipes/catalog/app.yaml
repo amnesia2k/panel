@@ -1,0 +1,67 @@
+id: app
+title: App
+description: An app from a Git repository, built and run by one of your accounts with PM2 or Docker Compose. Applying it again deploys the branch's newest commit; if the new version doesn't start, the previous one is put back.
+group: apps
+instance: true
+no_verify: true
+inputs:
+  - name: name
+    label: App name
+    help: Short and lower-case, like shop or api. It names the folder (/var/www/<name>) and the PM2 process or Compose project.
+    type: slug
+  - name: user
+    label: Runs as
+    help: The account that owns the files and runs the app. Not root. For PM2, Node.js and PM2 must be set up for it; for Compose, it needs Docker without sudo.
+    type: username
+  - name: repo
+    label: Repository
+    help: "SSH (git@github.com:you/app.git, uses a deploy key) or HTTPS (https://github.com/you/app.git, public or with a token)."
+    type: repo
+  - name: branch
+    label: Branch
+    type: branch
+    default: main
+  - name: token
+    label: Access token (HTTPS only)
+    help: For a private repository over HTTPS. Stored where only the app's account can read it, and never shown again. Leave empty to keep the stored one.
+    type: secret
+  - name: runtime
+    label: Runs with
+    help: "pm2: Node.js (or any command) kept running by PM2. compose: the repository's docker-compose file."
+    type: choice
+    options: [pm2, compose]
+    default: pm2
+  - name: node_version
+    label: Node.js line
+    help: "default: the account's default Node.js. Pick a line if the app needs another (its .nvmrc or package.json engines say)."
+    type: choice
+    options: [default, "26", "24", "22", "20"]
+    default: default
+  - name: install_command
+    label: Install command
+    help: Runs in the app's folder before the build, like npm ci. Leave empty if there is nothing to install.
+    type: command
+  - name: build_command
+    label: Build command
+    help: Like npm run build. Leave empty if the app doesn't build.
+    type: command
+  - name: migrate_command
+    label: Migration command
+    help: Runs after the build on each new version, like npx prisma migrate deploy. Migrations aren't undone by a rollback.
+    type: command
+  - name: start_command
+    label: Start command
+    help: "PM2 only: what starts the app, like npm start or node dist/main.js. It gets PORT set to the port below."
+    type: command
+  - name: port
+    label: Port
+    help: The port the app listens on. The panel checks it answers there after each deploy, and a site points to it.
+    type: port
+    default: 3000
+  - name: load_env
+    label: Load .env
+    help: Export the variables in the app's .env file to the build and the app (as a shell reads KEY=value lines). Compose reads .env itself.
+    type: bool
+    default: true
+steps:
+  - kind: app.deploy

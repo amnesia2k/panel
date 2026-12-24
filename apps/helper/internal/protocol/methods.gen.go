@@ -7,6 +7,7 @@ const (
 	MethodSystemPing   = "system.ping"
 	MethodSystemInfo   = "system.info"
 	MethodSystemReboot = "system.reboot"
+	MethodSitesList    = "sites.list"
 	MethodSecuritySsh  = "security.ssh"
 	MethodAuthStatus   = "auth.status"
 	MethodAuthLogin    = "auth.login"
@@ -20,6 +21,18 @@ const (
 	MethodJobGet       = "job.get"
 	MethodJobList      = "job.list"
 	MethodJobUndo      = "job.undo"
+	MethodSystemPorts  = "system.ports"
+	MethodGitHostKey   = "git.hostKey"
+	MethodGitKey       = "git.key"
+	MethodGitAccess    = "git.access"
+	MethodAppsInspect  = "apps.inspect"
+	MethodAppsList     = "apps.list"
+	MethodAppsLogs     = "apps.logs"
+	MethodAppsControl  = "apps.control"
+	MethodAppsEnvGet   = "apps.envGet"
+	MethodAppsEnvSet   = "apps.envSet"
+	MethodAppsHook     = "apps.hook"
+	MethodAppsWebhook  = "apps.webhook"
 )
 
 // Role is the minimum role needed to call a method.
@@ -44,6 +57,7 @@ var Methods = map[string]MethodMeta{
 	MethodSystemPing:   {Role: RolePublic, Destructive: false, Setup: true},
 	MethodSystemInfo:   {Role: RoleViewer, Destructive: false, Setup: true},
 	MethodSystemReboot: {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSitesList:    {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodSecuritySsh:  {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAuthStatus:   {Role: RolePublic, Destructive: false, Setup: true},
 	MethodAuthLogin:    {Role: RolePublic, Destructive: false, Setup: true},
@@ -57,4 +71,16 @@ var Methods = map[string]MethodMeta{
 	MethodJobGet:       {Role: RoleAdmin, Destructive: false, Setup: true},
 	MethodJobList:      {Role: RoleAdmin, Destructive: false, Setup: true},
 	MethodJobUndo:      {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSystemPorts:  {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodGitHostKey:   {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodGitKey:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodGitAccess:    {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsInspect:  {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsList:     {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAppsLogs:     {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsControl:  {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsEnvGet:   {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsEnvSet:   {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsHook:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsWebhook:  {Role: RolePublic, Destructive: false, Setup: false},
 }

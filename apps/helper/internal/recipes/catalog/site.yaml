@@ -1,0 +1,81 @@
+id: site
+title: Site
+description: A domain served by Nginx, with a free HTTPS certificate from Let's Encrypt. It points to an app on this server, another server, or a folder of files.
+group: sites
+instance: true
+inputs:
+  - name: domain
+    label: Domain
+    help: The address visitors type, like app.example.com or example.com. Its DNS must point to this server.
+    type: hostname
+  - name: www
+    label: Also answer on www.
+    help: Serve www.<domain> too, redirecting it to the domain. Its DNS must point here as well.
+    type: bool
+    default: false
+  - name: aliases
+    label: Extra domains
+    help: Other domains that send visitors to this one, like example.org or shop.example.net, separated by spaces. Each one's DNS must point here too; they share the certificate.
+    type: hostnames
+  - name: upstream
+    label: Points to
+    help: "port: an app on this server. address: another server. folder: static files in /var/www/<domain>."
+    type: choice
+    options: [port, address, folder]
+    default: port
+  - name: port
+    label: App port
+    help: The port your app listens on, on this server (for example 3000). Keep the app itself on 127.0.0.1.
+    type: port
+    default: 3000
+  - name: address
+    label: Other server
+    help: host:port of the machine to forward to, like 10.0.0.5:8080.
+    type: address
+  - name: https
+    label: HTTPS
+    help: Get a free certificate from Let's Encrypt and send http:// visitors to https://.
+    type: bool
+    default: true
+  - name: websocket
+    label: WebSocket support
+    help: Needed by apps with live updates (Socket.IO, Next.js dev, chat). Harmless otherwise.
+    type: bool
+    default: true
+  - name: compress
+    label: Compress text (gzip)
+    help: Sends pages, CSS, JavaScript and JSON compressed, so they load faster. Images and videos are already compressed.
+    type: bool
+    default: true
+  - name: max_upload
+    label: Largest upload (MB)
+    help: Bigger requests are refused by Nginx with "413 Request Entity Too Large".
+    type: integer
+    default: 10
+    min: 1
+    max: 2048
+  - name: auth_user
+    label: Login name (password-protect the site)
+    help: Visitors must log in with this name and the password below before they see anything. Leave empty for a public site.
+    type: login
+  - name: auth_password
+    label: Login password
+    help: At least 12 characters. Leave empty to keep the current password.
+    type: password
+  - name: enabled
+    label: Site is on
+    help: Turn off to stop serving the site without deleting its settings or certificate.
+    type: bool
+    default: true
+  - name: staging
+    label: Test certificate
+    help: Use Let's Encrypt's staging service, whose certificates browsers don't trust. Only for trying things out.
+    type: bool
+    default: false
+  - name: replace_existing
+    label: Replace the existing configuration
+    help: For a domain set up outside the panel. Its old Nginx file is turned off (or removed, with a backup that undo puts back) and the panel's takes over. Refused if that file also serves other domains.
+    type: bool
+    default: false
+steps:
+  - kind: nginx.site

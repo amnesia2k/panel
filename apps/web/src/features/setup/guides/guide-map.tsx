@@ -1,0 +1,44 @@
+import type { ComponentType } from "react";
+import { AppGuide, AppRemoveGuide } from "./app-guides";
+import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
+import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
+import { BuildToolsGuide, DockerGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
+import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
+import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
+import type { GuideContext } from "./guide-context";
+
+/** Recipe id → its "Need help?" guide. Every recipe in the catalog has one. */
+export const GUIDES: Record<string, ComponentType<GuideContext>> = {
+  "admin-user": AdminUserGuide,
+  app: AppGuide,
+  "app-remove": AppRemoveGuide,
+  "build-tools": BuildToolsGuide,
+  docker: DockerGuide,
+  "docker-access": DockerAccessGuide,
+  essentials: EssentialsGuide,
+  fail2ban: Fail2banGuide,
+  firewall: FirewallGuide,
+  go: GoGuide,
+  hostname: HostnameGuide,
+  "mariadb-database": MariadbDatabaseGuide,
+  mariadb: MariadbGuide,
+  node: NodeGuide,
+  pm2: Pm2Guide,
+  "postgres-database": PostgresDatabaseGuide,
+  postgresql: PostgresqlGuide,
+  python: PythonGuide,
+  redis: RedisGuide,
+  site: SiteGuide,
+  "site-remove": SiteRemoveGuide,
+  "site-renew": SiteRenewGuide,
+  "ssh-hardening": SshHardeningGuide,
+  "ssh-port": SshPortGuide,
+  swap: SwapGuide,
+  "system-upgrade": SystemUpgradeGuide,
+  timezone: TimezoneGuide,
+  "unattended-upgrades": UnattendedUpgradesGuide,
+  "web-server": WebServerGuide,
+};
+
+/** The recipe ids that have a guide, for the catalog test. */
+export const GUIDED_RECIPES: readonly string[] = Object.keys(GUIDES);

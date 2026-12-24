@@ -2,6 +2,7 @@ import { Server } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { formatBytes } from "../monitoring-format";
+import { SystemGuide } from "./monitoring-guides";
 import { useSystemInfo } from "../monitoring-hooks";
 
 /** What this server is: OS, kernel, hardware, addresses. */
@@ -37,6 +38,9 @@ export function SystemSummary() {
             </dd>
           </dl>
         ) : null}
+        <div className="mt-4">
+          <SystemGuide />
+        </div>
       </PanelBody>
     </Panel>
   );

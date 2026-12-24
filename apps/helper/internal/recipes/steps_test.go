@@ -261,7 +261,7 @@ func TestDockerPlanBlocksOnConflicts(t *testing.T) {
 	m := newStepMachine()
 	m.packages["docker.io"] = true
 	var blocked *BlockedError
-	if _, err := plan(t, "docker", nil, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "docker.io") {
+	if _, err := plan(t, "docker", nil, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "docker.io") || !strings.Contains(blocked.Reason, "keep it") {
 		t.Fatalf("docker.io installed: %v", err)
 	}
 }
@@ -315,6 +315,8 @@ type recorder struct {
 	stdin  []string
 	files  map[string]string
 	status int
+	// refused is how many HTTP checks find nothing listening first.
+	refused int
 }
 
 func (r *recorder) Run(_ context.Context, argv []string, _ io.Writer) error {
@@ -357,8 +359,12 @@ func (r *recorder) Chmod(p string, m fs.FileMode) error {
 	r.argv = append(r.argv, []string{"chmod", p, m.String()})
 	return nil
 }
-func (r *recorder) HTTPStatus(_ context.Context, url string) (int, error) {
-	r.argv = append(r.argv, []string{"get", url})
+func (r *recorder) HTTPStatus(_ context.Context, url, connectTo string, _ bool) (int, error) {
+	r.argv = append(r.argv, []string{"get", url, connectTo})
+	if r.refused > 0 {
+		r.refused--
+		return 0, errors.New("connect: connection refused")
+	}
 	return r.status, nil
 }
 

@@ -2,6 +2,7 @@ import { HardDrive } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { cn } from "@/lib/cn";
 import type { Filesystem } from "../monitoring-contracts";
+import { DiskGuide } from "./monitoring-guides";
 import { formatBytes, formatPercent, usageLevel, type UsageLevel } from "../monitoring-format";
 
 const BAR_CLASS: Record<UsageLevel, string> = {
@@ -65,6 +66,7 @@ export function DiskUsage({ filesystems }: DiskUsageProps) {
             </div>
           );
         })}
+        <DiskGuide />
       </PanelBody>
     </Panel>
   );

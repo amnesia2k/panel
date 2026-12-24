@@ -1,6 +1,12 @@
 import type { RecipeSummary } from "./setup-contracts";
 import { SETUP_ORDER } from "./setup-labels";
 
+/**
+ * Groups whose recipes have their own page and run once per thing (one per
+ * domain, one per app), so they aren't steps of the setup checklist.
+ */
+const PAGE_GROUPS: readonly string[] = ["sites", "apps"];
+
 export interface OrderedGroup {
   group: string;
   recipes: { recipe: RecipeSummary; step: number }[];
@@ -11,7 +17,8 @@ export interface OrderedGroup {
  * shown, so the catalog reads as a checklist. A group appears where its
  * first recipe falls.
  */
-export function orderRecipes(recipes: readonly RecipeSummary[]): OrderedGroup[] {
+export function orderRecipes(all: readonly RecipeSummary[]): OrderedGroup[] {
+  const recipes = all.filter((recipe) => !PAGE_GROUPS.includes(recipe.group));
   const rank = (id: string) => {
     const index = SETUP_ORDER.indexOf(id);
     return index === -1 ? SETUP_ORDER.length : index;

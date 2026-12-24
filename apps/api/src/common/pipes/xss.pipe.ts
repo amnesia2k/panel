@@ -27,6 +27,7 @@ const MAX_VISITED_VALUES = 10_000;
 /** Secrets: never inspected (a password may legitimately contain `<`). */
 const OPAQUE_FIELDS = new Set([
   'password',
+  'authpassword',
   'oldpassword',
   'newpassword',
   'confirmpassword',
@@ -37,13 +38,26 @@ const OPAQUE_FIELDS = new Set([
   'accesstoken',
   'refreshtoken',
   'secret',
+  // A Git host's access token (app recipe).
+  'token',
 ]);
 
 /**
  * Plain-text fields that may legitimately contain code samples (`<Button<T>>`,
  * `x < y`). Add per project. They MUST be escaped wherever they are rendered.
  */
-const NARRATIVE_TEXT_FIELDS = new Set<string>([]);
+const NARRATIVE_TEXT_FIELDS = new Set<string>([
+  // An app's shell commands: `npm ci --only=production` looks like an
+  // event handler, `a > b` like markup. Shown as React text, run by the
+  // app's own account, never written into a page.
+  'installcommand',
+  'buildcommand',
+  'migratecommand',
+  'startcommand',
+  // An app's .env file: `MAIL_FROM=Shop <shop@example.com>`. Shown only in
+  // a textarea, which renders it as text.
+  'envfile',
+]);
 
 /**
  * Fields that carry HTML on purpose and are cleaned by their own handler with a

@@ -80,6 +80,71 @@ export interface SecuritySshResult {
   bannedTotal: number;
 }
 
+export interface SitesListParams {}
+
+/**
+ * A managed site's form, as recorded in its vhost. These are the site recipe's inputs.
+ */
+export interface SiteSettings {
+  domain: string;
+  www: boolean;
+  upstream: "port" | "address" | "folder";
+  port?: number;
+  address?: string;
+  https: boolean;
+  websocket: boolean;
+  maxUploadMb: number;
+  enabled: boolean;
+  staging?: boolean;
+  /**
+   * gzip for text answers.
+   */
+  compress: boolean;
+  /**
+   * Extra domains that redirect to domain, on the same certificate.
+   */
+  aliases?: string[];
+  /**
+   * The login that protects the site (basic auth); absent for a public site.
+   */
+  authUser?: string;
+}
+
+export interface SiteCertificate {
+  names: string[];
+  expiresAt: string;
+}
+
+/**
+ * One Nginx configuration file. managed: the panel made it (settings present); otherwise it is shown read-only.
+ */
+export interface SiteEntry {
+  file: string;
+  /**
+   * Its server_name values.
+   */
+  names: string[];
+  managed: boolean;
+  /**
+   * Nginx loads it (linked in sites-enabled, or in conf.d).
+   */
+  enabled: boolean;
+  settings?: SiteSettings;
+  /**
+   * For a site the panel didn't make: the local port it forwards to, if any, to fill the form when the panel takes it over.
+   */
+  proxyPort?: number;
+  certificate?: SiteCertificate;
+}
+
+export interface SitesListResult {
+  /**
+   * How this Nginx is laid out; missing: not installed.
+   */
+  nginx: "sites-enabled" | "conf.d" | "missing";
+  sites: SiteEntry[];
+}
+
 export interface SystemRebootParams {}
 
 export interface SystemRebootResult {
@@ -195,7 +260,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none.
  */
 export type RecipeInputType =
   | "hostname"
@@ -208,7 +273,15 @@ export type RecipeInputType =
   | "bool"
   | "password"
   | "sshkey"
-  | "identifier";
+  | "identifier"
+  | "address"
+  | "slug"
+  | "repo"
+  | "branch"
+  | "command"
+  | "secret"
+  | "hostnames"
+  | "login";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -247,7 +320,24 @@ export type RecipeStepKind =
   | "certbot.cert"
   | "certbot.delete"
   | "http.check"
-  | "dns.check";
+  | "dns.check"
+  | "nginx.site"
+  | "nginx.site-remove"
+  | "file.unlink"
+  | "app.deploy"
+  | "app.remove"
+  | "git.credentials"
+  | "app.node"
+  | "app.sync"
+  | "app.build"
+  | "app.migrate"
+  | "app.start"
+  | "app.check"
+  | "app.stop"
+  | "app.delete-files"
+  | "nginx.site-renew"
+  | "site.auth"
+  | "certbot.renew";
 
 export interface RecipeSummary {
   id: string;
@@ -347,6 +437,10 @@ export interface RecipePlanResult {
   state: RecipeState;
   changes: RecipeChange[];
   unchanged: string[];
+  /**
+   * Worth reading before applying, but they don't stop it (such as a site whose app isn't running yet).
+   */
+  warnings?: string[];
   /**
    * Rejected inputs, one per field. When not empty, changes and unchanged are empty.
    */
@@ -459,12 +553,264 @@ export interface JobUndoResult {
   job: Job;
 }
 
+export interface SystemPortsParams {}
+
+export interface ListeningPort {
+  port: number;
+  address: string;
+  /**
+   * The program's name, "" when unknown.
+   */
+  program: string;
+}
+
+export interface SystemPortsResult {
+  ports: ListeningPort[];
+}
+
+export interface GitHostKeyParams {
+  repo: string;
+  user: string;
+}
+
+export interface GitHostKey {
+  type: string;
+  /**
+   * SHA256:..., as ssh-keygen -lf prints it.
+   */
+  fingerprint: string;
+}
+
+export interface GitHostKeyResult {
+  host: string;
+  /**
+   * The panel has this host's key built in (GitHub, GitLab, Bitbucket): nothing to confirm.
+   */
+  pinned: boolean;
+  /**
+   * The account's panel known_hosts already has the host.
+   */
+  trusted: boolean;
+  /**
+   * What the host presents now, to compare with what it publishes. Empty when pinned or trusted.
+   */
+  keys: GitHostKey[];
+}
+
+export interface GitKeyParams {
+  app: string;
+  user: string;
+  repo: string;
+  /**
+   * Fingerprints of host keys the person confirmed, for a host the panel doesn't know.
+   *
+   * @maxItems 8
+   */
+  trust?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+}
+
+export interface GitKeyResult {
+  publicKey: string;
+  fingerprint: string;
+  /**
+   * false: the key already existed and was kept.
+   */
+  created: boolean;
+  provider: "github" | "gitlab" | "bitbucket" | "other";
+  /**
+   * The repository's page for adding a deploy key, when the host is known.
+   */
+  deployKeysUrl?: string;
+}
+
+export interface GitAccessParams {
+  app: string;
+  user: string;
+  repo: string;
+  token?: string;
+}
+
+export interface GitAccessResult {
+  ok: boolean;
+  branches: string[];
+  defaultBranch?: string;
+  /**
+   * Why it failed, in words a person can act on.
+   */
+  message?: string;
+}
+
+export interface AppsInspectParams {
+  app: string;
+  user: string;
+  repo: string;
+  branch: string;
+  token?: string;
+}
+
+export interface AppsInspectResult {
+  runtime: "pm2" | "compose";
+  nodeVersion: string;
+  install?: string;
+  build?: string;
+  migrate?: string;
+  start?: string;
+  port?: number;
+  /**
+   * The repository has a .env.example to start the .env from.
+   */
+  envExample: boolean;
+  /**
+   * What was found and why each field was filled as it was.
+   */
+  notes: string[];
+  warnings: string[];
+}
+
+export interface AppSettings {
+  name: string;
+  user: string;
+  repo: string;
+  branch: string;
+  runtime: "pm2" | "compose";
+  nodeVersion: string;
+  install?: string;
+  build?: string;
+  migrate?: string;
+  start?: string;
+  port: number;
+  loadEnv: boolean;
+}
+
+export interface AppProcess {
+  name: string;
+  status: string;
+  cpu?: number;
+  /**
+   * Bytes.
+   */
+  memory?: number;
+  restarts?: number;
+  since?: string;
+}
+
+export interface AppStatus {
+  running: boolean;
+  processes: AppProcess[];
+  /**
+   * Compose ports published on every address: Docker opens them to the internet past the firewall.
+   */
+  exposed: string[];
+  /**
+   * Why the status couldn't be read.
+   */
+  error?: string;
+}
+
+export interface AppEntry {
+  settings: AppSettings;
+  commit: string;
+  status: AppStatus;
+  /**
+   * Deploys on a push (a webhook secret exists).
+   */
+  webhook: boolean;
+}
+
+export interface AppsListParams {}
+
+export interface AppsListResult {
+  apps: AppEntry[];
+}
+
+export interface AppsLogsParams {
+  name: string;
+  lines: number;
+}
+
+export interface AppsLogsResult {
+  text: string;
+}
+
+export interface AppsControlParams {
+  name: string;
+  action: "start" | "stop" | "restart";
+}
+
+export interface AppsControlResult {
+  status: AppStatus;
+}
+
+export interface AppsEnvGetParams {
+  name: string;
+}
+
+export interface AppsEnvGetResult {
+  exists: boolean;
+  /**
+   * The .env file, or .env.example's when there is no .env yet.
+   */
+  content: string;
+  /**
+   * content is .env.example's, to start from.
+   */
+  fromExample?: boolean;
+}
+
+export interface AppsEnvSetParams {
+  name: string;
+  content: string;
+}
+
+export interface AppsEnvSetResult {
+  saved: boolean;
+}
+
+export interface AppsHookParams {
+  name: string;
+  action: "show" | "create" | "delete";
+}
+
+export interface AppsHookResult {
+  enabled: boolean;
+  secret?: string;
+}
+
+export interface AppsWebhookParams {
+  name: string;
+  body: string;
+  /**
+   * GitHub's X-Hub-Signature-256 header.
+   */
+  signature?: string;
+  /**
+   * GitLab's X-Gitlab-Token header.
+   */
+  token?: string;
+}
+
+export interface AppsWebhookResult {
+  started: boolean;
+  message: string;
+  jobId?: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
   "system.ping": { params: SystemPingParams; result: SystemPingResult };
   "system.info": { params: SystemInfoParams; result: SystemInfoResult };
   "system.reboot": { params: SystemRebootParams; result: SystemRebootResult };
+  "sites.list": { params: SitesListParams; result: SitesListResult };
   "security.ssh": { params: SecuritySshParams; result: SecuritySshResult };
   "auth.status": { params: AuthStatusParams; result: AuthStatusResult };
   "auth.login": { params: AuthLoginParams; result: AuthLoginResult };
@@ -478,6 +824,18 @@ export interface RpcMethods {
   "job.get": { params: JobGetParams; result: JobGetResult };
   "job.list": { params: JobListParams; result: JobListResult };
   "job.undo": { params: JobUndoParams; result: JobUndoResult };
+  "system.ports": { params: SystemPortsParams; result: SystemPortsResult };
+  "git.hostKey": { params: GitHostKeyParams; result: GitHostKeyResult };
+  "git.key": { params: GitKeyParams; result: GitKeyResult };
+  "git.access": { params: GitAccessParams; result: GitAccessResult };
+  "apps.inspect": { params: AppsInspectParams; result: AppsInspectResult };
+  "apps.list": { params: AppsListParams; result: AppsListResult };
+  "apps.logs": { params: AppsLogsParams; result: AppsLogsResult };
+  "apps.control": { params: AppsControlParams; result: AppsControlResult };
+  "apps.envGet": { params: AppsEnvGetParams; result: AppsEnvGetResult };
+  "apps.envSet": { params: AppsEnvSetParams; result: AppsEnvSetResult };
+  "apps.hook": { params: AppsHookParams; result: AppsHookResult };
+  "apps.webhook": { params: AppsWebhookParams; result: AppsWebhookResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -486,6 +844,7 @@ export const METHODS = {
   "system.ping": { role: "public", destructive: false, setup: true },
   "system.info": { role: "viewer", destructive: false, setup: true },
   "system.reboot": { role: "admin", destructive: true, setup: false },
+  "sites.list": { role: "viewer", destructive: false, setup: false },
   "security.ssh": { role: "viewer", destructive: false, setup: false },
   "auth.status": { role: "public", destructive: false, setup: true },
   "auth.login": { role: "public", destructive: false, setup: true },
@@ -499,4 +858,16 @@ export const METHODS = {
   "job.get": { role: "admin", destructive: false, setup: true },
   "job.list": { role: "admin", destructive: false, setup: true },
   "job.undo": { role: "admin", destructive: true, setup: false },
+  "system.ports": { role: "viewer", destructive: false, setup: false },
+  "git.hostKey": { role: "admin", destructive: false, setup: false },
+  "git.key": { role: "admin", destructive: false, setup: false },
+  "git.access": { role: "admin", destructive: false, setup: false },
+  "apps.inspect": { role: "admin", destructive: false, setup: false },
+  "apps.list": { role: "viewer", destructive: false, setup: false },
+  "apps.logs": { role: "admin", destructive: false, setup: false },
+  "apps.control": { role: "admin", destructive: false, setup: false },
+  "apps.envGet": { role: "admin", destructive: true, setup: false },
+  "apps.envSet": { role: "admin", destructive: true, setup: false },
+  "apps.hook": { role: "admin", destructive: true, setup: false },
+  "apps.webhook": { role: "public", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

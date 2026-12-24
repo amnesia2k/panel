@@ -141,7 +141,7 @@ func toProtocolJob(j *jobs.Job) protocol.Job {
 	for _, st := range j.Steps {
 		step := protocol.JobStep{
 			Summary: st.Summary, Kind: st.Kind, State: protocol.JobStepState(st.State),
-			Error: opt(st.Error), Hint: opt(jobs.Explain(st.Error)),
+			Error: opt(st.Error), Hint: opt(jobs.Explain(st.Kind, st.Error)),
 		}
 		if st.Undo != nil {
 			step.Undo = opt(st.Undo.Summary)

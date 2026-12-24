@@ -22,8 +22,10 @@ import (
 	"panel/helper/internal/auth"
 	"panel/helper/internal/config"
 	"panel/helper/internal/jobs"
+	"panel/helper/internal/ops/apps"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
+	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
@@ -119,12 +121,18 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("built-in recipes: %w", err)
 	}
+	// Fill the upgrade simulation's cache (3 to 4 seconds of apt) ahead of
+	// time: now, and after every job (one that installs packages invalidates
+	// it), so the setup page doesn't wait for it on the next visit.
+	warmUpgradable := func() { go func() { _, _, _ = recipeService.Probe.Upgradable(context.Background()) }() }
+	warmUpgradable()
 	journal, err := jobs.OpenJournal(filepath.Join(*stateDir, "journal.jsonl"), time.Now())
 	if err != nil {
 		return fmt.Errorf("change journal: %w", err)
 	}
 	recipeService.Jobs = &jobs.Runner{
 		Journal: journal,
+		LogDir:  filepath.Join(*stateDir, "job-logs"),
 		Probe:   recipeService.Probe,
 		NewExecutor: func(jobID string) recipes.Executor {
 			// Not backups/: the installer prunes that folder (database copies
@@ -142,6 +150,7 @@ func run() error {
 			})
 		},
 		OnFinish: func(j *jobs.Job) {
+			warmUpgradable()
 			// The admin account now exists, so root's setup session has
 			// done its one job.
 			if j.RecipeID == recipe.AdminUserRecipe && j.UndoOf == "" && j.State == jobs.StateSucceeded {
@@ -150,6 +159,13 @@ func run() error {
 		},
 	}
 	recipeService.Register(srv)
+	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
+	(&apps.Service{
+		Probe: recipeService.Probe, Catalog: recipeService.Catalog, Jobs: recipeService.Jobs, StateDir: *stateDir,
+		NewExecutor: func(name string) recipes.Executor {
+			return recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: name}
+		},
+	}).Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}

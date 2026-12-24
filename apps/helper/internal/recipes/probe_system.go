@@ -50,13 +50,21 @@ func (p SystemProber) SimulateRemove(ctx context.Context, packages []string) ([]
 	return parseAptSim(out, "Remv"), nil
 }
 
-// Upgradable simulates `apt-get upgrade` on the current package lists.
+// Upgradable simulates `apt-get upgrade` on the current package lists,
+// reusing the last answer while apt's state files are unchanged.
 func (p SystemProber) Upgradable(ctx context.Context) ([]string, time.Duration, error) {
+	stamp := p.aptStamp()
+	if pkgs, ok := cachedUpgradable(stamp); ok {
+		return slices.Clone(pkgs), p.listsAge(), nil
+	}
 	out, err := p.run(ctx, aptGet, "-s", "-q", "upgrade")
 	if err != nil {
 		return nil, 0, err
 	}
-	return parseAptSim(out, "Inst"), p.listsAge(), nil
+	pkgs := parseAptSim(out, "Inst")
+	// Stamped before the run: a change during it makes the next call miss.
+	storeUpgradable(stamp, pkgs)
+	return slices.Clone(pkgs), p.listsAge(), nil
 }
 
 // parseAptSim reads "Inst name [old] (new ...)" / "Remv name [old]" lines.
@@ -636,4 +644,99 @@ func (p SystemProber) PublicAddresses(context.Context) ([]string, error) {
 		}
 	}
 	return PublicOnly(ips), nil
+}
+
+// Commands RunAsUser and Listening use.
+const (
+	envBin = "/usr/bin/env"
+	ssBin  = "/usr/bin/ss"
+)
+
+// userCommandTimeout bounds one command run as a user: a shallow clone of
+// a big repository over a slow link, at most.
+const userCommandTimeout = 3 * time.Minute
+
+// userPath is the PATH a user's command starts with; nvm adds its own.
+const userPath = "PATH=/usr/local/bin:/usr/bin:/bin"
+
+// RunAsUser runs argv as name through runuser, with only HOME, USER,
+// LOGNAME, PATH, LANG and env set.
+func (p SystemProber) RunAsUser(ctx context.Context, name string, env []string, argv []string, stdin []byte) ([]byte, error) {
+	if len(argv) == 0 || !filepath.IsAbs(argv[0]) {
+		return nil, execx.ErrNotAbsolute
+	}
+	info, err := p.User(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Exists || info.System {
+		return nil, fmt.Errorf("%s isn't a person's account", name)
+	}
+	args := []string{"-u", name, "--", envBin, "-i",
+		"HOME=" + info.Home, "USER=" + name, "LOGNAME=" + name, userPath, "LANG=C.UTF-8"}
+	args = append(append(args, env...), argv...)
+	res, err := execx.Run(ctx, execx.Cmd{Path: runuserBin, Args: args, Dir: "/", Timeout: userCommandTimeout,
+		MaxOutput: maxProbeOutput, Stdin: stdin})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(argv[0]), err)
+	}
+	if res.ExitCode != 0 {
+		return res.Stdout, &CommandError{Command: filepath.Base(argv[0]), Code: res.ExitCode,
+			Output: strings.TrimSpace(string(res.Stderr) + "\n" + string(res.Stdout))}
+	}
+	return res.Stdout, nil
+}
+
+// Listening asks ss for every listening TCP socket and its program.
+func (p SystemProber) Listening(ctx context.Context) ([]ListeningPort, error) {
+	out, err := p.run(ctx, ssBin, "-Hltnp")
+	if err != nil {
+		return nil, err
+	}
+	return ParseSS(out), nil
+}
+
+// ParseSS reads `ss -Hltnp`: "LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=1,fd=6))".
+func ParseSS(out []byte) []ListeningPort {
+	var ports []ListeningPort
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 {
+			continue
+		}
+		local := f[3]
+		i := strings.LastIndex(local, ":")
+		if i < 0 {
+			continue
+		}
+		port, err := strconv.Atoi(local[i+1:])
+		if err != nil {
+			continue
+		}
+		addr := strings.Trim(local[:i], "[]")
+		if j := strings.Index(addr, "%"); j >= 0 {
+			addr = addr[:j] // 127.0.0.53%lo
+		}
+		program := ""
+		if k := strings.Index(line, `(("`); k >= 0 {
+			rest := line[k+3:]
+			if end := strings.Index(rest, `"`); end >= 0 {
+				program = rest[:end]
+			}
+		}
+		key := addr + ":" + strconv.Itoa(port)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		ports = append(ports, ListeningPort{Port: port, Address: addr, Program: program})
+	}
+	sort.Slice(ports, func(a, b int) bool {
+		if ports[a].Port != ports[b].Port {
+			return ports[a].Port < ports[b].Port
+		}
+		return ports[a].Address < ports[b].Address
+	})
+	return ports
 }

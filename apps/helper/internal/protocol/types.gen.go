@@ -4,6 +4,265 @@ package protocol
 
 import "time"
 
+type AppEntry struct {
+	// Commit corresponds to the JSON schema field "commit".
+	Commit string `json:"commit"`
+
+	// Settings corresponds to the JSON schema field "settings".
+	Settings AppSettings `json:"settings"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status AppStatus `json:"status"`
+
+	// Deploys on a push (a webhook secret exists).
+	Webhook bool `json:"webhook"`
+}
+
+type AppProcess struct {
+	// Cpu corresponds to the JSON schema field "cpu".
+	Cpu *float64 `json:"cpu,omitempty"`
+
+	// Bytes.
+	Memory *int `json:"memory,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Restarts corresponds to the JSON schema field "restarts".
+	Restarts *int `json:"restarts,omitempty"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *time.Time `json:"since,omitempty"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status string `json:"status"`
+}
+
+type AppSettings struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// Build corresponds to the JSON schema field "build".
+	Build *string `json:"build,omitempty"`
+
+	// Install corresponds to the JSON schema field "install".
+	Install *string `json:"install,omitempty"`
+
+	// LoadEnv corresponds to the JSON schema field "loadEnv".
+	LoadEnv bool `json:"loadEnv"`
+
+	// Migrate corresponds to the JSON schema field "migrate".
+	Migrate *string `json:"migrate,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// NodeVersion corresponds to the JSON schema field "nodeVersion".
+	NodeVersion string `json:"nodeVersion"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port int `json:"port"`
+
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// Runtime corresponds to the JSON schema field "runtime".
+	Runtime AppSettingsRuntime `json:"runtime"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start *string `json:"start,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type AppSettingsRuntime string
+
+const AppSettingsRuntimeCompose AppSettingsRuntime = "compose"
+const AppSettingsRuntimePm2 AppSettingsRuntime = "pm2"
+
+type AppStatus struct {
+	// Why the status couldn't be read.
+	Error *string `json:"error,omitempty"`
+
+	// Compose ports published on every address: Docker opens them to the internet
+	// past the firewall.
+	Exposed []string `json:"exposed"`
+
+	// Processes corresponds to the JSON schema field "processes".
+	Processes []AppProcess `json:"processes"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running bool `json:"running"`
+}
+
+type AppsControlParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action AppsControlParamsAction `json:"action"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type AppsControlParamsAction string
+
+const AppsControlParamsActionRestart AppsControlParamsAction = "restart"
+const AppsControlParamsActionStart AppsControlParamsAction = "start"
+const AppsControlParamsActionStop AppsControlParamsAction = "stop"
+
+type AppsControlResult struct {
+	// Status corresponds to the JSON schema field "status".
+	Status AppStatus `json:"status"`
+}
+
+type AppsEnvGetParams struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type AppsEnvGetResult struct {
+	// The .env file, or .env.example's when there is no .env yet.
+	Content string `json:"content"`
+
+	// Exists corresponds to the JSON schema field "exists".
+	Exists bool `json:"exists"`
+
+	// content is .env.example's, to start from.
+	FromExample *bool `json:"fromExample,omitempty"`
+}
+
+type AppsEnvSetParams struct {
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type AppsEnvSetResult struct {
+	// Saved corresponds to the JSON schema field "saved".
+	Saved bool `json:"saved"`
+}
+
+type AppsHookParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action AppsHookParamsAction `json:"action"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type AppsHookParamsAction string
+
+const AppsHookParamsActionCreate AppsHookParamsAction = "create"
+const AppsHookParamsActionDelete AppsHookParamsAction = "delete"
+const AppsHookParamsActionShow AppsHookParamsAction = "show"
+
+type AppsHookResult struct {
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// Secret corresponds to the JSON schema field "secret".
+	Secret *string `json:"secret,omitempty"`
+}
+
+type AppsInspectParams struct {
+	// App corresponds to the JSON schema field "app".
+	App string `json:"app"`
+
+	// Branch corresponds to the JSON schema field "branch".
+	Branch string `json:"branch"`
+
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// Token corresponds to the JSON schema field "token".
+	Token *string `json:"token,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type AppsInspectResult struct {
+	// Build corresponds to the JSON schema field "build".
+	Build *string `json:"build,omitempty"`
+
+	// The repository has a .env.example to start the .env from.
+	EnvExample bool `json:"envExample"`
+
+	// Install corresponds to the JSON schema field "install".
+	Install *string `json:"install,omitempty"`
+
+	// Migrate corresponds to the JSON schema field "migrate".
+	Migrate *string `json:"migrate,omitempty"`
+
+	// NodeVersion corresponds to the JSON schema field "nodeVersion".
+	NodeVersion string `json:"nodeVersion"`
+
+	// What was found and why each field was filled as it was.
+	Notes []string `json:"notes"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port *int `json:"port,omitempty"`
+
+	// Runtime corresponds to the JSON schema field "runtime".
+	Runtime AppsInspectResultRuntime `json:"runtime"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start *string `json:"start,omitempty"`
+
+	// Warnings corresponds to the JSON schema field "warnings".
+	Warnings []string `json:"warnings"`
+}
+
+type AppsInspectResultRuntime string
+
+const AppsInspectResultRuntimeCompose AppsInspectResultRuntime = "compose"
+const AppsInspectResultRuntimePm2 AppsInspectResultRuntime = "pm2"
+
+type AppsListResult struct {
+	// Apps corresponds to the JSON schema field "apps".
+	Apps []AppEntry `json:"apps"`
+}
+
+type AppsLogsParams struct {
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type AppsLogsResult struct {
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type AppsWebhookParams struct {
+	// Body corresponds to the JSON schema field "body".
+	Body string `json:"body"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// GitHub's X-Hub-Signature-256 header.
+	Signature *string `json:"signature,omitempty"`
+
+	// GitLab's X-Gitlab-Token header.
+	Token *string `json:"token,omitempty"`
+}
+
+type AppsWebhookResult struct {
+	// JobID corresponds to the JSON schema field "jobId".
+	JobID *string `json:"jobId,omitempty"`
+
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+
+	// Started corresponds to the JSON schema field "started".
+	Started bool `json:"started"`
+}
+
 type AuthLoginParams struct {
 	// One-time token printed by the installer. Required until the panel has been
 	// claimed.
@@ -77,6 +336,105 @@ type AuthStatusResult struct {
 	// exists.
 	SetupMode bool `json:"setupMode"`
 }
+
+type GitAccessParams struct {
+	// App corresponds to the JSON schema field "app".
+	App string `json:"app"`
+
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// Token corresponds to the JSON schema field "token".
+	Token *string `json:"token,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type GitAccessResult struct {
+	// Branches corresponds to the JSON schema field "branches".
+	Branches []string `json:"branches"`
+
+	// DefaultBranch corresponds to the JSON schema field "defaultBranch".
+	DefaultBranch *string `json:"defaultBranch,omitempty"`
+
+	// Why it failed, in words a person can act on.
+	Message *string `json:"message,omitempty"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+}
+
+type GitHostKey struct {
+	// SHA256:..., as ssh-keygen -lf prints it.
+	Fingerprint string `json:"fingerprint"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type string `json:"type"`
+}
+
+type GitHostKeyParams struct {
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type GitHostKeyResult struct {
+	// Host corresponds to the JSON schema field "host".
+	Host string `json:"host"`
+
+	// What the host presents now, to compare with what it publishes. Empty when
+	// pinned or trusted.
+	Keys []GitHostKey `json:"keys"`
+
+	// The panel has this host's key built in (GitHub, GitLab, Bitbucket): nothing to
+	// confirm.
+	Pinned bool `json:"pinned"`
+
+	// The account's panel known_hosts already has the host.
+	Trusted bool `json:"trusted"`
+}
+
+type GitKeyParams struct {
+	// App corresponds to the JSON schema field "app".
+	App string `json:"app"`
+
+	// Repo corresponds to the JSON schema field "repo".
+	Repo string `json:"repo"`
+
+	// Fingerprints of host keys the person confirmed, for a host the panel doesn't
+	// know.
+	Trust []string `json:"trust,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type GitKeyResult struct {
+	// false: the key already existed and was kept.
+	Created bool `json:"created"`
+
+	// The repository's page for adding a deploy key, when the host is known.
+	DeployKeysUrl *string `json:"deployKeysUrl,omitempty"`
+
+	// Fingerprint corresponds to the JSON schema field "fingerprint".
+	Fingerprint string `json:"fingerprint"`
+
+	// Provider corresponds to the JSON schema field "provider".
+	Provider GitKeyResultProvider `json:"provider"`
+
+	// PublicKey corresponds to the JSON schema field "publicKey".
+	PublicKey string `json:"publicKey"`
+}
+
+type GitKeyResultProvider string
+
+const GitKeyResultProviderBitbucket GitKeyResultProvider = "bitbucket"
+const GitKeyResultProviderGithub GitKeyResultProvider = "github"
+const GitKeyResultProviderGitlab GitKeyResultProvider = "gitlab"
+const GitKeyResultProviderOther GitKeyResultProvider = "other"
 
 type Job struct {
 	// Error corresponds to the JSON schema field "error".
@@ -193,6 +551,17 @@ type JobUndoResult struct {
 	Job Job `json:"job"`
 }
 
+type ListeningPort struct {
+	// Address corresponds to the JSON schema field "address".
+	Address string `json:"address"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port int `json:"port"`
+
+	// The program's name, "" when unknown.
+	Program string `json:"program"`
+}
+
 type RecipeApplyParams struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -305,14 +674,22 @@ type RecipeInput struct {
 
 type RecipeInputType string
 
+const RecipeInputTypeAddress RecipeInputType = "address"
 const RecipeInputTypeBool RecipeInputType = "bool"
+const RecipeInputTypeBranch RecipeInputType = "branch"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
+const RecipeInputTypeCommand RecipeInputType = "command"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
+const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
+const RecipeInputTypeLogin RecipeInputType = "login"
 const RecipeInputTypePassword RecipeInputType = "password"
 const RecipeInputTypePort RecipeInputType = "port"
+const RecipeInputTypeRepo RecipeInputType = "repo"
+const RecipeInputTypeSecret RecipeInputType = "secret"
+const RecipeInputTypeSlug RecipeInputType = "slug"
 const RecipeInputTypeSshkey RecipeInputType = "sshkey"
 const RecipeInputTypeTimezone RecipeInputType = "timezone"
 const RecipeInputTypeUsername RecipeInputType = "username"
@@ -355,6 +732,10 @@ type RecipePlanResult struct {
 
 	// Unchanged corresponds to the JSON schema field "unchanged".
 	Unchanged []string `json:"unchanged"`
+
+	// Worth reading before applying, but they don't stop it (such as a site whose app
+	// isn't running yet).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type RecipeState string
@@ -367,19 +748,32 @@ const RecipeStateTodo RecipeState = "todo"
 
 type RecipeStepKind string
 
+const RecipeStepKindAppBuild RecipeStepKind = "app.build"
+const RecipeStepKindAppCheck RecipeStepKind = "app.check"
+const RecipeStepKindAppDeleteFiles RecipeStepKind = "app.delete-files"
+const RecipeStepKindAppDeploy RecipeStepKind = "app.deploy"
+const RecipeStepKindAppMigrate RecipeStepKind = "app.migrate"
+const RecipeStepKindAppNode RecipeStepKind = "app.node"
+const RecipeStepKindAppRemove RecipeStepKind = "app.remove"
+const RecipeStepKindAppStart RecipeStepKind = "app.start"
+const RecipeStepKindAppStop RecipeStepKind = "app.stop"
+const RecipeStepKindAppSync RecipeStepKind = "app.sync"
 const RecipeStepKindAptInstall RecipeStepKind = "apt.install"
 const RecipeStepKindAptRepo RecipeStepKind = "apt.repo"
 const RecipeStepKindAptUpgrade RecipeStepKind = "apt.upgrade"
 const RecipeStepKindCertbotCert RecipeStepKind = "certbot.cert"
 const RecipeStepKindCertbotDelete RecipeStepKind = "certbot.delete"
+const RecipeStepKindCertbotRenew RecipeStepKind = "certbot.renew"
 const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
 const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
 const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
 const RecipeStepKindFileSymlink RecipeStepKind = "file.symlink"
+const RecipeStepKindFileUnlink RecipeStepKind = "file.unlink"
 const RecipeStepKindFileWrite RecipeStepKind = "file.write"
 const RecipeStepKindFirewallAllow RecipeStepKind = "firewall.allow"
 const RecipeStepKindFirewallEnable RecipeStepKind = "firewall.enable"
 const RecipeStepKindFirewallLimit RecipeStepKind = "firewall.limit"
+const RecipeStepKindGitCredentials RecipeStepKind = "git.credentials"
 const RecipeStepKindGoInstall RecipeStepKind = "go.install"
 const RecipeStepKindGuardAdminUser RecipeStepKind = "guard.admin-user"
 const RecipeStepKindGuardDockerIdle RecipeStepKind = "guard.docker-idle"
@@ -388,6 +782,9 @@ const RecipeStepKindHostnameSet RecipeStepKind = "hostname.set"
 const RecipeStepKindHttpCheck RecipeStepKind = "http.check"
 const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
 const RecipeStepKindNginxReload RecipeStepKind = "nginx.reload"
+const RecipeStepKindNginxSite RecipeStepKind = "nginx.site"
+const RecipeStepKindNginxSiteRemove RecipeStepKind = "nginx.site-remove"
+const RecipeStepKindNginxSiteRenew RecipeStepKind = "nginx.site-renew"
 const RecipeStepKindNginxTest RecipeStepKind = "nginx.test"
 const RecipeStepKindNodeInstall RecipeStepKind = "node.install"
 const RecipeStepKindNvmInstall RecipeStepKind = "nvm.install"
@@ -396,6 +793,7 @@ const RecipeStepKindPostgresDatabase RecipeStepKind = "postgres.database"
 const RecipeStepKindServiceEnable RecipeStepKind = "service.enable"
 const RecipeStepKindServiceReload RecipeStepKind = "service.reload"
 const RecipeStepKindServiceRestart RecipeStepKind = "service.restart"
+const RecipeStepKindSiteAuth RecipeStepKind = "site.auth"
 const RecipeStepKindSshKey RecipeStepKind = "ssh.key"
 const RecipeStepKindSshPort RecipeStepKind = "ssh.port"
 const RecipeStepKindSshSocketRestart RecipeStepKind = "ssh.socket-restart"
@@ -512,6 +910,103 @@ type SecuritySshSource struct {
 	Count int `json:"count"`
 }
 
+type SiteCertificate struct {
+	// ExpiresAt corresponds to the JSON schema field "expiresAt".
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Names corresponds to the JSON schema field "names".
+	Names []string `json:"names"`
+}
+
+// One Nginx configuration file. managed: the panel made it (settings present);
+// otherwise it is shown read-only.
+type SiteEntry struct {
+	// Certificate corresponds to the JSON schema field "certificate".
+	Certificate *SiteCertificate `json:"certificate,omitempty"`
+
+	// Nginx loads it (linked in sites-enabled, or in conf.d).
+	Enabled bool `json:"enabled"`
+
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Managed corresponds to the JSON schema field "managed".
+	Managed bool `json:"managed"`
+
+	// Its server_name values.
+	Names []string `json:"names"`
+
+	// For a site the panel didn't make: the local port it forwards to, if any, to
+	// fill the form when the panel takes it over.
+	ProxyPort *int `json:"proxyPort,omitempty"`
+
+	// Settings corresponds to the JSON schema field "settings".
+	Settings *SiteSettings `json:"settings,omitempty"`
+}
+
+// A managed site's form, as recorded in its vhost. These are the site recipe's
+// inputs.
+type SiteSettings struct {
+	// Address corresponds to the JSON schema field "address".
+	Address *string `json:"address,omitempty"`
+
+	// Extra domains that redirect to domain, on the same certificate.
+	Aliases []string `json:"aliases,omitempty"`
+
+	// The login that protects the site (basic auth); absent for a public site.
+	AuthUser *string `json:"authUser,omitempty"`
+
+	// gzip for text answers.
+	Compress bool `json:"compress"`
+
+	// Domain corresponds to the JSON schema field "domain".
+	Domain string `json:"domain"`
+
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// Https corresponds to the JSON schema field "https".
+	Https bool `json:"https"`
+
+	// MaxUploadMb corresponds to the JSON schema field "maxUploadMb".
+	MaxUploadMb int `json:"maxUploadMb"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port *int `json:"port,omitempty"`
+
+	// Staging corresponds to the JSON schema field "staging".
+	Staging *bool `json:"staging,omitempty"`
+
+	// Upstream corresponds to the JSON schema field "upstream".
+	Upstream SiteSettingsUpstream `json:"upstream"`
+
+	// Websocket corresponds to the JSON schema field "websocket".
+	Websocket bool `json:"websocket"`
+
+	// Www corresponds to the JSON schema field "www".
+	Www bool `json:"www"`
+}
+
+type SiteSettingsUpstream string
+
+const SiteSettingsUpstreamAddress SiteSettingsUpstream = "address"
+const SiteSettingsUpstreamFolder SiteSettingsUpstream = "folder"
+const SiteSettingsUpstreamPort SiteSettingsUpstream = "port"
+
+type SitesListResult struct {
+	// How this Nginx is laid out; missing: not installed.
+	Nginx SitesListResultNginx `json:"nginx"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites []SiteEntry `json:"sites"`
+}
+
+type SitesListResultNginx string
+
+const SitesListResultNginxConfD SitesListResultNginx = "conf.d"
+const SitesListResultNginxMissing SitesListResultNginx = "missing"
+const SitesListResultNginxSitesEnabled SitesListResultNginx = "sites-enabled"
+
 type SystemInfoResult struct {
 	// Arch corresponds to the JSON schema field "arch".
 	Arch string `json:"arch"`
@@ -541,6 +1036,11 @@ type SystemPingResult struct {
 
 	// Version corresponds to the JSON schema field "version".
 	Version string `json:"version"`
+}
+
+type SystemPortsResult struct {
+	// Ports corresponds to the JSON schema field "ports".
+	Ports []ListeningPort `json:"ports"`
 }
 
 type SystemRebootResult struct {

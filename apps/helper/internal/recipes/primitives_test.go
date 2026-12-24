@@ -16,6 +16,7 @@ type webMachine struct {
 	dir   map[string]DirInfo
 	dns   map[string][]string
 	mine  []string
+	ports []ListeningPort
 }
 
 func newWebMachine() *webMachine {
@@ -31,7 +32,8 @@ func (m *webMachine) DirInfo(_ context.Context, p string) (DirInfo, error) { ret
 func (m *webMachine) LookupHost(_ context.Context, d string) ([]string, error) {
 	return m.dns[d], nil
 }
-func (m *webMachine) PublicAddresses(context.Context) ([]string, error) { return m.mine, nil }
+func (m *webMachine) PublicAddresses(context.Context) ([]string, error)  { return m.mine, nil }
+func (m *webMachine) Listening(context.Context) ([]ListeningPort, error) { return m.ports, nil }
 
 func planYAML(t *testing.T, src string, inputs map[string]any, m Prober) (*Plan, error) {
 	t.Helper()
@@ -182,6 +184,11 @@ func TestPrimitivesApplyAndUndo(t *testing.T) {
 
 	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "http://a.example.com/", Expect: 200}, io.Discard); err != nil {
 		t.Fatal(err)
+	}
+	// Nginx opens 443 a moment after a reload: the check waits for it.
+	rec.argv, rec.status, rec.refused = nil, 200, 1
+	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "https://a.example.com/", Expect: 200}, io.Discard); err != nil || len(rec.argv) != 2 {
+		t.Fatalf("a reload still settling must be waited for: %v %v", err, rec.argv)
 	}
 	rec.status = 502
 	if _, err := a.Apply(ctx, Change{Kind: StepHTTPCheck, URL: "http://a.example.com/", Expect: 200}, io.Discard); err == nil || !strings.Contains(err.Error(), "502") {

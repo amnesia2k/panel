@@ -79,6 +79,36 @@ type Prober interface {
 	LookupHost(ctx context.Context, domain string) ([]string, error)
 	// PublicAddresses are this server's internet-facing addresses.
 	PublicAddresses(ctx context.Context) ([]string, error)
+	// RunAsUser runs a command as a person's account, in a clean
+	// environment plus env, and returns what it printed. For reads that
+	// must not run as root because the account controls their input: git
+	// in a repository (its config can run commands), pm2 and docker
+	// compose for that account's apps. A failure is a *CommandError.
+	RunAsUser(ctx context.Context, user string, env []string, argv []string, stdin []byte) ([]byte, error)
+	// Listening lists the TCP ports something listens on, with the program.
+	Listening(ctx context.Context) ([]ListeningPort, error)
+}
+
+// ListeningPort is one listening TCP socket.
+type ListeningPort struct {
+	Port    int    `json:"port"`
+	Address string `json:"address"` // "0.0.0.0", "127.0.0.1", "::", ...
+	Program string `json:"program"` // "" when ss didn't say
+}
+
+// CommandError is a command that ran and failed, with what it printed, so
+// the caller can explain the failure (git's "Permission denied").
+type CommandError struct {
+	Command string
+	Code    int
+	Output  string
+}
+
+func (e *CommandError) Error() string {
+	if line := lastLine([]byte(e.Output)); line != "" {
+		return fmt.Sprintf("%s exited with code %d: %s", e.Command, e.Code, line)
+	}
+	return fmt.Sprintf("%s exited with code %d", e.Command, e.Code)
 }
 
 // UserInfo is one local account.

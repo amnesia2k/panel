@@ -4,6 +4,7 @@ import { ApiRequestError } from "@/lib/api/request";
 import { applyRecipe, getJobOutput, getRecipe, listJobs, listRecipes, planRecipe, undoJob } from "./setup-api";
 import type { Job, JobLine, RecipeInputs } from "./setup-contracts";
 import { setupKeys } from "./setup-keys";
+import { sitesKeys } from "@/features/sites/sites-keys";
 
 /** How often a running job is asked for new output. */
 const JOB_POLL_MS = 1_000;
@@ -105,6 +106,8 @@ export function useJobOutput(id: string): JobOutputState {
         }
         // The recipe states and the history changed with this job.
         void queryClient.invalidateQueries({ queryKey: setupKeys.all });
+        // Site jobs change what the Sites page lists.
+        void queryClient.invalidateQueries({ queryKey: sitesKeys.all });
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
         setState((prev) => ({ ...prev, error: error instanceof Error ? error : new Error(String(error)) }));

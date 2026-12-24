@@ -59,13 +59,19 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"ssh-port":          {"port": float64(2222)},
 		"postgres-database": {"database": "shop", "user": "shop", "password": "correct horse battery"},
 		"mariadb-database":  {"database": "shop", "user": "shop", "password": "correct horse battery"},
+		"site":              {"domain": "app.example.com", "https": false},
+		"site-remove":       {"domain": "app.example.com"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
 	m.packages["postgresql"] = true
 	m.packages["mariadb-server"] = true
+	m.packages["nginx"] = true
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
+		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" {
+			continue // they need an app or a site first: app_test.go and site_test.go plan them
+		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})
 		if err != nil {
 			t.Errorf("%s: %v", r.ID, err)
@@ -73,7 +79,8 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		}
 		// Partial: a guard that passes, or alice already existing, counts
 		// as already done.
-		if st := plan.State(); st != StateTodo && st != StatePartial {
+		// Deleting a site that doesn't exist rightly has nothing to do.
+		if st := plan.State(); st != StateTodo && st != StatePartial && r.ID != "site-remove" {
 			t.Errorf("%s on an empty machine: state %s, want todo or partial", r.ID, st)
 		}
 	}

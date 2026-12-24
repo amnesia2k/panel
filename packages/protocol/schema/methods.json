@@ -22,6 +22,13 @@
       "destructive": true,
       "setup": false
     },
+    "sites.list": {
+      "params": "SitesListParams",
+      "result": "SitesListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
     "security.ssh": {
       "params": "SecuritySshParams",
       "result": "SecuritySshResult",
@@ -111,6 +118,90 @@
       "result": "JobUndoResult",
       "role": "admin",
       "destructive": true,
+      "setup": false
+    },
+    "system.ports": {
+      "params": "SystemPortsParams",
+      "result": "SystemPortsResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "git.hostKey": {
+      "params": "GitHostKeyParams",
+      "result": "GitHostKeyResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "git.key": {
+      "params": "GitKeyParams",
+      "result": "GitKeyResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "git.access": {
+      "params": "GitAccessParams",
+      "result": "GitAccessResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "apps.inspect": {
+      "params": "AppsInspectParams",
+      "result": "AppsInspectResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "apps.list": {
+      "params": "AppsListParams",
+      "result": "AppsListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "apps.logs": {
+      "params": "AppsLogsParams",
+      "result": "AppsLogsResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "apps.control": {
+      "params": "AppsControlParams",
+      "result": "AppsControlResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "apps.envGet": {
+      "params": "AppsEnvGetParams",
+      "result": "AppsEnvGetResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "apps.envSet": {
+      "params": "AppsEnvSetParams",
+      "result": "AppsEnvSetResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "apps.hook": {
+      "params": "AppsHookParams",
+      "result": "AppsHookResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "apps.webhook": {
+      "params": "AppsWebhookParams",
+      "result": "AppsWebhookResult",
+      "role": "public",
+      "destructive": false,
       "setup": false
     }
   }

@@ -45,28 +45,59 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodJobUndo, s.Undo)
 }
 
+// listWorkers is how many recipes List plans at once. Each plan mostly
+// waits on small read-only commands (ufw, systemctl, sshd -T...); one after
+// another they added up to over a second on every visit to the setup page.
+const listWorkers = 8
+
 // List returns every recipe with its state on this machine, planned with
 // the inputs last applied (or the defaults, for a recipe never applied).
 func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (protocol.RecipeListResult, error) {
-	// One package and zone read for the whole list, not one per recipe.
+	// One package, zone and firewall read for the whole list, not one per recipe.
 	probe := &cachedProber{Prober: s.Probe}
-	out := protocol.RecipeListResult{Recipes: []protocol.RecipeSummary{}}
 	last := s.lastInputs()
-	for _, r := range s.Catalog.All() {
-		summary := protocol.RecipeSummary{ID: r.ID, Title: r.Title, Description: r.Description, Group: r.Group}
-		state, err := stateOf(ctx, r, last[r.ID], probe)
-		var blocked *recipes.BlockedError
-		switch {
-		case errors.As(err, &blocked):
-			summary.State, summary.Blocked = protocol.RecipeStateBlocked, &blocked.Reason
-		case err != nil:
-			return out, probeError(err)
-		default:
-			summary.State = state
-		}
-		out.Recipes = append(out.Recipes, summary)
+	all := s.Catalog.All()
+	summaries := make([]protocol.RecipeSummary, len(all))
+	errs := make([]error, len(all))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, listWorkers)
+	for i, r := range all {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			summaries[i], errs[i] = summarize(ctx, r, last[r.ID], probe)
+		}()
 	}
-	return out, nil
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return protocol.RecipeListResult{Recipes: []protocol.RecipeSummary{}}, probeError(err)
+		}
+	}
+	return protocol.RecipeListResult{Recipes: summaries}, nil
+}
+
+// summarize is one catalog entry with its state.
+func summarize(ctx context.Context, r *recipes.Recipe, applied map[string]any, probe recipes.Prober) (protocol.RecipeSummary, error) {
+	summary := protocol.RecipeSummary{ID: r.ID, Title: r.Title, Description: r.Description, Group: r.Group}
+	if r.Instance {
+		// One per site or app: there is no single state to show, and
+		// planning would reach out to DNS and Git for nothing.
+		summary.State = protocol.RecipeStateNeedsInput
+		return summary, nil
+	}
+	state, err := stateOf(ctx, r, applied, probe)
+	var blocked *recipes.BlockedError
+	switch {
+	case errors.As(err, &blocked):
+		summary.State, summary.Blocked = protocol.RecipeStateBlocked, &blocked.Reason
+	case err != nil:
+		return summary, err
+	default:
+		summary.State = state
+	}
+	return summary, nil
 }
 
 func stateOf(ctx context.Context, r *recipes.Recipe, applied map[string]any, probe recipes.Prober) (protocol.RecipeState, error) {
@@ -158,6 +189,7 @@ func (s *Service) Plan(ctx context.Context, _ rpc.Caller, p protocol.RecipePlanP
 	out.State = protocol.RecipeState(plan.State())
 	out.PlanHash = plan.Hash()
 	out.Unchanged = append(out.Unchanged, plan.Unchanged...)
+	out.Warnings = plan.Warnings
 	for _, c := range plan.Changes {
 		out.Changes = append(out.Changes, toProtocolChange(c))
 	}
@@ -188,12 +220,28 @@ func probeError(err error) error {
 	return rpc.Errorf(protocol.RpcErrorCodeInternal, "Couldn't read the server's current state: %v", err)
 }
 
-// cachedProber remembers the package list and zone for one request.
+// cachedProber remembers the package list, zone and firewall for one
+// request. It is shared by List's workers, hence the lock.
 type cachedProber struct {
 	recipes.Prober
 	mu       sync.Mutex
 	packages map[string]bool
 	zone     *string
+	firewall *recipes.FirewallState
+}
+
+// Firewall runs ufw twice (~0.2 s each), and several recipes ask.
+func (c *cachedProber) Firewall(ctx context.Context) (recipes.FirewallState, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.firewall == nil {
+		f, err := c.Prober.Firewall(ctx)
+		if err != nil {
+			return f, err
+		}
+		c.firewall = &f
+	}
+	return *c.firewall, nil
 }
 
 func (c *cachedProber) InstalledPackages(ctx context.Context) (map[string]bool, error) {

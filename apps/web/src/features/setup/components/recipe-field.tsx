@@ -3,12 +3,15 @@ import { TextField } from "@/components/ui/text-field";
 import type { FieldValue } from "../recipe-form";
 import type { RecipeInput } from "../setup-contracts";
 import { PasswordField } from "./password-field";
+import { SshKeyGuide } from "../guides/ssh-key-guide";
 
 interface RecipeFieldProps {
   input: RecipeInput;
   value: FieldValue;
   error?: string;
   disabled?: boolean;
+  /** The form's username, for the SSH key guide's login command. */
+  username?: string;
   onChange: (value: FieldValue) => void;
 }
 
@@ -22,7 +25,7 @@ const TIME_ZONES: readonly string[] = (() => {
 })();
 
 /** One recipe input, drawn by its type. Every type maps to a plain control. */
-export function RecipeField({ input, value, error, disabled, onChange }: RecipeFieldProps) {
+export function RecipeField({ input, value, error, disabled, username, onChange }: RecipeFieldProps) {
   const id = useId();
   const hint = input.help || undefined;
 
@@ -151,7 +154,39 @@ export function RecipeField({ input, value, error, disabled, onChange }: RecipeF
             </p>
           ) : null}
           {error ? <p className="text-xs text-danger">{error}</p> : null}
+          <SshKeyGuide username={username} />
         </div>
+      );
+    case "command":
+      return (
+        <TextField
+          label={input.label}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="max-w-xl font-mono"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    case "secret":
+      // A token: hidden as it is typed, never filled in again by the browser.
+      return (
+        <TextField
+          label={input.label}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          className="max-w-xl font-mono"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={(event) => onChange(event.target.value)}
+        />
       );
     case "timezone":
       return (

@@ -13,11 +13,15 @@ func TestExplain(t *testing.T) {
 		"write /etc/sysctl.d/x.conf: no space left on device":                                                                                                  "disk is full",
 	}
 	for err, want := range cases {
-		if got := Explain(err); !strings.Contains(got, want) {
+		if got := Explain("apt.install", err); !strings.Contains(got, want) {
 			t.Errorf("Explain(%q) = %q, want it to mention %q", err, got, want)
 		}
 	}
-	if got := Explain("something new"); got != "" {
+	if got := Explain("apt.install", "something new"); got != "" {
 		t.Errorf("unknown error explained as %q", got)
+	}
+	// An app that refuses connections isn't a package mirror problem.
+	if got := Explain("app.check", "dial tcp 127.0.0.1:3100: connect: connection refused"); got != "" {
+		t.Errorf("app check explained as %q", got)
 	}
 }

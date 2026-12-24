@@ -61,6 +61,23 @@ type Change struct {
 	Staging      bool   // certbot.cert
 	URL          string // http.check
 	Expect       int    // http.check
+
+	// Domains (certbot.cert) are the names on the certificate, Domain
+	// first; empty means just Domain.
+	Domains []string
+	// Expand (certbot.cert) adds names to a certificate already in use.
+	// Undo keeps it: deleting it would break the names it already served.
+	Expand bool
+	// ConnectTo (http.check) sends the request to this address instead of
+	// the URL's DNS answer, still checking the certificate for the URL's
+	// name: the site is checked through this server's own Nginx.
+	ConnectTo string
+	// Insecure (http.check) skips the certificate check, for a staging
+	// certificate browsers don't trust. Expect 0 accepts any answer but a
+	// gateway error (the app behind Nginx isn't answering).
+	Insecure bool
+	// App (app.*) is the app being deployed or removed.
+	App *AppChange `json:",omitempty"`
 }
 
 // BlockedError means the recipe can't run on this server as it is, for a
@@ -78,6 +95,9 @@ type Plan struct {
 	RecipeID  string
 	Changes   []Change
 	Unchanged []string
+	// Warnings are worth reading before applying, but don't stop it. Not
+	// in the hash: they describe the server, they aren't changes to it.
+	Warnings []string
 }
 
 // State is how much of a recipe the machine already matches.
@@ -224,6 +244,8 @@ func (pl *planner) step(s Step) error {
 func (pl *planner) change(c Change)    { pl.plan.Changes = append(pl.plan.Changes, c) }
 func (pl *planner) unchanged(s string) { pl.plan.Unchanged = append(pl.plan.Unchanged, s) }
 
+func (pl *planner) warn(s string) { pl.plan.Warnings = append(pl.plan.Warnings, s) }
+
 func (pl *planner) packages() (map[string]bool, error) {
 	if pl.installed == nil {
 		installed, err := pl.probe.InstalledPackages(pl.ctx)
@@ -242,12 +264,28 @@ func (pl *planner) apt(s Step) error {
 	}
 	for _, c := range s.Conflicts {
 		if installed[c] {
-			return &BlockedError{Reason: fmt.Sprintf(
-				"%s is installed, and it conflicts with what this recipe installs. Remove it first (sudo apt-get remove %s), or keep using it.", c, c)}
+			return &BlockedError{Reason: conflictReason(c)}
 		}
 	}
 	planApt(pl.plan, s, pl.values, installed)
 	return nil
+}
+
+// dockerConflicts come from the distribution's own Docker. Removing them
+// stops every running container, so the advice must never read as a
+// casual "just remove it" on a server that is in use.
+var dockerConflicts = []string{"docker.io", "docker-compose", "docker-doc", "podman-docker", "containerd", "runc"}
+
+// conflictReason explains why a conflicting package blocks the recipe, and
+// what removing it would cost.
+func conflictReason(pkg string) string {
+	if slices.Contains(dockerConflicts, pkg) {
+		return fmt.Sprintf("Docker is already installed from your distribution's packages (%s), and this recipe would replace it with Docker's own. "+
+			"Nothing here is wrong: if containers run on this server, keep it. Removing it stops every container until Docker is reinstalled. "+
+			"Docker without sudo and the rest of the panel work with it as it is.", pkg)
+	}
+	return fmt.Sprintf("%s is installed, and it conflicts with what this recipe installs. If something on this server uses it, keep it: "+
+		"removing it (sudo apt-get remove %s) stops whatever depends on it.", pkg, pkg)
 }
 
 func (pl *planner) file(s Step) error {

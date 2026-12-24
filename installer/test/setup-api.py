@@ -11,6 +11,8 @@ else to install.
   setup-api.py job NAME JOB                              the job's state
   setup-api.py get NAME PATH                             GET an API path, print its data
   setup-api.py plan NAME RECIPE INPUTS_JSON              prints the plan JSON
+  setup-api.py wait NAME JOB                             waits for a running job: "<state> <job id>"
+  setup-api.py call NAME METHOD PATH [BODY_JSON]         any route: prints "<status> <data JSON>"
 
 NAME keeps one session per user (cookie, CSRF token, password for re-auth)
 in /root/setup-test-NAME.json.
@@ -177,6 +179,12 @@ def main(argv):
         if status != 200:
             fail(f"GET {rest[0]}: {status} {payload}")
         print(json.dumps(payload["data"]))
+    elif cmd == "wait":
+        wait(name, rest[0])
+    elif cmd == "call":
+        body = json.loads(rest[2]) if len(rest) > 2 else None
+        status, payload = call(name, rest[0], rest[1], body)
+        print(status, json.dumps((payload or {}).get("data")))
     else:
         fail(f"unknown command {cmd}")
 

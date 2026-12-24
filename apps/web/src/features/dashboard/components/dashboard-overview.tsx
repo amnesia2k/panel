@@ -7,6 +7,7 @@ import { RebootNotice } from "@/features/monitoring/components/reboot-notice";
 import { SshActivity } from "@/features/monitoring/components/ssh-activity";
 import { StatTiles } from "@/features/monitoring/components/stat-tiles";
 import { SystemSummary } from "@/features/monitoring/components/system-summary";
+import { UsageGuide } from "@/features/monitoring/components/monitoring-guides";
 import { useLiveMetrics } from "@/features/monitoring/monitoring-hooks";
 
 /** The dashboard: the server's numbers now and over time, and the panel's own health. */
@@ -34,6 +35,7 @@ export function DashboardOverview() {
         <>
           <StatTiles snapshot={live.latest} />
           <MetricCharts live={live} />
+          <UsageGuide />
           <div className="grid gap-4 lg:grid-cols-2">
             <DiskUsage filesystems={live.latest?.filesystems} />
             <SystemSummary />

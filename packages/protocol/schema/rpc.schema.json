@@ -109,25 +109,229 @@
     "SecuritySshSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["address", "count"],
+      "required": [
+        "address",
+        "count"
+      ],
       "properties": {
-        "address": { "type": "string" },
-        "count": { "type": "integer", "minimum": 0 }
+        "address": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "SecuritySshResult": {
       "type": "object",
       "additionalProperties": false,
       "description": "SSH login attempts that failed in the last windowHours (sshd's journal), the addresses they came from most, and what fail2ban has banned.",
-      "required": ["windowHours", "failedLogins", "topSources", "passwordLogin", "fail2ban", "banned", "bannedTotal"],
+      "required": [
+        "windowHours",
+        "failedLogins",
+        "topSources",
+        "passwordLogin",
+        "fail2ban",
+        "banned",
+        "bannedTotal"
+      ],
       "properties": {
-        "windowHours": { "type": "integer" },
-        "failedLogins": { "type": "integer", "minimum": 0, "description": "Wrong passwords and unknown user names." },
-        "topSources": { "type": "array", "items": { "$ref": "#/$defs/SecuritySshSource" }, "maxItems": 5 },
-        "passwordLogin": { "type": "boolean", "description": "sshd still accepts passwords." },
-        "fail2ban": { "type": "string", "enum": ["running", "stopped", "missing"] },
-        "banned": { "type": "array", "items": { "type": "string" }, "description": "Addresses fail2ban's sshd jail bans now (at most 50)." },
-        "bannedTotal": { "type": "integer", "minimum": 0 }
+        "windowHours": {
+          "type": "integer"
+        },
+        "failedLogins": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Wrong passwords and unknown user names."
+        },
+        "topSources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SecuritySshSource"
+          },
+          "maxItems": 5
+        },
+        "passwordLogin": {
+          "type": "boolean",
+          "description": "sshd still accepts passwords."
+        },
+        "fail2ban": {
+          "type": "string",
+          "enum": [
+            "running",
+            "stopped",
+            "missing"
+          ]
+        },
+        "banned": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Addresses fail2ban's sshd jail bans now (at most 50)."
+        },
+        "bannedTotal": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SitesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "SiteSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A managed site's form, as recorded in its vhost. These are the site recipe's inputs.",
+      "required": [
+        "domain",
+        "www",
+        "upstream",
+        "https",
+        "websocket",
+        "maxUploadMb",
+        "enabled",
+        "compress"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string"
+        },
+        "www": {
+          "type": "boolean"
+        },
+        "upstream": {
+          "type": "string",
+          "enum": [
+            "port",
+            "address",
+            "folder"
+          ]
+        },
+        "port": {
+          "type": "integer"
+        },
+        "address": {
+          "type": "string"
+        },
+        "https": {
+          "type": "boolean"
+        },
+        "websocket": {
+          "type": "boolean"
+        },
+        "maxUploadMb": {
+          "type": "integer"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "staging": {
+          "type": "boolean"
+        },
+        "compress": {
+          "type": "boolean",
+          "description": "gzip for text answers."
+        },
+        "aliases": {
+          "type": "array",
+          "description": "Extra domains that redirect to domain, on the same certificate.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authUser": {
+          "type": "string",
+          "description": "The login that protects the site (basic auth); absent for a public site."
+        }
+      }
+    },
+    "SiteCertificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "names",
+        "expiresAt"
+      ],
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "SiteEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One Nginx configuration file. managed: the panel made it (settings present); otherwise it is shown read-only.",
+      "required": [
+        "file",
+        "names",
+        "managed",
+        "enabled"
+      ],
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Its server_name values."
+        },
+        "managed": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Nginx loads it (linked in sites-enabled, or in conf.d)."
+        },
+        "settings": {
+          "$ref": "#/$defs/SiteSettings"
+        },
+        "proxyPort": {
+          "type": "integer",
+          "description": "For a site the panel didn't make: the local port it forwards to, if any, to fill the form when the panel takes it over."
+        },
+        "certificate": {
+          "$ref": "#/$defs/SiteCertificate"
+        }
+      }
+    },
+    "SitesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nginx",
+        "sites"
+      ],
+      "properties": {
+        "nginx": {
+          "type": "string",
+          "enum": [
+            "sites-enabled",
+            "conf.d",
+            "missing"
+          ],
+          "description": "How this Nginx is laid out; missing: not installed."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SiteEntry"
+          }
+        }
       }
     },
     "SystemRebootParams": {
@@ -138,9 +342,14 @@
     "SystemRebootResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["delaySeconds"],
+      "required": [
+        "delaySeconds"
+      ],
       "properties": {
-        "delaySeconds": { "type": "integer", "description": "The restart starts this many seconds after the answer." }
+        "delaySeconds": {
+          "type": "integer",
+          "description": "The restart starts this many seconds after the answer."
+        }
       }
     },
     "SystemInfoParams": {
@@ -167,7 +376,9 @@
         },
         "rebootPackages": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "description": "The packages asking for it (/run/reboot-required.pkgs)."
         },
         "hostname": {
@@ -381,9 +592,17 @@
         "bool",
         "password",
         "sshkey",
-        "identifier"
+        "identifier",
+        "address",
+        "slug",
+        "repo",
+        "branch",
+        "command",
+        "secret",
+        "hostnames",
+        "login"
       ],
-      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name."
+      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none."
     },
     "RecipeStepKind": {
       "type": "string",
@@ -424,7 +643,24 @@
         "certbot.cert",
         "certbot.delete",
         "http.check",
-        "dns.check"
+        "dns.check",
+        "nginx.site",
+        "nginx.site-remove",
+        "file.unlink",
+        "app.deploy",
+        "app.remove",
+        "git.credentials",
+        "app.node",
+        "app.sync",
+        "app.build",
+        "app.migrate",
+        "app.start",
+        "app.check",
+        "app.stop",
+        "app.delete-files",
+        "nginx.site-renew",
+        "site.auth",
+        "certbot.renew"
       ]
     },
     "RecipeSummary": {
@@ -681,6 +917,13 @@
         },
         "unchanged": {
           "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "description": "Worth reading before applying, but they don't stop it (such as a site whose app isn't running yet).",
           "items": {
             "type": "string"
           }
@@ -946,6 +1189,703 @@
       "properties": {
         "job": {
           "$ref": "#/$defs/Job"
+        }
+      }
+    },
+    "SystemPortsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "ListeningPort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "port",
+        "address",
+        "program"
+      ],
+      "properties": {
+        "port": {
+          "type": "integer"
+        },
+        "address": {
+          "type": "string"
+        },
+        "program": {
+          "type": "string",
+          "description": "The program's name, \"\" when unknown."
+        }
+      }
+    },
+    "SystemPortsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ports"
+      ],
+      "properties": {
+        "ports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListeningPort"
+          }
+        }
+      }
+    },
+    "GitHostKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "user"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        }
+      }
+    },
+    "GitHostKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "fingerprint"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "SHA256:..., as ssh-keygen -lf prints it."
+        }
+      }
+    },
+    "GitHostKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "pinned",
+        "trusted",
+        "keys"
+      ],
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "The panel has this host's key built in (GitHub, GitLab, Bitbucket): nothing to confirm."
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "The account's panel known_hosts already has the host."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GitHostKey"
+          },
+          "description": "What the host presents now, to compare with what it publishes. Empty when pinned or trusted."
+        }
+      }
+    },
+    "GitKeyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "user",
+        "repo"
+      ],
+      "properties": {
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "trust": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "description": "Fingerprints of host keys the person confirmed, for a host the panel doesn't know."
+        }
+      }
+    },
+    "GitKeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publicKey",
+        "fingerprint",
+        "created",
+        "provider"
+      ],
+      "properties": {
+        "publicKey": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean",
+          "description": "false: the key already existed and was kept."
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "github",
+            "gitlab",
+            "bitbucket",
+            "other"
+          ]
+        },
+        "deployKeysUrl": {
+          "type": "string",
+          "description": "The repository's page for adding a deploy key, when the host is known."
+        }
+      }
+    },
+    "GitAccessParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "user",
+        "repo"
+      ],
+      "properties": {
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "GitAccessResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "branches"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "defaultBranch": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "Why it failed, in words a person can act on."
+        }
+      }
+    },
+    "AppsInspectParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "app",
+        "user",
+        "repo",
+        "branch"
+      ],
+      "properties": {
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "AppsInspectResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime",
+        "nodeVersion",
+        "notes",
+        "warnings",
+        "envExample"
+      ],
+      "properties": {
+        "runtime": {
+          "type": "string",
+          "enum": [
+            "pm2",
+            "compose"
+          ]
+        },
+        "nodeVersion": {
+          "type": "string"
+        },
+        "install": {
+          "type": "string"
+        },
+        "build": {
+          "type": "string"
+        },
+        "migrate": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "envExample": {
+          "type": "boolean",
+          "description": "The repository has a .env.example to start the .env from."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What was found and why each field was filled as it was."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AppSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "user",
+        "repo",
+        "branch",
+        "runtime",
+        "nodeVersion",
+        "port",
+        "loadEnv"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "user": {
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+        },
+        "repo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "branch": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": "string",
+          "enum": [
+            "pm2",
+            "compose"
+          ]
+        },
+        "nodeVersion": {
+          "type": "string"
+        },
+        "install": {
+          "type": "string"
+        },
+        "build": {
+          "type": "string"
+        },
+        "migrate": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "loadEnv": {
+          "type": "boolean"
+        }
+      }
+    },
+    "AppProcess": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "status"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "cpu": {
+          "type": "number"
+        },
+        "memory": {
+          "type": "integer",
+          "description": "Bytes."
+        },
+        "restarts": {
+          "type": "integer"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "AppStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "running",
+        "processes",
+        "exposed"
+      ],
+      "properties": {
+        "running": {
+          "type": "boolean"
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppProcess"
+          }
+        },
+        "exposed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Compose ports published on every address: Docker opens them to the internet past the firewall."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the status couldn't be read."
+        }
+      }
+    },
+    "AppEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "settings",
+        "commit",
+        "status",
+        "webhook"
+      ],
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/AppSettings"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AppStatus"
+        },
+        "webhook": {
+          "type": "boolean",
+          "description": "Deploys on a push (a webhook secret exists)."
+        }
+      }
+    },
+    "AppsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "AppsListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "apps"
+      ],
+      "properties": {
+        "apps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AppEntry"
+          }
+        }
+      }
+    },
+    "AppsLogsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "lines"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        }
+      }
+    },
+    "AppsLogsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "AppsControlParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "action"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "stop",
+            "restart"
+          ]
+        }
+      }
+    },
+    "AppsControlResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/AppStatus"
+        }
+      }
+    },
+    "AppsEnvGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        }
+      }
+    },
+    "AppsEnvGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "exists",
+        "content"
+      ],
+      "properties": {
+        "exists": {
+          "type": "boolean"
+        },
+        "content": {
+          "type": "string",
+          "description": "The .env file, or .env.example's when there is no .env yet."
+        },
+        "fromExample": {
+          "type": "boolean",
+          "description": "content is .env.example's, to start from."
+        }
+      }
+    },
+    "AppsEnvSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "content"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      }
+    },
+    "AppsEnvSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "saved"
+      ],
+      "properties": {
+        "saved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "AppsHookParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "action"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "show",
+            "create",
+            "delete"
+          ]
+        }
+      }
+    },
+    "AppsHookResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "secret": {
+          "type": "string"
+        }
+      }
+    },
+    "AppsWebhookParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "body"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "GitHub's X-Hub-Signature-256 header."
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "GitLab's X-Gitlab-Token header."
+        }
+      }
+    },
+    "AppsWebhookResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "started",
+        "message"
+      ],
+      "properties": {
+        "started": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        },
+        "jobId": {
+          "type": "string"
         }
       }
     }

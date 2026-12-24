@@ -3,6 +3,8 @@ import { AuthModule } from './app/auth/auth.module';
 import { MonitoringModule } from './app/monitoring/monitoring.module';
 import { RealtimeModule } from './app/realtime/realtime.module';
 import { SetupModule } from './app/setup/setup.module';
+import { AppsModule } from './app/apps/apps.module';
+import { SitesModule } from './app/sites/sites.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -24,6 +26,8 @@ export class AppModule {
         MonitoringModule,
         RealtimeModule,
         SetupModule,
+        SitesModule,
+        AppsModule,
       ],
       controllers: [AppController],
       providers: [AppService],
