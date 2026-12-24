@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { BUTTON_SIZES, BUTTON_VARIANTS } from "@/components/ui/button-variants";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { Select, SelectField } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { STATUS_TONES, type StatusTone } from "@/components/ui/status-tones";
@@ -16,6 +17,44 @@ const TONE_LABEL: Record<StatusTone, string> = {
   attention: "Certificate expires in 9 days",
   danger: "nginx.service failed",
 };
+
+const ACCOUNTS = [
+  { value: "ola", label: "ola", detail: "admin" },
+  { value: "deploy", label: "deploy" },
+  { value: "www-app", label: "www-app" },
+];
+
+/** Live selects, so the open list, keyboard and states can be tried. */
+function SelectGallery() {
+  const [account, setAccount] = useState("ola");
+  const [lines, setLines] = useState("300");
+  const [zone, setZone] = useState("");
+  return (
+    <div className="grid max-w-xl gap-4 sm:grid-cols-2">
+      <SelectField label="Runs as" mono value={account} options={ACCOUNTS} hint="Server accounts, admins tagged." onChange={setAccount} />
+      <SelectField
+        label="Time zone"
+        value={zone}
+        options={["UTC", "Africa/Lagos", "Europe/London"].map((z) => ({ value: z, label: z }))}
+        error={zone ? undefined : "Choose a time zone."}
+        onChange={setZone}
+      />
+      <SelectField label="Branch" mono value="main" options={[{ value: "main", label: "main" }]} disabled onChange={() => undefined} />
+      <div className="flex items-center gap-2 text-sm">
+        Last
+        <Select
+          size="sm"
+          className="w-24"
+          aria-label="How many log lines"
+          value={lines}
+          options={["100", "300", "1000"].map((n) => ({ value: n, label: n }))}
+          onChange={setLines}
+        />
+        lines
+      </div>
+    </div>
+  );
+}
 
 interface GallerySectionProps {
   id: string;
@@ -153,6 +192,10 @@ export function DesignSystemGallery() {
           <TextField label="Domain" defaultValue="app.example" error="Enter a full domain, for example app.example.com." />
           <TextField label="Port" defaultValue="3000" disabled />
         </div>
+      </GallerySection>
+
+      <GallerySection id="selects" title="Selects" intro="The one dropdown: arrows, Home/End, Enter, Escape and type-ahead work like a native select.">
+        <SelectGallery />
       </GallerySection>
 
       <GallerySection id="badges" title="Status badges" intro="The label carries the meaning; colour backs it up.">
