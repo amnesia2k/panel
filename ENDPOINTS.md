@@ -36,7 +36,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/health` | public, no envelope | | `{ status: "ok" \| "degraded", version, helper: { reachable, version?, uptimeSeconds? } }` |
+| GET | `/api/v1/health` | public, no envelope | | `{ status: "ok" \| "degraded", version, helper: { reachable, version?, uptimeSeconds? } }`. `version` comes from the release's `VERSION` file (`PANEL_VERSION` overrides it; `dev` from a checkout) |
 | GET | `/api/v1/liveness` | public, no envelope | | `{ status: "ok" }` |
 | GET | `/api/v1/auth/status` | public | | `{ claimed, setupMode }` |
 | POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken? }` | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
