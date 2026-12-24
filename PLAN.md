@@ -178,7 +178,7 @@ user + group "panel" (system, no shell, no home login)
 
 `panelctl update` downloads and verifies the new release, unpacks it into `releases/<new>`, runs migrations on a **copy** of the database, swaps the symlink, and restarts only `panel-api` and `panel-helper`. It then runs a health check, and if that fails it swaps back to the previous release and restores the database. The last 2 releases are kept.
 
-Updates can also be started from the browser (Settings → Updates, Phase 6). The API checks GitHub's latest release once a day, and an admin who has entered their password in the last 5 minutes can start the update. The helper runs the same `panelctl update` in its own transient systemd unit, so the update carries on while it restarts the panel's services, with the same signature check, backup, health check and rollback. The page waits, reconnects, and shows the result. `panelctl update` over SSH stays as the way in when the panel won't open.
+Updates can also be started from the browser (Settings → Updates, Phase 5). The API checks GitHub's latest release once a day, and an admin who has entered their password in the last 5 minutes can start the update. The helper runs the same `panelctl update` in its own transient systemd unit, so the update carries on while it restarts the panel's services, with the same signature check, backup, health check and rollback. The page waits, reconnects, and shows the result. `panelctl update` over SSH stays as the way in when the panel won't open.
 
 ### 4.4 Uninstall
 
@@ -369,8 +369,8 @@ MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB
 | **2. Monitoring** | Live CPU, memory, disk, network, load; process list; system info; 24-hour history | Running on the author's own servers for 2 weeks |
 | **3. Provisioning engine + Server setup wizard** | Recipe runner, primitive steps, plan preview, jobs with live output, change journal; setup mode; wizard steps 1–5 (base system, admin user + SSH key, firewall, Docker, packages) | From a fresh VPS with only root, the wizard produces a configured server on all 4 distros in CI |
 | **4. Apps + Sites** | Deploy keys, clone, runtime detection, .env editor, build/migrate/start with PM2 or Compose, redeploy + rollback, webhook; Sites with Nginx + HTTPS | The full journey (section 5.4) works **without SSH** in under 10 minutes, for a PM2 app and for a Compose app |
-| **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs) | Daily use without needing SSH for these tasks |
-| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback, **started from Settings in the browser** (an available-update badge; can ship ahead of the rest of the phase) | Public beta |
+| **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs); updating the panel from Settings; a design refresh (brief guides in dialogs, a sidebar that works on phones, Server setup grouped with optional steps marked) | Daily use without needing SSH for these tasks, on a phone as well as a desktop |
+| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback | Public beta |
 | **7. Databases** | MongoDB setup recipes; a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in each engine, here and on a remote database, without SSH or a desktop client |
 | **Post-v1** | Backups, zero-downtime deploys, PHP/WordPress recipe, file manager, opt-in web terminal, multi-server agent mode, community recipes | — |
 
