@@ -17,6 +17,7 @@ export function FilesGuide() {
         </li>
         <li>A link that points outside the app's folder isn't followed.</li>
         <li>Big files show their first 1 MB; binary files (images, archives) aren't shown.</li>
+        <li>Long lines run off to the right; Wrap folds them to fit. The choice is remembered in this browser.</li>
       </ul>
     </HelpGuide>
   );
