@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { changeHook, controlApp, getLogs, listApps, listPorts, saveEnv } from "./apps-api";
+import { changeHook, controlApp, getLogs, listApps, listOtherApps, listPorts, saveEnv } from "./apps-api";
 import type { AppAction, HookAction } from "./apps-contracts";
 import { appsKeys } from "./apps-keys";
 
@@ -13,6 +13,16 @@ export const appsQueryOptions = () =>
     refetchInterval: APPS_REFRESH_MS,
   });
 
+/** Slower than the list: the helper reads every process and folder. Refreshed less often. */
+const OTHER_APPS_REFRESH_MS = 60_000;
+
+export const otherAppsQueryOptions = () =>
+  queryOptions({
+    queryKey: appsKeys.others(),
+    queryFn: ({ signal }) => listOtherApps(signal),
+    refetchInterval: OTHER_APPS_REFRESH_MS,
+  });
+
 export const portsQueryOptions = () =>
   queryOptions({
     queryKey: appsKeys.ports(),
@@ -21,6 +31,10 @@ export const portsQueryOptions = () =>
 
 export function useApps() {
   return useQuery(appsQueryOptions());
+}
+
+export function useOtherApps() {
+  return useQuery(otherAppsQueryOptions());
 }
 
 export function usePorts() {

@@ -626,6 +626,7 @@
         "guard.admin-user",
         "guard.ssh-key-login",
         "guard.docker-idle",
+        "docker.switch",
         "go.install",
         "nvm.install",
         "node.install",
@@ -692,6 +693,10 @@
         "blocked": {
           "type": "string",
           "description": "Why the recipe is blocked, when state is blocked."
+        },
+        "setUp": {
+          "type": "string",
+          "description": "How the software is already on the server, when it was set up outside the panel (state is then done)."
         }
       }
     },
@@ -869,6 +874,10 @@
         "lastInputs": {
           "type": "object",
           "description": "The inputs of the last job that applied this recipe successfully, so the form starts from what is on the server rather than the defaults."
+        },
+        "setUp": {
+          "type": "string",
+          "description": "How the software is already on the server, when it was set up outside the panel."
         }
       }
     },
@@ -1674,6 +1683,147 @@
             "$ref": "#/$defs/AppEntry"
           }
         }
+      }
+    },
+    "OtherAppRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name", "user", "status"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["pm2", "compose", "service", "process"] },
+        "name": { "type": "string", "description": "PM2's app name, the Compose project, the systemd unit or the program." },
+        "user": { "type": "string", "description": "The account it runs as (\"docker\" for Compose)." },
+        "status": { "type": "string", "description": "online, running, \"2 of 3 running\", exited, ..." }
+      }
+    },
+    "OtherApp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An app on this server the panel didn't deploy, shown read-only.",
+      "required": ["dir", "owner", "runs", "ports", "files"],
+      "properties": {
+        "dir": { "type": "string", "description": "The app's folder: where it runs, or its Git checkout above that." },
+        "owner": { "type": "string", "description": "The folder's owner, \"\" when unknown." },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/OtherAppRun" }, "description": "Empty when nothing runs from the folder." },
+        "ports": { "type": "array", "items": { "type": "integer" } },
+        "files": { "type": "array", "items": { "type": "string" }, "description": "Known app files in the folder (package.json, compose.yaml, .git, ...)." },
+        "repo": { "type": "string", "description": "Git remote origin, with any token or password removed." },
+        "branch": { "type": "string" }
+      }
+    },
+    "AppsOthersParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "AppsOthersResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["apps"],
+      "properties": {
+        "apps": { "type": "array", "items": { "$ref": "#/$defs/OtherApp" } }
+      }
+    },
+    "FilesListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "maxLength": 4096, "description": "Inside dir: \"\" for dir itself, \"src/main.ts\" for a file in it." }
+      }
+    },
+    "FileEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "size", "modified", "secret"],
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "type": "string", "enum": ["dir", "file", "link", "other"] },
+        "size": { "type": "integer" },
+        "modified": { "type": "string", "format": "date-time" },
+        "secret": { "type": "boolean", "description": "Likely holds passwords or keys (.env, *.pem, ...): reading it needs the password again." }
+      }
+    },
+    "FilesListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path", "owner", "entries", "truncated"],
+      "properties": {
+        "dir": { "type": "string" },
+        "path": { "type": "string" },
+        "owner": { "type": "string", "description": "The app folder's owner." },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/FileEntry" } },
+        "truncated": { "type": "boolean", "description": "The folder has more entries than are listed." }
+      }
+    },
+    "FilesReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "maxLength": 4096, "description": "Inside dir: \"\" for dir itself, \"src/main.ts\" for a file in it." }
+      }
+    },
+    "FilesReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "folder", "size", "binary", "truncated", "content"],
+      "properties": {
+        "path": { "type": "string" },
+        "folder": { "type": "boolean", "description": "path is a folder (a link to one): list it instead." },
+        "size": { "type": "integer", "description": "The whole file's size in bytes." },
+        "binary": { "type": "boolean", "description": "Not text: content is empty." },
+        "truncated": { "type": "boolean", "description": "Only the start of the file is in content." },
+        "content": { "type": "string" }
+      }
+    },
+    "PanelUpdateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^[0-9][0-9A-Za-z.+-]{0,63}$", "description": "The release to update to, as published (0.3.0)." }
+      }
+    },
+    "PanelUpdateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" }
+      }
+    },
+    "PanelUpdateStatusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "PanelUpdateRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One update started from the browser.",
+      "required": ["id", "from", "to", "startedAt", "running", "log"],
+      "properties": {
+        "id": { "type": "string" },
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "running": { "type": "boolean" },
+        "exitCode": { "type": "integer", "description": "The installer's exit code once it ended: 0 updated, anything else failed (and was rolled back)." },
+        "log": { "type": "string", "description": "The installer's output (its end, when long)." }
+      }
+    },
+    "PanelUpdateStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "string", "description": "The release the helper runs now." },
+        "last": { "$ref": "#/$defs/PanelUpdateRun" }
       }
     },
     "AppsLogsParams": {

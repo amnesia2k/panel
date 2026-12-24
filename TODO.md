@@ -164,6 +164,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
   - [x] Reboot: after an upgrade that needs one, the job output says so and the dashboard shows which packages asked, with "Restart the server" for admins (confirm, then password; `system.reboot`, `POST /system/reboot`). The panel never restarts the server by itself
 - [x] **2. Admin user:** create the user, add to `sudo`, require a strong password (strength check + generator), then let the user choose a login method:
   - [x] Recipe `admin-user`: username, password (10+ characters, generator and strength guide in the form), optional SSH public key (checked: type, base64 body, no private keys or options). An existing account is just added to `sudo`
+    - Shown as done whenever the server has an admin account besides root (a member of an admin group), even one made in the terminal (`done_with_admin` in the recipe)
   - [x] **SSH key:** paste a public key. "Check the key works" is the `ssh-hardening` recipe's guard: turning passwords off is blocked until an admin has logged in with a key in the last 7 days (sshd's journal), and the block says how. Changed from the plan: no live wait on the page
   - [x] **Password:** keep password login, explain the risk once, and apply protections that can each be switched off: stricter fail2ban sshd jail, `ufw limit` on the SSH port, optional SSH port change
     - [x] fail2ban (`fail2ban` recipe, systemd backend, retries and ban time to choose) and `ufw limit` (in `firewall`, on by default)
@@ -172,6 +173,8 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
   - [x] Dashboard widget: failed SSH logins and banned IPs, with a "switch to SSH keys" action
 - [x] **3. Firewall:** UFW allowing the current SSH port(s) (from `sshd -T`) + 80 + 443 + the panel port (from the config), lockout guard, then enable. fail2ban for sshd
 - [x] **4. Docker:** Docker Engine + Compose plugin from the official repo, set log size limits in `daemon.json` (safe here because no containers exist yet; on servers with running containers, only show the advice), add the admin user to the `docker` group with a clear note that this is root-equivalent access
+  - [x] Software set up outside the panel counts as done (`set_up_when` in a recipe): Docker in any form (docker-ce, docker.io, the snap) and MySQL or MariaDB show "Already set up" instead of a blocked warning
+  - [x] Switch an existing docker.io server to Docker's own packages (recipe `docker-switch`, listed only where docker.io is installed): downloads Docker's packages first while everything runs (a failed download changes nothing), writes down the running containers, stops them (30 s grace each), removes docker.io (not purge: images, volumes and /etc/docker stay), installs Docker's packages, starts the same containers again. If Docker's packages fail to install, it puts docker.io back and starts the containers. Container test: `run-docker-switch-test.sh` (Debian 12, Ubuntu 24.04)
   - `docker` recipe (blocked if `docker.io`/`podman-docker` and friends are installed, or if its restart would restart running containers) and `docker-access`
 - [x] **5. Packages:** a checklist of what the user's stack needs:
   - [x] Git (always), build-essential (`essentials`, `build-tools`)
@@ -219,6 +222,9 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 - [x] Auto-deploy: webhook URL with a secret for GitHub/GitLab push events (optional)
   - `POST /hooks/apps/:name` (public): GitHub's HMAC signature over the raw body or GitLab's token, compared in constant time. A push to the branch plans and starts the recipe as `webhook`; busy answers 409 so GitHub's Redeliver works
 - [x] App page: status, deploy history, logs (PM2 or container), env editor, restart/stop, "Create site"
+- [x] Other apps and folders: apps started outside the panel, read-only on the Apps page (`apps.others`)
+  - PM2's apps (children of PM2's daemon in `/proc`, named from their `name` variable; nothing else is read from their environment), Compose projects (`docker ps` labels), other programs listening on a port from an app's folder (not system folders such as `/var/lib`), and every folder in `/var/www` and `/srv`. Each is grouped by folder (the nearest Git checkout above where it runs), with its owner, Git branch and remote (credentials removed), read from `.git/HEAD` and `.git/config` without following links; git itself is never run. The panel's own apps are left out. A stopped PM2 app shows only as its folder
+- [x] File browser, read-only (`/files`, helper `files.list`/`files.read`): "Browse files" on every app and folder. Admins only; only folders the Apps page shows; every lookup through `openat2(RESOLVE_BENEATH)` so links and `..` never leave the folder; files that usually hold secrets need the password again; at most 5,000 entries a folder and the first 1 MB of a file; binary files aren't shown
 
 ### Sites
 - [x] Site model: domains, upstream type (local port, remote ip:port, static folder), options, certificate, state. Changed from the plan: no SQLite table. A site is the `site` recipe applied to a domain, and its record is a `# panel-site: {json}` line in its own vhost file, so the list can never disagree with what Nginx serves (`sites.list`, `GET /sites`). The app and Docker-container upstreams come with Apps
@@ -266,13 +272,30 @@ The panel should look designed, not generated: one clear visual system used ever
 
 Updating shouldn't need SSH: the panel exists to cut that out. It uses what is already built (`panelctl update`, the password check on recipe applies, helper jobs), so it ships in this phase rather than with the rest of the Settings page in Phase 6.
 
-- [ ] API: check GitHub's latest release about once a day (and on demand), compare it with the running version, keep the result and the release notes. A setting turns the check off for servers that mustn't call out. A failed check is shown as such, never as "up to date"
-- [ ] Web: Settings → Updates shows the running version, the latest one, its release notes and when it last checked; a badge in the top bar when one is available
-- [ ] Helper (H)(S): `panel.update` runs `panelctl update` in its own transient systemd unit (`systemd-run`), so it carries on while the update restarts `panel-api` and `panel-helper`. Same path as SSH: signature check, database backup, health check, automatic rollback. Its output is saved where the next helper can read it
-- [ ] Admin only, with the password within the last 5 minutes (as for recipe applies). Refused while a job is running, and while another update runs
-- [ ] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
-- [ ] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
-- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back
+- [x] API: check GitHub's latest release about once a day (and on demand), compare it with the running version, keep the result and the release notes. A setting turns the check off for servers that mustn't call out. A failed check is shown as such, never as "up to date"
+- [x] Web: Settings → Updates shows the running version, the latest one, its release notes and when it last checked; a badge in the top bar when one is available
+- [x] Helper (H)(S): `panel.update` runs `panelctl update` in its own transient systemd unit (`systemd-run`), so it carries on while the update restarts `panel-api` and `panel-helper`. Same path as SSH: signature check, database backup, health check, automatic rollback. Its output is saved where the next helper can read it
+  - Runs the release's bundled `install.sh --version V --yes` (what `panelctl update` runs) in `panel-update-<id>`, output appended to `/var/lib/panel/updates/<id>.log` and the exit code to `<id>.exit`; `panel.updateStatus` reads them. The last 10 are kept
+- [x] Admin only, with the password within the last 5 minutes (as for recipe applies). Refused while a job is running, and while another update runs. Only the version the last check found can be started
+- [x] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
+  - The update logs everyone out, so the result shows after logging in again (Settings keeps the last update's result and log)
+- [x] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
+- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back (not written yet: the helper's update service and the API are unit-tested only)
+
+### Tools, one screen each (Server setup › Essential tools)
+
+Today Essential tools is one form with a row of checkboxes. Each tool gets its own screen instead, built from what the helper detects, so you can see and set up one tool at a time.
+
+- [ ] Essential tools becomes a list of tool cards (curl, git, unzip, htop, jq, ncdu, rsync, tmux, vim, neovim, and more later). Each card shows whether the tool is installed, its version and where it came from (apt, or installed by hand), detected live
+- [ ] A screen for each tool: what it is for, install or remove it on its own (previewed and undoable like every recipe; removing never takes packages other software depends on), and its version against what the distribution offers
+- [ ] Per-tool settings where they matter, written as a managed file or block and backed up first, for the logged-in account unless an admin picks another:
+  - git: name, email, default branch, pull strategy (`git config --global`)
+  - tmux: a sensible `~/.tmux.conf` (mouse, scrollback, status bar), with its options in a form
+  - vim and neovim: a starter config (neovim: LazyVim or kickstart.nvim), and whether either is the default editor (Settings › your terminal)
+  - htop: which meters and columns it shows
+- [ ] The screen is built from the recipe's data (the helper describes each tool: package, command, detect, settings), so adding a tool means adding its description, not a new page
+- [ ] A guide on each tool's screen, brief: what it does, the two or three commands people use first, and how to undo by hand
+- [ ] Tests: the tool list and detection in the helper; the generated screen in the web app; installing and removing one tool in the setup container test
 
 ### systemd (H)
 - [ ] `services.list` (`systemctl list-units --output=json` on systemd 246+, with a fallback parser)
@@ -314,6 +337,21 @@ Updating shouldn't need SSH: the panel exists to cut that out. It uses what is a
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
   - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)
 - [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
+
+### Settings: your account and your terminal
+Everything you'd otherwise do over SSH to make the server feel like yours. Each change is a recipe (previewed, undoable where it can be), done for the logged-in account unless an admin picks another, and never for root without a warning.
+
+- [ ] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
+- [ ] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records
+- [ ] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later
+- [ ] Default editor: nano, vim or neovim (`nvim`), set the same way as the shell: `EDITOR`/`VISUAL` in the managed block of the shell's rc file, `git config --global core.editor`, and `sudo update-alternatives --set editor` for `sudoedit`, `crontab -e` and `visudo` (admins only, server-wide, with a preview). The editor is installed with apt when it's missing (Server setup › Essential tools also offers neovim)
+- [ ] Neovim setup: an optional starter config (LazyVim or kickstart.nvim) per user, the existing `~/.config/nvim` backed up first, and a note when the distribution's neovim is too old for it (Ubuntu 22.04)
+- [ ] Zsh setup: a plugin manager (Oh My Zsh or a lighter one), themes such as Powerlevel10k, Starship or Pure, and plugins (autosuggestions, syntax highlighting, completions), installed per user, pinned versions, the existing `.zshrc` backed up first
+- [ ] Prompt and terminal customization: a live preview of the prompt, aliases, environment variables and PATH entries (a managed block in `.bashrc`/`.zshrc`, never the whole file), `tmux` with a sensible config, and the Nerd Font Powerlevel10k needs (installed on your computer: the guide says how for Windows, macOS and Linux)
+- [ ] SSH login experience: the message of the day (`/etc/motd` and Ubuntu's `update-motd.d` parts on or off), and showing the server's name and health on login
+- [ ] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept)
+- [ ] Guides for each, brief by default, with the commands they run and how to undo by hand
+
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta
 
@@ -362,9 +400,12 @@ Browse and edit the data in PostgreSQL, MySQL/MariaDB, Redis and MongoDB from th
 
 ## Post-v1 backlog
 
+Ordered and described in [PLAN-V2.md](PLAN-V2.md). New items there (DNS, email, server templates, uptime checks and more) are added here when their release starts.
+
 - [ ] Preview deployments per branch, zero-downtime deploys (blue/green for PM2 and Compose)
 - [ ] PHP-FPM + WordPress recipe
 - [ ] File manager, limited to chosen roots and running as the logged-in user rather than root
+- [ ] App folders (browsing and reading done, Phase 4 › Apps): a code editor (saving as the folder's owner, never root) and Git from the page: changes, commit and push to the connected repository, pull `main`/`master` or another branch, switch branches. Uncommitted work is never discarded without a warning
 - [ ] Opt-in web terminal (as the logged-in user, through PTY in the helper, disabled by default)
 - [ ] Backups: databases and web roots to S3-compatible storage on a schedule
 - [ ] Community recipes (signed by a review process)

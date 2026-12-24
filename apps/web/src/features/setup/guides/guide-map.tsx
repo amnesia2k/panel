@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { AppGuide, AppRemoveGuide } from "./app-guides";
 import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
-import { BuildToolsGuide, DockerGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
+import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
 import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
 import type { GuideContext } from "./guide-context";
@@ -14,6 +14,7 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "app-remove": AppRemoveGuide,
   "build-tools": BuildToolsGuide,
   docker: DockerGuide,
+  "docker-switch": DockerSwitchGuide,
   "docker-access": DockerAccessGuide,
   essentials: EssentialsGuide,
   fail2ban: Fail2banGuide,

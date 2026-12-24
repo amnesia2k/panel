@@ -6,6 +6,7 @@ import type {
   AppsInspectResult,
   AppsListResult,
   AppsLogsResult,
+  AppsOthersResult,
   AppsWebhookResult,
   GitAccessResult,
   GitHostKeyResult,
@@ -43,6 +44,11 @@ export class AppsService {
 
   list(ticket: string): Promise<AppsListResult> {
     return this.call(() => this.helper.call('apps.list', {}, ticket));
+  }
+
+  /** Apps the panel didn't deploy: read-only, found by the helper. */
+  others(ticket: string): Promise<AppsOthersResult> {
+    return this.call(() => this.helper.call('apps.others', {}, ticket));
   }
 
   ports(ticket: string): Promise<SystemPortsResult> {

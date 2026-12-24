@@ -88,6 +88,7 @@ function RecipeRow({ item }: { item: SectionRecipe }) {
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">{recipe.description}</p>
           {recipe.blocked ? <p className="mt-1 text-sm text-amber-strong">{recipe.blocked}</p> : null}
+          {recipe.setUp ? <p className="mt-1 text-sm text-signal-strong">{recipe.setUp}</p> : null}
         </div>
         <StatusBadge tone={state.tone} className="hidden shrink-0 sm:inline-flex">
           {state.label}

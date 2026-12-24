@@ -99,3 +99,12 @@ func (BaseProber) Listening(context.Context) ([]ListeningPort, error) { return n
 
 // DirExists says every directory exists.
 func (BaseProber) DirExists(context.Context, string) (bool, error) { return true, nil }
+
+// Processes: nothing runs.
+func (BaseProber) Processes(context.Context) ([]ProcessInfo, error) { return nil, nil }
+
+// Containers: no Docker.
+func (BaseProber) Containers(context.Context) ([]ContainerInfo, error) { return nil, nil }
+
+// AppFolderInfo: an empty folder.
+func (BaseProber) AppFolderInfo(context.Context, string) (AppFolder, error) { return AppFolder{}, nil }

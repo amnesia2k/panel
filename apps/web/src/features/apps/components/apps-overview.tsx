@@ -9,6 +9,7 @@ import type { AppEntry } from "../apps-contracts";
 import { useApps } from "../apps-hooks";
 import { AppStateBadge, ExposedPortsWarning } from "./app-badges";
 import { AppsPageGuide } from "./app-guides";
+import { OtherApps } from "./other-apps";
 import { PageHeader } from "@/components/layout/page-header";
 
 /** Apps: the panel's deployed apps, each run by one of the server's accounts. */
@@ -38,7 +39,10 @@ export function AppsOverview() {
           <PanelHeader title="Your apps" />
           <PanelBody>
             {apps.data.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No apps yet. Add one to deploy it from its Git repository.</p>
+              <p className="text-sm text-muted-foreground">
+                No apps deployed by the panel yet. Add one to deploy it from its Git repository; apps already on this server are
+                listed below.
+              </p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
                 {apps.data.map((app) => (
@@ -49,6 +53,7 @@ export function AppsOverview() {
           </PanelBody>
         </Panel>
       ) : null}
+      <OtherApps />
     </div>
   );
 }

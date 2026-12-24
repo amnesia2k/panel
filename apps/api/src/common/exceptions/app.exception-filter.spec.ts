@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { HelperRpcError } from '../helper/helper-rpc.errors';
 import { buildErrorResponse } from './app.exception-filter';
 import { ErrorCodes } from './error-codes.enum';
 
@@ -12,6 +13,16 @@ describe('buildErrorResponse', () => {
     expect(response.statusCode).toBe(500);
     expect(response.code).toBe(ErrorCodes.UNEXPECTED_ERROR);
     expect(response.message).toBe('Internal server error');
+  });
+
+  it('translates a helper answer a service passed on untranslated', () => {
+    const response = buildErrorResponse(
+      new HelperRpcError('reauth_required', 'Confirm your password.'),
+      '/p/api/v1/system/reboot',
+    );
+
+    expect(response.statusCode).toBe(403);
+    expect(response.code).toBe(ErrorCodes.REAUTH_REQUIRED);
   });
 
   it('keeps the numeric code a handler chose', () => {

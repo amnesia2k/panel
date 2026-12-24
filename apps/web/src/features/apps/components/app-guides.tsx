@@ -30,6 +30,12 @@ export function AppsPageGuide() {
         <li><strong>The short code after the branch</strong> is the deployed commit; compare it with the newest one on GitHub.</li>
         <li><strong>Open to the internet</strong>: Docker publishes a port past the firewall. The app's page says how to fix it.</li>
       </ul>
+      <GuideHeading>Other apps and folders</GuideHeading>
+      <p>
+        Apps started by hand (PM2, Docker Compose, a systemd service) and every folder in <code>/var/www</code> and{" "}
+        <code>/srv</code>, with the account that owns each and its Git branch. The panel only reads them. A PM2 app shows up
+        only while it runs; a stopped one appears as its folder if that is in <code>/var/www</code> or <code>/srv</code>.
+      </p>
     </HelpGuide>
   );
 }

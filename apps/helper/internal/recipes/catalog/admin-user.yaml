@@ -3,6 +3,8 @@ title: Admin user
 description: Your own account with sudo, so you stop working as root. You log in to the panel and over SSH as this user.
 group: access
 setup: true
+# Done once any admin account besides root exists, even one made by hand.
+done_with_admin: true
 inputs:
   - name: username
     label: Username

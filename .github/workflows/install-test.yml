@@ -8,6 +8,8 @@ name: Install test
 # setup recipes from a root-only server on all four (run-setup-test.sh).
 # The apps and sites jobs deploy real apps from a local Git server and get
 # real certificates from Pebble, Let's Encrypt's test server.
+# The docker-switch job moves a docker.io server with a running container
+# to Docker's own packages (run-docker-switch-test.sh).
 on:
   push:
     branches: [master]
@@ -141,6 +143,28 @@ jobs:
         env:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-apps-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # A server on the distribution's docker.io, with a container running,
+  # switches to Docker's own packages; the container must come back with
+  # its image and volume. Debian 12 and Ubuntu 24.04 are the docker.io
+  # versions most servers in use have.
+  docker-switch:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Docker switch test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-docker-switch-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
 
   # Phase 4: HTTPS sites with certificates from Pebble: www and extra
   # domains on one certificate, a login, renew now, adopting an existing

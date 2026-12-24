@@ -142,12 +142,17 @@ export function PythonGuide() {
 
 export function DockerGuide() {
   return (
-    <HelpGuide title="Need help? Docker already installed, checking it, and ports">
-      <GuideHeading>“docker.io is installed” and the recipe won't run</GuideHeading>
+    <HelpGuide title="Need help? Docker already set up, checking it, and ports">
+      <GuideHeading>“Already set up on this server”</GuideHeading>
       <p>
-        Your server already has Docker from the distribution (Ubuntu's or Debian's docker.io package). That Docker is fine
-        and gets security updates from the distribution. Keep it, especially if containers run on this server.
+        Docker was installed before the panel, in any of its forms: Docker's own packages (docker-ce), the distribution's
+        docker.io, or the snap. The panel counts that as done and leaves it alone. You don't need this recipe. Docker
+        from the distribution is fine and gets security updates from it. Keep it, especially if containers run here.
       </p>
+      <Note>
+        On docker.io and want Docker's own packages? Use “Switch to Docker's own packages”, just below this step. It
+        stops your containers, swaps Docker and starts them again.
+      </Note>
       <Warning>
         Don't remove docker.io on a server in use: every container stops at once and stays down until Docker is
         installed again. Images, volumes and containers stay on disk (in /var/lib/docker), but there is downtime and old{" "}
@@ -165,6 +170,47 @@ export function DockerGuide() {
       <Note>
         The log cap applies to containers created after it is set. Recreate older ones (<code>docker compose up -d
         --force-recreate</code>) to cap their logs too.
+      </Note>
+    </HelpGuide>
+  );
+}
+
+export function DockerSwitchGuide() {
+  return (
+    <HelpGuide title="Need help? What the switch does, before you start, and if something goes wrong">
+      <p>
+        Your server runs the distribution's Docker (docker.io). This swaps it for Docker's own packages: newer releases,
+        the current <code>docker compose</code> and Buildx, and the commands in Docker's docs. docker.io is fine too, so
+        switching is optional.
+      </p>
+      <Steps>
+        <Step title="The panel downloads Docker's packages while everything still runs. If that fails, nothing has changed." />
+        <Step title="It writes down which containers are running, then stops them (each gets 30 seconds to shut down)." />
+        <Step title="It removes docker.io, but not your images, volumes, networks or /etc/docker." />
+        <Step title="It installs Docker Engine and Compose from Docker's repository and starts Docker." />
+        <Step title="It starts the same containers again." />
+      </Steps>
+      <Warning>
+        Your containers are down for a minute or two. Do it at a quiet time, and take a snapshot of the server at your
+        host first if you can.
+      </Warning>
+      <GuideHeading>Before you start</GuideHeading>
+      <Command label="See what's running (these are the ones that start again):" text="sudo docker ps" />
+      <Command
+        label="Find scripts that use the old docker-compose command (with a dash):"
+        text="grep -rn 'docker-compose ' /var/www ~/*.sh 2>/dev/null"
+      />
+      <Note>Change those to docker compose, with a space. The dashed command goes away with docker.io.</Note>
+      <GuideHeading>If something goes wrong</GuideHeading>
+      <p>
+        If Docker's packages fail to install, the panel puts docker.io back and starts your containers again. If a
+        container doesn't come back, the job log says which one:
+      </p>
+      <Command label="Start it again:" text="sudo docker start <name>" />
+      <Command label="Or, for a Compose app, from its folder:" text="sudo docker compose up -d" />
+      <Note>
+        The list of containers that were running is also saved as running-containers.txt in the job's folder under
+        /var/lib/panel/job-backups.
       </Note>
     </HelpGuide>
   );
@@ -202,6 +248,10 @@ export function EssentialsGuide() {
         <li><code>ncdu</code>: finds what fills the disk. Try <code>sudo ncdu /</code>.</li>
         <li><code>rsync</code>: copies folders between computers, sending only what changed.</li>
         <li><code>vim</code>: a terminal text editor. <code>nano</code>, the simpler one, is already there.</li>
+        <li>
+          <code>neovim</code>: a modern vim, started with <code>nvim</code>. Ubuntu 22.04 ships an older version than
+          24.04 and Debian 13.
+        </li>
       </ul>
       <Note>Tools already installed are left as they are.</Note>
     </HelpGuide>

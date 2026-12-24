@@ -561,6 +561,11 @@ admin_groups = ["sudo", "admin", "wheel"]
 # Only these IPs/CIDRs may reach the panel at all, e.g. ["203.0.113.7", "10.0.0.0/8"].
 ip_allowlist = []
 
+[updates]
+# Ask GitHub once a day whether a newer release exists (Settings → Updates).
+# false for servers that mustn't call out; sudo panelctl update still works.
+check = true
+
 [web]
 static_dir = "$OPT_DIR/current/web"
 CONFIG

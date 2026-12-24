@@ -46,9 +46,31 @@ type Recipe struct {
 	// Deleting an app skips it too: with the record gone, planning again
 	// can only say "no app named ...", and each step fails on its own when
 	// PM2 or Compose doesn't stop the app.
-	NoVerify bool    `yaml:"no_verify"`
-	Inputs   []Input `yaml:"inputs"`
-	Steps    []Step  `yaml:"steps"`
+	NoVerify bool `yaml:"no_verify"`
+	// DoneWithAdmin judges the recipe done whenever the server has an admin
+	// account besides root, however it was made. Without it, the admin-user
+	// recipe asked for input forever on a server whose admin was created
+	// in the terminal: it has a required username, so with no job in the
+	// journal there was nothing to plan against.
+	DoneWithAdmin bool `yaml:"done_with_admin"`
+	// SetUpWhen judges the recipe done when the software is already on the
+	// server in any form, not only the one the recipe installs. Docker from
+	// Ubuntu's docker.io, or Docker's own packages set up by hand, showed as
+	// blocked with a warning, though nothing was wrong and nothing was needed.
+	SetUpWhen *SetUpWhen `yaml:"set_up_when"`
+	// ListedWhen hides the recipe from the catalog unless one of these
+	// packages is installed. The switch from docker.io only means something
+	// on a server that has docker.io; elsewhere it would sit there blocked.
+	ListedWhen []string `yaml:"listed_when"`
+	Inputs     []Input  `yaml:"inputs"`
+	Steps      []Step   `yaml:"steps"`
+}
+
+// SetUpWhen lists what counts as the software being there already: any one
+// installed package or any one systemd unit is enough.
+type SetUpWhen struct {
+	Packages []string `yaml:"packages"`
+	Units    []string `yaml:"units"`
 }
 
 // Input is one field of the recipe's form.
@@ -157,6 +179,9 @@ const (
 	// changes, then service.restart docker.service) while containers run:
 	// the restart would restart them too.
 	StepGuardDockerIdle StepKind = "guard.docker-idle"
+	// StepDockerSwitch replaces the distribution's docker.io with Docker's
+	// own packages, stopping and starting the running containers around it.
+	StepDockerSwitch StepKind = "docker.switch"
 
 	// StepGoInstall installs an official Go release into /usr/local/go.
 	StepGoInstall StepKind = "go.install"
@@ -337,6 +362,23 @@ func (r *Recipe) Validate() error {
 	}
 	if r.Title == "" || r.Group == "" {
 		return errors.New("title and group are required")
+	}
+	for _, p := range r.ListedWhen {
+		if !packagePattern.MatchString(p) {
+			return fmt.Errorf("listed_when: %q isn't a package name", p)
+		}
+	}
+	if r.SetUpWhen != nil {
+		for _, p := range r.SetUpWhen.Packages {
+			if !packagePattern.MatchString(p) {
+				return fmt.Errorf("set_up_when: %q isn't a package name", p)
+			}
+		}
+		for _, u := range r.SetUpWhen.Units {
+			if !unitPattern.MatchString(u) {
+				return fmt.Errorf("set_up_when: %q isn't a unit name", u)
+			}
+		}
 	}
 	inputs := map[string]*Input{}
 	for i := range r.Inputs {
@@ -533,6 +575,7 @@ var allowedFields = map[StepKind][]string{
 	StepGuardAdminUser:   {},
 	StepGuardSSHKeyLogin: {},
 	StepGuardDockerIdle:  {},
+	StepDockerSwitch:     {},
 	StepGoInstall:        {"version"},
 	StepNodeInstall:      {"user", "version"},
 	StepPM2Install:       {"user"},

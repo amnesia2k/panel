@@ -157,3 +157,78 @@ func TestSetupOnlySessionCanOnlyApplySetupRecipes(t *testing.T) {
 		}
 	}
 }
+
+// adminProber is a server whose admin account was made in the terminal.
+type adminProber struct {
+	countingProber
+	admins []string
+}
+
+func (p *adminProber) AdminUsers(context.Context) ([]string, error) { return p.admins, nil }
+
+func TestAdminUserIsDoneWhenAnAdminExists(t *testing.T) {
+	state := func(admins []string) protocol.RecipeState {
+		res, err := newService(t, &adminProber{admins: admins}).List(context.Background(), rpc.Caller{}, rpc.NoParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range res.Recipes {
+			if r.ID == "admin-user" {
+				return r.State
+			}
+		}
+		t.Fatal("no admin-user recipe")
+		return ""
+	}
+	if got := state([]string{"olatilewa"}); got != protocol.RecipeStateDone {
+		t.Fatalf("with an admin made by hand: %s", got)
+	}
+	if got := state(nil); got != protocol.RecipeStateNeedsInput {
+		t.Fatalf("with no admin: %s", got)
+	}
+}
+
+// dockerProber is a server where Docker may already be installed some other
+// way than the panel's recipe.
+type dockerProber struct {
+	countingProber
+	packages map[string]bool
+	units    map[string]bool
+}
+
+func (p *dockerProber) InstalledPackages(context.Context) (map[string]bool, error) {
+	return p.packages, nil
+}
+func (p *dockerProber) UnitExists(_ context.Context, unit string) (bool, error) {
+	return p.units[unit], nil
+}
+
+func TestDockerSetUpOutsideThePanelIsDone(t *testing.T) {
+	summary := func(p *dockerProber) protocol.RecipeSummary {
+		res, err := newService(t, p).List(context.Background(), rpc.Caller{}, rpc.NoParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range res.Recipes {
+			if r.ID == "docker" {
+				return r
+			}
+		}
+		t.Fatal("no docker recipe")
+		return protocol.RecipeSummary{}
+	}
+	cases := map[string]*dockerProber{
+		"docker.io": {packages: map[string]bool{"docker.io": true}},
+		"by hand":   {packages: map[string]bool{"docker-ce": true}},
+		"snap":      {units: map[string]bool{"snap.docker.dockerd.service": true}},
+	}
+	for name, p := range cases {
+		got := summary(p)
+		if got.State != protocol.RecipeStateDone || got.SetUp == nil || got.Blocked != nil {
+			t.Fatalf("%s: %+v", name, got)
+		}
+	}
+	if got := summary(&dockerProber{}); got.State == protocol.RecipeStateDone || got.SetUp != nil {
+		t.Fatalf("no docker: %+v", got)
+	}
+}

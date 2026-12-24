@@ -21,12 +21,15 @@ import (
 	"panel/helper/internal/audit"
 	"panel/helper/internal/auth"
 	"panel/helper/internal/config"
+	"panel/helper/internal/execx"
 	"panel/helper/internal/jobs"
 	"panel/helper/internal/ops/apps"
+	"panel/helper/internal/ops/files"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/system"
+	"panel/helper/internal/ops/update"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
 )
@@ -160,6 +163,13 @@ func run() error {
 	}
 	recipeService.Register(srv)
 	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
+	(&files.Service{Probe: recipeService.Probe}).Register(srv)
+	(&update.Service{
+		Version: version, StateDir: *stateDir, OptDir: "/opt/panel", Busy: recipeService.Jobs.Busy,
+		Run: func(ctx context.Context, path string, args ...string) (execx.Result, error) {
+			return execx.Run(ctx, execx.Cmd{Path: path, Args: args, Timeout: 30 * time.Second, MaxOutput: 4096})
+		},
+	}).Register(srv)
 	(&apps.Service{
 		Probe: recipeService.Probe, Catalog: recipeService.Catalog, Jobs: recipeService.Jobs, StateDir: *stateDir,
 		NewExecutor: func(name string) recipes.Executor {

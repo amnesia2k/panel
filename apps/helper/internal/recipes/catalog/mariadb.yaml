@@ -2,6 +2,10 @@ id: mariadb
 title: MariaDB
 description: The distribution's MariaDB server (MySQL compatible). It only accepts connections from this server (the package's default).
 group: software
+# A MySQL or MariaDB server already running here is kept: swapping one for
+# the other would mean moving every database.
+set_up_when:
+  packages: [mariadb-server, mysql-server]
 steps:
   - kind: apt.install
     packages: [mariadb-server]

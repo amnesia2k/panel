@@ -164,6 +164,8 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.app(s)
 	case StepAppRemove:
 		return true, pl.appRemove(s)
+	case StepDockerSwitch:
+		return true, pl.dockerSwitch()
 	}
 	return false, nil
 }
@@ -468,6 +470,9 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 		}
 		c.Content = c.User + ":" + hash + "\n"
 		undo, err := a.writeFile(ctx, c, c.Owner, out)
+		return undo, true, err
+	case StepDockerSwitch:
+		undo, err := a.applyDockerSwitch(ctx, c, out)
 		return undo, true, err
 	case StepCertbotRenew:
 		undo := Undo{Kind: undoNone, Summary: "A renewed certificate stays: the one it replaced is no longer kept"}

@@ -14,7 +14,7 @@ A self-hosted server panel that:
 4. **Sets up the server for the user.** They pick what they want ("Nginx", "PostgreSQL", "a site for `app.example.com` → `127.0.0.1:3000` with HTTPS"), and the panel runs the commands, writes the config files, enables the site, issues the certificate, and checks that it works. Nobody has to learn `sites-available`, symlinks, `nginx -t`, or `certbot`.
 5. Can be removed completely, leaving the server as it was before.
 
-**Positioning:** "Turn a bare VPS into a working server without learning the commands, and do it safely on the server you already have." Monitoring is the base. **Guided setup (provisioning) is the main product goal after monitoring**, and Sites (domain → app with HTTPS) is the first and most important feature of it. This is not a cPanel clone for shared hosting: email hosting, reseller accounts, and billing stay out of scope.
+**Positioning:** "Turn a bare VPS into a working server without learning the commands, and do it safely on the server you already have." Monitoring is the base. **Guided setup (provisioning) is the main product goal after monitoring**, and Sites (domain → app with HTTPS) is the first and most important feature of it. This is not a cPanel clone for shared hosting: reseller accounts and billing stay out of scope. Email and DNS come after v1, in stages, with full mailbox hosting last and only on a dedicated server (see [PLAN-V2.md](PLAN-V2.md)).
 
 **Two kinds of change, two rules:**
 - **The panel's own install, update, and uninstall** never touch anything that already exists on the server (section 4).
@@ -310,6 +310,10 @@ An **App** connects a repository to a running process and, optionally, a Site:
 - **Triggers:** "Deploy" button, or a webhook from GitHub/GitLab on push
 - **Page:** status, deploy history with logs, live app logs, env editor, restart/stop, linked Site
 
+**Apps already on the server** are listed read-only under "Other apps and folders", like other sites on the Sites page: PM2's apps (found from PM2's daemon in `/proc`, wherever they run), Docker Compose projects (from their labels), other programs listening on a port from an app's folder, and every folder in `/var/www` and `/srv`, each with the account that owns it, its Git branch and its remote (tokens removed). The helper reads files and `/proc` only; it never runs git or anything else in those folders.
+
+**Later: working on an app's code from the panel.** A code editor for an app's folder (open, edit and save files, running as the folder's owner, never root), and Git from the page: see changes, commit and push to the connected repository, pull the newest `main`/`master` or another branch, switch branches. Reading comes first (browse the folder and view files read-only), then writing. The same rules as the rest of the panel apply: every change previewed, nothing destructive by default (uncommitted work is never thrown away without a warning), and secrets such as `.env` shown only after a fresh password.
+
 ### 5.7 Catalog for v1
 
 | Group | Recipes |
@@ -370,9 +374,9 @@ MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB
 | **3. Provisioning engine + Server setup wizard** | Recipe runner, primitive steps, plan preview, jobs with live output, change journal; setup mode; wizard steps 1–5 (base system, admin user + SSH key, firewall, Docker, packages) | From a fresh VPS with only root, the wizard produces a configured server on all 4 distros in CI |
 | **4. Apps + Sites** | Deploy keys, clone, runtime detection, .env editor, build/migrate/start with PM2 or Compose, redeploy + rollback, webhook; Sites with Nginx + HTTPS | The full journey (section 5.4) works **without SSH** in under 10 minutes, for a PM2 app and for a Compose app |
 | **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs); updating the panel from Settings; a design refresh (brief guides in dialogs, a sidebar that works on phones, Server setup grouped with optional steps marked) | Daily use without needing SSH for these tasks, on a phone as well as a desktop |
-| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback | Public beta |
+| **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback; Settings for your account and terminal (password, username, default shell, zsh with themes such as Powerlevel10k, prompt, aliases, dotfiles) | Public beta |
 | **7. Databases** | MongoDB setup recipes; a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in each engine, here and on a remote database, without SSH or a desktop client |
-| **Post-v1** | Backups, zero-downtime deploys, PHP/WordPress recipe, file manager, opt-in web terminal, multi-server agent mode, community recipes | — |
+| **Post-v1** ([PLAN-V2.md](PLAN-V2.md)) | Backups, DNS through provider APIs, email in stages, zero-downtime deploys, PHP/WordPress recipe, file manager, code editor and Git (commit, push, pull) for app folders, opt-in web terminal, multi-server agent mode, community recipes | — |
 
 Following the original recommendation, Phase 2 runs on your own servers before Phase 3 starts.
 
@@ -404,4 +408,4 @@ Following the original recommendation, Phase 2 runs on your own servers before P
 | Browser warning on the self-signed certificate drives users away | Print the fingerprint and the SSH tunnel option. Phase 6 adds Let's Encrypt for a domain (and IP certificates if the ACME provider supports them for your setup) |
 | The install changes a production server | The automated zero-disruption test (section 4.5) is a release gate |
 | `better-sqlite3` native build fails | Ship prebuilt binaries per architecture inside the release tarball. Never compile on the server |
-| Scope creep toward a cPanel clone | Catalog grows only through recipes, with no new root code. Email hosting and reseller features are permanently out of scope |
+| Scope creep toward a cPanel clone | Catalog grows only through recipes, with no new root code. Reseller features and billing are permanently out of scope; email and DNS follow the staged plan in PLAN-V2.md |

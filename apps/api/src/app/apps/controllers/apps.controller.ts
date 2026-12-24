@@ -38,6 +38,17 @@ export class AppsController {
     return this.apps.list(ticket);
   }
 
+  /**
+   * Read-only: apps started outside the panel and every folder in /var/www
+   * and /srv, with who owns it. Before the :name routes so "others" is
+   * never read as an app's name.
+   */
+  @Get('others')
+  @ResponseMessage('Other apps retrieved')
+  others(@CurrentSession('helperTicket') ticket: string) {
+    return this.apps.others(ticket);
+  }
+
   /** Read-only: a shallow look at the repository to fill the form. */
   @Post('inspect')
   @MinRole('admin')

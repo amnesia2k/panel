@@ -162,6 +162,41 @@
       "destructive": false,
       "setup": false
     },
+    "apps.others": {
+      "params": "AppsOthersParams",
+      "result": "AppsOthersResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.list": {
+      "params": "FilesListParams",
+      "result": "FilesListResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.read": {
+      "params": "FilesReadParams",
+      "result": "FilesReadResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "panel.update": {
+      "params": "PanelUpdateParams",
+      "result": "PanelUpdateResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "panel.updateStatus": {
+      "params": "PanelUpdateStatusParams",
+      "result": "PanelUpdateStatusResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
     "apps.logs": {
       "params": "AppsLogsParams",
       "result": "AppsLogsResult",

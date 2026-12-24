@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import type { ArgumentsHost } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { toHttpException } from '../helper/helper-error.mapper';
+import { HelperRpcError } from '../helper/helper-rpc.errors';
 import { ErrorCodes } from './error-codes.enum';
 
 /**
@@ -96,6 +98,11 @@ export function buildErrorResponse(
   path: string,
 ): ErrorResponse {
   const timestamp = new Date().toISOString();
+  // A helper answer a service forgot to translate still gets its meaning:
+  // the restart button got "Internal server error" for the helper's
+  // "confirm your password" (1006), so the password dialog never opened.
+  if (exception instanceof HelperRpcError)
+    exception = toHttpException(exception);
   if (!(exception instanceof HttpException)) {
     return {
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

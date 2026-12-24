@@ -303,6 +303,7 @@ export type RecipeStepKind =
   | "guard.admin-user"
   | "guard.ssh-key-login"
   | "guard.docker-idle"
+  | "docker.switch"
   | "go.install"
   | "nvm.install"
   | "node.install"
@@ -349,6 +350,10 @@ export interface RecipeSummary {
    * Why the recipe is blocked, when state is blocked.
    */
   blocked?: string;
+  /**
+   * How the software is already on the server, when it was set up outside the panel (state is then done).
+   */
+  setUp?: string;
 }
 
 export interface RecipeInput {
@@ -417,6 +422,10 @@ export interface RecipeGetResult {
    * The inputs of the last job that applied this recipe successfully, so the form starts from what is on the server rather than the defaults.
    */
   lastInputs?: {};
+  /**
+   * How the software is already on the server, when it was set up outside the panel.
+   */
+  setUp?: string;
 }
 
 export interface RecipePlanParams {
@@ -732,6 +741,164 @@ export interface AppsListResult {
   apps: AppEntry[];
 }
 
+export interface OtherAppRun {
+  kind: "pm2" | "compose" | "service" | "process";
+  /**
+   * PM2's app name, the Compose project, the systemd unit or the program.
+   */
+  name: string;
+  /**
+   * The account it runs as ("docker" for Compose).
+   */
+  user: string;
+  /**
+   * online, running, "2 of 3 running", exited, ...
+   */
+  status: string;
+}
+
+/**
+ * An app on this server the panel didn't deploy, shown read-only.
+ */
+export interface OtherApp {
+  /**
+   * The app's folder: where it runs, or its Git checkout above that.
+   */
+  dir: string;
+  /**
+   * The folder's owner, "" when unknown.
+   */
+  owner: string;
+  /**
+   * Empty when nothing runs from the folder.
+   */
+  runs: OtherAppRun[];
+  ports: number[];
+  /**
+   * Known app files in the folder (package.json, compose.yaml, .git, ...).
+   */
+  files: string[];
+  /**
+   * Git remote origin, with any token or password removed.
+   */
+  repo?: string;
+  branch?: string;
+}
+
+export interface AppsOthersParams {}
+
+export interface AppsOthersResult {
+  apps: OtherApp[];
+}
+
+export interface FilesListParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * Inside dir: "" for dir itself, "src/main.ts" for a file in it.
+   */
+  path: string;
+}
+
+export interface FileEntry {
+  name: string;
+  kind: "dir" | "file" | "link" | "other";
+  size: number;
+  modified: string;
+  /**
+   * Likely holds passwords or keys (.env, *.pem, ...): reading it needs the password again.
+   */
+  secret: boolean;
+}
+
+export interface FilesListResult {
+  dir: string;
+  path: string;
+  /**
+   * The app folder's owner.
+   */
+  owner: string;
+  entries: FileEntry[];
+  /**
+   * The folder has more entries than are listed.
+   */
+  truncated: boolean;
+}
+
+export interface FilesReadParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * Inside dir: "" for dir itself, "src/main.ts" for a file in it.
+   */
+  path: string;
+}
+
+export interface FilesReadResult {
+  path: string;
+  /**
+   * path is a folder (a link to one): list it instead.
+   */
+  folder: boolean;
+  /**
+   * The whole file's size in bytes.
+   */
+  size: number;
+  /**
+   * Not text: content is empty.
+   */
+  binary: boolean;
+  /**
+   * Only the start of the file is in content.
+   */
+  truncated: boolean;
+  content: string;
+}
+
+export interface PanelUpdateParams {
+  /**
+   * The release to update to, as published (0.3.0).
+   */
+  version: string;
+}
+
+export interface PanelUpdateResult {
+  id: string;
+}
+
+export interface PanelUpdateStatusParams {}
+
+/**
+ * One update started from the browser.
+ */
+export interface PanelUpdateRun {
+  id: string;
+  from: string;
+  to: string;
+  startedAt: string;
+  running: boolean;
+  /**
+   * The installer's exit code once it ended: 0 updated, anything else failed (and was rolled back).
+   */
+  exitCode?: number;
+  /**
+   * The installer's output (its end, when long).
+   */
+  log: string;
+}
+
+export interface PanelUpdateStatusResult {
+  /**
+   * The release the helper runs now.
+   */
+  version: string;
+  last?: PanelUpdateRun;
+}
+
 export interface AppsLogsParams {
   name: string;
   lines: number;
@@ -830,6 +997,11 @@ export interface RpcMethods {
   "git.access": { params: GitAccessParams; result: GitAccessResult };
   "apps.inspect": { params: AppsInspectParams; result: AppsInspectResult };
   "apps.list": { params: AppsListParams; result: AppsListResult };
+  "apps.others": { params: AppsOthersParams; result: AppsOthersResult };
+  "files.list": { params: FilesListParams; result: FilesListResult };
+  "files.read": { params: FilesReadParams; result: FilesReadResult };
+  "panel.update": { params: PanelUpdateParams; result: PanelUpdateResult };
+  "panel.updateStatus": { params: PanelUpdateStatusParams; result: PanelUpdateStatusResult };
   "apps.logs": { params: AppsLogsParams; result: AppsLogsResult };
   "apps.control": { params: AppsControlParams; result: AppsControlResult };
   "apps.envGet": { params: AppsEnvGetParams; result: AppsEnvGetResult };
@@ -864,6 +1036,11 @@ export const METHODS = {
   "git.access": { role: "admin", destructive: false, setup: false },
   "apps.inspect": { role: "admin", destructive: false, setup: false },
   "apps.list": { role: "viewer", destructive: false, setup: false },
+  "apps.others": { role: "viewer", destructive: false, setup: false },
+  "files.list": { role: "admin", destructive: false, setup: false },
+  "files.read": { role: "admin", destructive: false, setup: false },
+  "panel.update": { role: "admin", destructive: true, setup: false },
+  "panel.updateStatus": { role: "admin", destructive: false, setup: false },
   "apps.logs": { role: "admin", destructive: false, setup: false },
   "apps.control": { role: "admin", destructive: false, setup: false },
   "apps.envGet": { role: "admin", destructive: true, setup: false },

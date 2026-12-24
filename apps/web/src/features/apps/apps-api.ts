@@ -10,6 +10,7 @@ import {
   gitAccessSchema,
   hostKeySchema,
   inspectSchema,
+  otherAppsSchema,
   portsListSchema,
   type AppAction,
   type AppEntry,
@@ -22,6 +23,7 @@ import {
   type HookAction,
   type HostKey,
   type Inspection,
+  type OtherApp,
   type ListeningPort,
 } from "./apps-contracts";
 
@@ -29,6 +31,11 @@ const appPath = (name: string) => `/apps/${encodeURIComponent(name)}`;
 
 export async function listApps(signal?: AbortSignal): Promise<AppEntry[]> {
   return (await requestData(api.get<unknown>("/apps", { signal }), appsListSchema)).apps;
+}
+
+/** Read-only: apps started outside the panel and every folder in /var/www and /srv. */
+export async function listOtherApps(signal?: AbortSignal): Promise<OtherApp[]> {
+  return (await requestData(api.get<unknown>("/apps/others", { signal }), otherAppsSchema)).apps;
 }
 
 export async function listPorts(signal?: AbortSignal): Promise<ListeningPort[]> {

@@ -7,7 +7,8 @@ inputs:
     label: Also install
     help: Optional tools on top of curl, git, ca-certificates and unzip.
     type: choices
-    options: [htop, jq, ncdu, rsync, tmux, vim]
+    # neovim is the package; its command is nvim.
+    options: [htop, jq, ncdu, rsync, tmux, vim, neovim]
     default: [htop, jq]
 steps:
   - kind: apt.install
