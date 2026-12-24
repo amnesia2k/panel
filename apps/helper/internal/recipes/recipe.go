@@ -563,6 +563,8 @@ var allowedFields = map[StepKind][]string{
 	StepAptRemove:        {"packages"},
 	StepGitConfig:        {"user", "settings"},
 	StepUserFile:         {"user", "path", "content", "mode", "comment"},
+	StepNvimInstall:      {"version"},
+	StepNvimStarter:      {"user", "repo"},
 	StepTimezoneSet:      {"timezone"},
 	StepFileWrite:        {"path", "content", "mode", "comment", "optional", "parents"},
 	StepServiceEnable:    {"unit"},

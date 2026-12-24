@@ -38,6 +38,7 @@ import { Route as AppSitesEditDomainRouteImport } from './routes/_app/sites/edit
 import { Route as AppSitesLogsDomainRouteImport } from './routes/_app/sites/logs/$domain'
 import { Route as AppSitesRenewDomainRouteImport } from './routes/_app/sites/renew/$domain'
 import { Route as AppToolsInstallToolIdRouteImport } from './routes/_app/tools/install/$toolId'
+import { Route as AppToolsReleaseToolIdRouteImport } from './routes/_app/tools/release/$toolId'
 import { Route as AppToolsRemoveToolIdRouteImport } from './routes/_app/tools/remove/$toolId'
 import { Route as AppToolsSettingsToolIdRouteImport } from './routes/_app/tools/settings/$toolId'
 
@@ -184,6 +185,11 @@ const AppToolsInstallToolIdRoute = AppToolsInstallToolIdRouteImport.update({
   path: '/tools/install/$toolId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppToolsReleaseToolIdRoute = AppToolsReleaseToolIdRouteImport.update({
+  id: '/tools/release/$toolId',
+  path: '/tools/release/$toolId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppToolsRemoveToolIdRoute = AppToolsRemoveToolIdRouteImport.update({
   id: '/tools/remove/$toolId',
   path: '/tools/remove/$toolId',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/tools/release/$toolId': typeof AppToolsReleaseToolIdRoute
   '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name/': typeof AppAppsNameIndexRoute
@@ -253,6 +260,7 @@ export interface FileRoutesByTo {
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/tools/release/$toolId': typeof AppToolsReleaseToolIdRoute
   '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name': typeof AppAppsNameIndexRoute
@@ -287,6 +295,7 @@ export interface FileRoutesById {
   '/_app/sites/logs/$domain': typeof AppSitesLogsDomainRoute
   '/_app/sites/renew/$domain': typeof AppSitesRenewDomainRoute
   '/_app/tools/install/$toolId': typeof AppToolsInstallToolIdRoute
+  '/_app/tools/release/$toolId': typeof AppToolsReleaseToolIdRoute
   '/_app/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/_app/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/_app/apps/$name/': typeof AppAppsNameIndexRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/sites/logs/$domain'
     | '/sites/renew/$domain'
     | '/tools/install/$toolId'
+    | '/tools/release/$toolId'
     | '/tools/remove/$toolId'
     | '/tools/settings/$toolId'
     | '/apps/$name/'
@@ -351,6 +361,7 @@ export interface FileRouteTypes {
     | '/sites/logs/$domain'
     | '/sites/renew/$domain'
     | '/tools/install/$toolId'
+    | '/tools/release/$toolId'
     | '/tools/remove/$toolId'
     | '/tools/settings/$toolId'
     | '/apps/$name'
@@ -384,6 +395,7 @@ export interface FileRouteTypes {
     | '/_app/sites/logs/$domain'
     | '/_app/sites/renew/$domain'
     | '/_app/tools/install/$toolId'
+    | '/_app/tools/release/$toolId'
     | '/_app/tools/remove/$toolId'
     | '/_app/tools/settings/$toolId'
     | '/_app/apps/$name/'
@@ -600,6 +612,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppToolsInstallToolIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/tools/release/$toolId': {
+      id: '/_app/tools/release/$toolId'
+      path: '/tools/release/$toolId'
+      fullPath: '/tools/release/$toolId'
+      preLoaderRoute: typeof AppToolsReleaseToolIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/tools/remove/$toolId': {
       id: '/_app/tools/remove/$toolId'
       path: '/tools/remove/$toolId'
@@ -642,6 +661,7 @@ interface AppRouteChildren {
   AppSitesLogsDomainRoute: typeof AppSitesLogsDomainRoute
   AppSitesRenewDomainRoute: typeof AppSitesRenewDomainRoute
   AppToolsInstallToolIdRoute: typeof AppToolsInstallToolIdRoute
+  AppToolsReleaseToolIdRoute: typeof AppToolsReleaseToolIdRoute
   AppToolsRemoveToolIdRoute: typeof AppToolsRemoveToolIdRoute
   AppToolsSettingsToolIdRoute: typeof AppToolsSettingsToolIdRoute
   AppAppsNameIndexRoute: typeof AppAppsNameIndexRoute
@@ -672,6 +692,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSitesLogsDomainRoute: AppSitesLogsDomainRoute,
   AppSitesRenewDomainRoute: AppSitesRenewDomainRoute,
   AppToolsInstallToolIdRoute: AppToolsInstallToolIdRoute,
+  AppToolsReleaseToolIdRoute: AppToolsReleaseToolIdRoute,
   AppToolsRemoveToolIdRoute: AppToolsRemoveToolIdRoute,
   AppToolsSettingsToolIdRoute: AppToolsSettingsToolIdRoute,
   AppAppsNameIndexRoute: AppAppsNameIndexRoute,

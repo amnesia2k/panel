@@ -22,6 +22,11 @@ type Tool struct {
 	// Settings is the recipe that sets the tool up for one account
 	// (catalog/git-config.yaml), "" when it needs none.
 	Settings string
+	// Release is the recipe that installs the official release, and
+	// ReleaseMarker the file it writes with the version, for tools whose
+	// distribution version is too old for what people use them with.
+	Release       string
+	ReleaseMarker string
 }
 
 // Catalog lists the tools in the order the web app shows them.
@@ -103,9 +108,10 @@ var Catalog = []Tool{
 		Examples: []Example{
 			{"vim file.txt", "Open a file; type :wq to save and quit, :q! to quit without saving"},
 		}},
-	{ID: "neovim", Name: "Neovim", Package: "neovim", Command: "nvim",
+	{ID: "neovim", Name: "Neovim", Package: "neovim", Command: "nvim", Settings: "nvim-config",
+		Release: "neovim-release", ReleaseMarker: "/opt/nvim/PANEL_VERSION",
 		Purpose: "A modern take on Vim.",
-		About:   "Vim's keys with better defaults and plugins. Older distributions ship an old version.",
+		About:   "Vim's keys with better defaults and plugins. Distributions ship old versions (Ubuntu 24.04 has 0.9.5); starter configs like kickstart.nvim and LazyVim need the official release.",
 		Examples: []Example{
 			{"nvim file.txt", "Open a file; :wq saves and quits"},
 			{"nvim --version", "Check which version you have"},

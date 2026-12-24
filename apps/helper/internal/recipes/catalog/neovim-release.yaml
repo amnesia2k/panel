@@ -1,0 +1,15 @@
+id: neovim-release
+title: Neovim, official release
+description: The official Neovim release in /opt/nvim, linked as /usr/local/bin/nvim so it comes before the distribution's older one. The download is checked against a checksum built into the panel.
+group: tools
+instance: true
+inputs:
+  - name: version
+    label: Version
+    help: The newest stable release when this panel was built. The distribution's neovim package stays installed; undo removes this one again.
+    type: choice
+    options: [0.13.0]
+    default: 0.13.0
+steps:
+  - kind: nvim.install
+    version: "{{ version }}"

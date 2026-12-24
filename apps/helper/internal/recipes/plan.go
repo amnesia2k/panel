@@ -53,7 +53,9 @@ type Change struct {
 	NewUser     bool
 	NewDatabase bool
 
-	Target string // file.symlink
+	Target string // file.symlink; nvim.install: the link to make; nvim.starter: which starter
+	// Backup (nvim.starter) is where an existing config is moved first.
+	Backup string
 	// Settings (sysctl.set) to apply and FromSettings, their values before.
 	Settings     map[string]string
 	FromSettings map[string]string
@@ -188,6 +190,10 @@ func (pl *planner) step(s Step) error {
 		return pl.gitConfig(s)
 	case StepUserFile:
 		return pl.userFile(s)
+	case StepNvimInstall:
+		return pl.nvimInstall(s)
+	case StepNvimStarter:
+		return pl.nvimStarter(s)
 	case StepTimezoneSet:
 		return pl.timezone(s)
 	case StepFileWrite:

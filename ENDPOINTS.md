@@ -223,12 +223,12 @@ it live with `dpkg-query` and `apt-cache policy`. Installing, removing and
 per-account settings are recipes, applied through the Recipes routes like
 every other change, so they are previewed, journaled and undoable: `tool`
 (`{ tool }`), `tool-remove` (`{ tool }`, blocked when apt would also remove
-another package), `git-config`, `tmux-config` and `vim-config` (`{ user, ... }`,
-root refused).
+another package), `git-config`, `tmux-config`, `vim-config` and `nvim-config` (`{ user, ... }`,
+root refused), and `neovim-release` (the official release in `/opt/nvim`).
 
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| manual \| snap \| none, version, candidate, path, settings }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
+| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| release \| manual \| snap \| none, version, candidate, path, settings, release }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
 
 ### Updates
 

@@ -2998,7 +2998,7 @@
     "ToolInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "package", "command", "purpose", "about", "examples", "installed", "source", "version", "candidate", "path", "settings"],
+      "required": ["id", "name", "package", "command", "purpose", "about", "examples", "installed", "source", "version", "candidate", "path", "settings", "release"],
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
@@ -3010,13 +3010,14 @@
         "installed": { "type": "boolean" },
         "source": {
           "type": "string",
-          "enum": ["apt", "manual", "snap", "none"],
-          "description": "apt: from the distribution's package; manual: on PATH but no package owns it; snap: a snap; none: not installed."
+          "enum": ["apt", "release", "manual", "snap", "none"],
+          "description": "apt: from the distribution's package; release: the official release the panel installed (it comes first on PATH); manual: on PATH but no package owns it; snap: a snap; none: not installed."
         },
         "version": { "type": "string", "description": "The installed package's version; empty when not from apt." },
         "candidate": { "type": "string", "description": "The version apt would install now; empty when the package lists don't have it." },
         "path": { "type": "string", "description": "Where the command is; empty when it isn't on PATH." },
-        "settings": { "type": "string", "description": "The recipe that sets this tool up for an account (git-config); empty when it has none." }
+        "settings": { "type": "string", "description": "The recipe that sets this tool up for an account (git-config); empty when it has none." },
+        "release": { "type": "string", "description": "The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none." }
       }
     }
   }

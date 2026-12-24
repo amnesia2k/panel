@@ -1366,9 +1366,9 @@ export interface ToolInfo {
   examples: ToolExample[];
   installed: boolean;
   /**
-   * apt: from the distribution's package; manual: on PATH but no package owns it; snap: a snap; none: not installed.
+   * apt: from the distribution's package; release: the official release the panel installed (it comes first on PATH); manual: on PATH but no package owns it; snap: a snap; none: not installed.
    */
-  source: "apt" | "manual" | "snap" | "none";
+  source: "apt" | "release" | "manual" | "snap" | "none";
   /**
    * The installed package's version; empty when not from apt.
    */
@@ -1385,6 +1385,10 @@ export interface ToolInfo {
    * The recipe that sets this tool up for an account (git-config); empty when it has none.
    */
   settings: string;
+  /**
+   * The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none.
+   */
+  release: string;
 }
 
 export type Role = "public" | "viewer" | "admin";

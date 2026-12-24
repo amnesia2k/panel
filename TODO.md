@@ -299,7 +299,7 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - [x] git: name, email, default branch, pull strategy (`git-config`, the `git.config` step runs `git config --global` as the account; new `person` and `email` input types)
   - [x] tmux: a starter `~/.tmux.conf` (mouse, scrollback, status bar) from a form (`tmux-config`, the new `user.file` step)
   - [x] vim: a starter `~/.vimrc` (indent width, line numbers) (`vim-config`)
-  - [ ] neovim: a starter config (LazyVim or kickstart.nvim). Not yet: both clone a repository into `~/.config/nvim` and need Neovim 0.10 or newer, newer than Ubuntu 24.04 and Debian 12 ship
+  - [x] neovim: a starter config, kickstart.nvim or LazyVim (`nvim-config`, the `nvim.starter` step clones it as the account at a pinned commit; an existing `~/.config/nvim` moves to `~/.config/nvim.before-panel`). Both need Neovim 0.10+, and Ubuntu 24.04 ships 0.9.5, so the Neovim card also installs the official release (`neovim-release`: 0.13.0 into `/opt/nvim`, sha256 built in, linked as `/usr/local/bin/nvim` ahead of apt's)
   - [ ] htop: which meters and columns it shows. Not yet: htop rewrites `~/.config/htop/htoprc` itself on exit, in a format that changes between versions
   - Whether vim or neovim is the default editor is the "Default editor" item under Settings › your terminal
 - [x] The screen is built from the helper's description of each tool (`internal/ops/tools/catalog.go`: package, command, examples, settings recipe), so adding a tool means adding its entry and its package to the two recipes' options (a test checks they match)

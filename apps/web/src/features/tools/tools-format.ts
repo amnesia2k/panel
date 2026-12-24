@@ -10,6 +10,8 @@ export function sourceLabel(tool: Tool): string {
   switch (tool.source) {
     case "apt":
       return "From your distribution's packages";
+    case "release":
+      return "Official release, installed by Panel";
     case "snap":
       return "Installed as a snap";
     case "manual":
@@ -51,6 +53,11 @@ export function canInstall(tool: Tool): boolean {
 
 export function canRemove(tool: Tool): boolean {
   return tool.source === "apt";
+}
+
+/** A newer official release can be installed next to the distribution's copy. */
+export function canInstallRelease(tool: Tool): boolean {
+  return tool.release !== "" && tool.source !== "release" && tool.source !== "manual" && tool.source !== "snap";
 }
 
 export function countInstalled(tools: readonly Tool[]): number {

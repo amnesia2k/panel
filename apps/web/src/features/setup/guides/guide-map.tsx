@@ -4,7 +4,15 @@ import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHar
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
-import { GitConfigGuide, TmuxConfigGuide, ToolGuide, ToolRemoveGuide, VimConfigGuide } from "./tool-guides";
+import {
+  GitConfigGuide,
+  NeovimReleaseGuide,
+  NvimConfigGuide,
+  TmuxConfigGuide,
+  ToolGuide,
+  ToolRemoveGuide,
+  VimConfigGuide,
+} from "./tool-guides";
 import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
 import type { GuideContext } from "./guide-context";
 
@@ -25,7 +33,9 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   hostname: HostnameGuide,
   "mariadb-database": MariadbDatabaseGuide,
   mariadb: MariadbGuide,
+  "neovim-release": NeovimReleaseGuide,
   node: NodeGuide,
+  "nvim-config": NvimConfigGuide,
   pm2: Pm2Guide,
   "postgres-database": PostgresDatabaseGuide,
   postgresql: PostgresqlGuide,

@@ -71,3 +71,34 @@ export function VimConfigGuide({ values }: GuideContext) {
     </HelpGuide>
   );
 }
+
+export function NeovimReleaseGuide() {
+  return (
+    <HelpGuide title="Need help? The official Neovim release">
+      <p>
+        Downloads Neovim from its GitHub release, checks it against a checksum built into the panel, unpacks it into{" "}
+        <code>/opt/nvim</code> and links <code>/usr/local/bin/nvim</code> to it. That comes before the distribution&apos;s{" "}
+        <code>/usr/bin/nvim</code> on PATH, which stays installed. Undo removes the release and the link.
+      </p>
+      <Note>Open a new terminal, then check which one runs:</Note>
+      <Command text="nvim --version | head -1" />
+    </HelpGuide>
+  );
+}
+
+export function NvimConfigGuide({ values }: GuideContext) {
+  const user = valueOr(values, "user", "the account");
+  return (
+    <HelpGuide title="Need help? A Neovim starter config">
+      <p>
+        Clones the starter into <code>~/.config/nvim</code> for <code>{user}</code>, at a commit the panel has pinned. A config
+        already there is moved to <code>~/.config/nvim.before-panel</code>; undo puts it back.
+      </p>
+      <p>
+        The first time {user} runs <code>nvim</code>, the plugins download (it needs the internet, and takes a minute). It needs
+        Neovim 0.10 or newer: install the official release first if <code>nvim --version</code> says 0.9.
+      </p>
+      <Command text="nvim" />
+    </HelpGuide>
+  );
+}

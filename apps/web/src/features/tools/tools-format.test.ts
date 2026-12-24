@@ -16,6 +16,7 @@ const tool = (over: Partial<Tool>): Tool => ({
   candidate: "1:2.43.0-1ubuntu7",
   path: "/usr/bin/git",
   settings: "git-config",
+  release: "",
   ...over,
 });
 

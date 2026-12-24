@@ -73,6 +73,7 @@ func TestListTellsAptFromManualAndSnap(t *testing.T) {
 	exe("/usr/bin/curl")
 	exe("/usr/local/bin/nvim") // built by hand
 	exe("/snap/bin/rg")
+	exe("/usr/local/bin/vim") // vim has no release recipe: stays "by hand"
 	s := &Service{Root: root, Run: func(_ context.Context, path string, _ ...string) ([]byte, error) {
 		if path == dpkgQueryBin {
 			return []byte(dpkgOut), nil
@@ -95,6 +96,9 @@ func TestListTellsAptFromManualAndSnap(t *testing.T) {
 	}
 	if r := by["ripgrep"]; r.Source != protocol.ToolInfoSourceSnap {
 		t.Errorf("ripgrep %+v", r)
+	}
+	if v := by["vim"]; v.Source != protocol.ToolInfoSourceManual {
+		t.Errorf("vim %+v", v)
 	}
 	if h := by["htop"]; h.Installed || h.Source != protocol.ToolInfoSourceNone {
 		t.Errorf("htop %+v", h)
@@ -136,11 +140,46 @@ func TestSettingsNameRealRecipes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range Catalog {
-		if tool.Settings == "" {
-			continue
+		for _, id := range []string{tool.Settings, tool.Release} {
+			if _, ok := c.Get(id); id != "" && !ok {
+				t.Errorf("%s: no recipe %s", tool.ID, id)
+			}
 		}
-		if _, ok := c.Get(tool.Settings); !ok {
-			t.Errorf("%s: no recipe %s", tool.ID, tool.Settings)
+	}
+}
+
+func TestPanelsReleaseWinsOverApt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows files have no executable bit")
+	}
+	root := t.TempDir()
+	for _, p := range []string{"/usr/local/bin/nvim", "/usr/bin/nvim"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "/opt/nvim"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "/opt/nvim/PANEL_VERSION"), []byte("0.13.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{Root: root, Run: func(_ context.Context, path string, _ ...string) ([]byte, error) {
+		if path == dpkgQueryBin {
+			return []byte("neovim\t0.9.5-6ubuntu2\tii \n"), nil
+		}
+		return nil, nil
+	}}
+	res, err := s.List(context.Background(), rpc.Caller{}, rpc.NoParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.ID == "neovim" && (tool.Source != protocol.ToolInfoSourceRelease || tool.Version != "0.13.0") {
+			t.Fatalf("neovim %+v", tool)
 		}
 	}
 }

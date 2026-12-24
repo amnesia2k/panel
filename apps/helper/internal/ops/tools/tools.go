@@ -7,6 +7,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -71,12 +72,17 @@ func (s *Service) describe(t Tool, pkg Package, candidate string) protocol.ToolI
 		ID: t.ID, Name: t.Name, Package: t.Package, Command: t.Command,
 		Purpose: t.Purpose, About: t.About, Examples: make([]protocol.ToolExample, 0, len(t.Examples)),
 		Source: protocol.ToolInfoSourceNone, Candidate: candidate,
-		Path: findCommand(s.Root, t.Command), Settings: t.Settings,
+		Path: findCommand(s.Root, t.Command), Settings: t.Settings, Release: t.Release,
 	}
 	for _, e := range t.Examples {
 		info.Examples = append(info.Examples, protocol.ToolExample{Command: e.Command, What: e.What})
 	}
+	release := readMarker(s.Root, t.ReleaseMarker)
 	switch {
+	case release != "" && strings.HasPrefix(info.Path, "/usr/local/"):
+		// Panel's release, linked in /usr/local/bin, is what runs: it
+		// comes before /usr/bin on PATH even when apt's copy is installed.
+		info.Installed, info.Source, info.Version = true, protocol.ToolInfoSourceRelease, release
 	case pkg.Installed:
 		info.Installed, info.Source, info.Version = true, protocol.ToolInfoSourceApt, pkg.Version
 	case strings.HasPrefix(info.Path, "/snap/"):
@@ -87,6 +93,18 @@ func (s *Service) describe(t Tool, pkg Package, candidate string) protocol.ToolI
 		info.Installed, info.Source = true, protocol.ToolInfoSourceManual
 	}
 	return info
+}
+
+// readMarker reads the version file a release recipe writes, "" if none.
+func readMarker(root, path string) string {
+	if path == "" {
+		return ""
+	}
+	b, err := os.ReadFile(root + path) // #nosec G304 -- a fixed path from the catalog
+	if err != nil || len(b) > 64 {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func run(ctx context.Context, path string, args ...string) ([]byte, error) {

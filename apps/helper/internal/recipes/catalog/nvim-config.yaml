@@ -1,0 +1,20 @@
+id: nvim-config
+title: Neovim starter config
+description: A ready-made Neovim setup in ~/.config/nvim for one account, cloned at a reviewed commit. An existing config is moved aside first, and undo puts it back.
+group: tools
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The server account this is for. Root is refused.
+    type: username
+  - name: starter
+    label: Starter
+    help: kickstart is one short file to read and change; lazyvim is a full IDE-like setup with many plugins.
+    type: choice
+    options: [kickstart, lazyvim]
+    default: kickstart
+steps:
+  - kind: nvim.starter
+    user: "{{ user }}"
+    repo: "{{ starter }}"

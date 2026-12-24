@@ -1756,11 +1756,16 @@ type ToolInfo struct {
 	// Purpose corresponds to the JSON schema field "purpose".
 	Purpose string `json:"purpose"`
 
+	// The recipe that installs the tool's official release, for tools whose
+	// distribution version is too old (neovim-release); empty when there is none.
+	Release string `json:"release"`
+
 	// The recipe that sets this tool up for an account (git-config); empty when it
 	// has none.
 	Settings string `json:"settings"`
 
-	// apt: from the distribution's package; manual: on PATH but no package owns it;
+	// apt: from the distribution's package; release: the official release the panel
+	// installed (it comes first on PATH); manual: on PATH but no package owns it;
 	// snap: a snap; none: not installed.
 	Source ToolInfoSource `json:"source"`
 
@@ -1773,6 +1778,7 @@ type ToolInfoSource string
 const ToolInfoSourceApt ToolInfoSource = "apt"
 const ToolInfoSourceManual ToolInfoSource = "manual"
 const ToolInfoSourceNone ToolInfoSource = "none"
+const ToolInfoSourceRelease ToolInfoSource = "release"
 const ToolInfoSourceSnap ToolInfoSource = "snap"
 
 type ToolsListResult struct {

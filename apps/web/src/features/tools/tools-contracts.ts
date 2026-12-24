@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const toolSourceSchema = z.enum(["apt", "manual", "snap", "none"]);
+export const toolSourceSchema = z.enum(["apt", "release", "manual", "snap", "none"]);
 export type ToolSource = z.infer<typeof toolSourceSchema>;
 
 export const toolSchema = z.object({
@@ -18,6 +18,8 @@ export const toolSchema = z.object({
   path: z.string(),
   /** The recipe that sets the tool up for one account; "" when it has none. */
   settings: z.string(),
+  /** The recipe that installs the official release (Neovim); "" when there is none. */
+  release: z.string(),
 });
 export type Tool = z.infer<typeof toolSchema>;
 

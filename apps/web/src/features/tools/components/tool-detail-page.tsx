@@ -8,7 +8,7 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession } from "@/features/auth/auth-hooks";
 import type { Tool } from "../tools-contracts";
-import { canInstall, canRemove, hasUpdate, shortVersion, sourceLabel, toolStateLabel, toolTone } from "../tools-format";
+import { canInstall, canInstallRelease, canRemove, hasUpdate, shortVersion, sourceLabel, toolStateLabel, toolTone } from "../tools-format";
 import { useTools } from "../tools-hooks";
 import { ToolGuide } from "./tools-guide";
 
@@ -72,6 +72,11 @@ function ToolBody({ tool }: { tool: Tool }) {
                 Install {tool.name}
               </Link>
             ) : null}
+            {canInstallRelease(tool) ? (
+              <Link to="/tools/release/$toolId" params={{ toolId: tool.id }} className={tool.installed ? primaryLink : linkButton}>
+                Install the official release
+              </Link>
+            ) : null}
             {tool.settings && tool.installed ? (
               <Link to="/tools/settings/$toolId" params={{ toolId: tool.id }} className={linkButton}>
                 Settings for your account
@@ -92,6 +97,22 @@ function ToolBody({ tool }: { tool: Tool }) {
 }
 
 function Advice({ tool }: { tool: Tool }) {
+  if (tool.source === "release") {
+    return (
+      <p className="rounded-md bg-muted px-3 py-2 text-sm">
+        This is the official release Panel installed in /opt. To go back to your distribution&apos;s version, undo its job in
+        Server setup&apos;s job history.
+      </p>
+    );
+  }
+  if (canInstallRelease(tool) && tool.installed) {
+    return (
+      <p className="rounded-md bg-signal-soft px-3 py-2 text-sm">
+        Your distribution&apos;s {tool.name} is older than most starter configs need. Install the official release: it is used
+        instead, and the distribution&apos;s copy stays installed.
+      </p>
+    );
+  }
   if (tool.source === "manual" || tool.source === "snap") {
     return (
       <p className="rounded-md bg-muted px-3 py-2 text-sm">

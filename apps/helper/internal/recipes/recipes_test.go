@@ -66,6 +66,8 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"git-config":        {"user": "alice", "name": "Alice", "email": "alice@example.com"},
 		"tmux-config":       {"user": "alice"},
 		"vim-config":        {"user": "alice"},
+		"neovim-release":    {},
+		"nvim-config":       {"user": "alice"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
@@ -103,8 +105,10 @@ func (catalogMachine) User(_ context.Context, name string) (UserInfo, error) {
 	}
 	return UserInfo{}, nil
 }
-func (catalogMachine) AdminUsers(context.Context) ([]string, error)        { return []string{"alice"}, nil }
-func (catalogMachine) DirExists(_ context.Context, p string) (bool, error) { return p != goRoot, nil }
+func (catalogMachine) AdminUsers(context.Context) ([]string, error) { return []string{"alice"}, nil }
+func (catalogMachine) DirExists(_ context.Context, p string) (bool, error) {
+	return p != goRoot && p != nvimRoot, nil
+}
 func (catalogMachine) ListDir(_ context.Context, p string) ([]string, error) {
 	if p == "/home/alice/.nvm/versions/node" {
 		return []string{"v26.15.1"}, nil

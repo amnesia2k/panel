@@ -184,6 +184,10 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return a.applyGitConfig(ctx, c, out)
 	case StepUserFile:
 		return a.writeFile(ctx, c, c.Owner, out)
+	case StepNvimInstall:
+		return a.applyNvim(ctx, c, out)
+	case StepNvimStarter:
+		return a.applyNvimStarter(ctx, c, out)
 
 	case StepAptRemove:
 		undo := Undo{Kind: undoAptInstall, Packages: c.Packages, Summary: "Install " + strings.Join(c.Packages, ", ") + " again"}
@@ -433,6 +437,10 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return a.Exec.Run(ctx, aptArgs("remove", present...), out)
 	case undoGitConfig:
 		return a.revertGitConfig(ctx, u, out)
+	case undoNvimRemove:
+		return a.revertNvim(ctx, u, out)
+	case undoNvimStarter:
+		return a.revertNvimStarter(ctx, u, out)
 	case undoAptInstall:
 		if err := a.updateLists(ctx, out); err != nil {
 			return err
