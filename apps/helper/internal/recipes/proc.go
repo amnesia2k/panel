@@ -111,6 +111,8 @@ func (p SystemProber) Processes(context.Context) ([]ProcessInfo, error) {
 }
 
 func (p SystemProber) readProc(pid int, file string) []byte {
+	// #nosec G304 -- a number and one of the fixed names below (stat, status,
+	// cmdline, cgroup, environ) under /proc: no caller chooses the path.
 	f, err := os.Open(p.Root + "/proc/" + strconv.Itoa(pid) + "/" + file)
 	if err != nil {
 		return nil
