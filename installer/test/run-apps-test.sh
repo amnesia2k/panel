@@ -57,7 +57,7 @@ json() { "${PYTHON:-python3}" -c "import json,sys; d=json.load(sys.stdin); print
 data() {
   out=$(api call admin "$@")
   case "$out" in
-    "200 "*) echo "${out#200 }" ;;
+    "200 "*) printf "%s\n" "${out#200 }" ;;
     *) echo "$2: $out ✗" >&2; exit 1 ;;
   esac
 }

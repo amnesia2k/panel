@@ -27,7 +27,7 @@ func vhostOf(t *testing.T, p *Plan) string {
 func TestExtraDomainsRedirectAndShareTheCertificate(t *testing.T) {
 	m := siteMachine()
 	m.dns["app.example.org"] = []string{"203.0.113.10"}
-	p, err := plan(t, "site", siteInputs(map[string]any{"aliases": "app.example.org, www.app.example.org"}), m)
+	_, err := plan(t, "site", siteInputs(map[string]any{"aliases": "app.example.org, www.app.example.org"}), m)
 	var inputErrs InputErrors
 	if !errors.As(err, &inputErrs) {
 		// www.app.example.org has no DNS record here: that's a guard, not an input error.
@@ -36,7 +36,7 @@ func TestExtraDomainsRedirectAndShareTheCertificate(t *testing.T) {
 			t.Fatalf("want the DNS guard for the second alias, got %v", err)
 		}
 	}
-	p, err = plan(t, "site", siteInputs(map[string]any{"aliases": "app.example.org"}), m)
+	p, err := plan(t, "site", siteInputs(map[string]any{"aliases": "app.example.org"}), m)
 	if err != nil {
 		t.Fatal(err)
 	}
