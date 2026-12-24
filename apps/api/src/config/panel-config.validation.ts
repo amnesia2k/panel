@@ -87,6 +87,16 @@ const panelConfigSchema = z
       })
       .strict()
       .default({ ip_allowlist: [] }),
+    updates: z
+      .object({
+        /**
+         * Ask GitHub once a day whether a newer release exists. Off for
+         * servers that mustn't call out; updating by hand still works.
+         */
+        check: z.boolean().default(true),
+      })
+      .strict()
+      .default({ check: true }),
     web: z
       .object({
         /** Folder with the built web app. Empty: don't serve it (dev uses Vite). */

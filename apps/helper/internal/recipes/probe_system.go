@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -696,6 +697,21 @@ func (p SystemProber) Listening(ctx context.Context) ([]ListeningPort, error) {
 	return ParseSS(out), nil
 }
 
+// ssPIDPattern finds each "pid=123" in ss's users:((...)) list.
+var ssPIDPattern = regexp.MustCompile(`pid=(\d+)`)
+
+// ssPIDs are the processes holding a socket: several for a PM2 cluster or
+// a server that forks workers.
+func ssPIDs(line string) []int {
+	var pids []int
+	for _, m := range ssPIDPattern.FindAllStringSubmatch(line, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			pids = append(pids, n)
+		}
+	}
+	return pids
+}
+
 // ParseSS reads `ss -Hltnp`: "LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=1,fd=6))".
 func ParseSS(out []byte) []ListeningPort {
 	var ports []ListeningPort
@@ -730,7 +746,7 @@ func ParseSS(out []byte) []ListeningPort {
 			continue
 		}
 		seen[key] = true
-		ports = append(ports, ListeningPort{Port: port, Address: addr, Program: program})
+		ports = append(ports, ListeningPort{Port: port, Address: addr, Program: program, PIDs: ssPIDs(line)})
 	}
 	sort.Slice(ports, func(a, b int) bool {
 		if ports[a].Port != ports[b].Port {

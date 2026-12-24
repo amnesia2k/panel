@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Globe, Rocket } from "lucide-react";
+import { ArrowLeft, FolderOpen, Globe, Rocket } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -44,6 +44,11 @@ export function AppDetailPage({ name }: { name: string }) {
                 <Link to="/sites/new" search={{ port: app.settings.port }} className={linkButton}>
                   <Globe aria-hidden className="h-4 w-4" />
                   Create a site for it
+                </Link>
+                {/* Deployed apps live in /var/www/<name> (AppSettings.Dir in the helper). */}
+                <Link to="/files" search={{ dir: `/var/www/${name}`, path: "" }} className={linkButton}>
+                  <FolderOpen aria-hidden className="h-4 w-4" />
+                  Browse files
                 </Link>
               </div>
             ) : null}

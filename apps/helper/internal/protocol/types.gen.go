@@ -238,6 +238,11 @@ type AppsLogsResult struct {
 	Text string `json:"text"`
 }
 
+type AppsOthersResult struct {
+	// Apps corresponds to the JSON schema field "apps".
+	Apps []OtherApp `json:"apps"`
+}
+
 type AppsWebhookParams struct {
 	// Body corresponds to the JSON schema field "body".
 	Body string `json:"body"`
@@ -335,6 +340,84 @@ type AuthStatusResult struct {
 	// A fresh server where root may log in, with the claim token, until an admin user
 	// exists.
 	SetupMode bool `json:"setupMode"`
+}
+
+type FileEntry struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FileEntryKind `json:"kind"`
+
+	// Modified corresponds to the JSON schema field "modified".
+	Modified time.Time `json:"modified"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Likely holds passwords or keys (.env, *.pem, ...): reading it needs the
+	// password again.
+	Secret bool `json:"secret"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
+type FileEntryKind string
+
+const FileEntryKindDir FileEntryKind = "dir"
+const FileEntryKindFile FileEntryKind = "file"
+const FileEntryKindLink FileEntryKind = "link"
+const FileEntryKindOther FileEntryKind = "other"
+
+type FilesListParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// Inside dir: "" for dir itself, "src/main.ts" for a file in it.
+	Path string `json:"path"`
+}
+
+type FilesListResult struct {
+	// Dir corresponds to the JSON schema field "dir".
+	Dir string `json:"dir"`
+
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []FileEntry `json:"entries"`
+
+	// The app folder's owner.
+	Owner string `json:"owner"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// The folder has more entries than are listed.
+	Truncated bool `json:"truncated"`
+}
+
+type FilesReadParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// Inside dir: "" for dir itself, "src/main.ts" for a file in it.
+	Path string `json:"path"`
+}
+
+type FilesReadResult struct {
+	// Not text: content is empty.
+	Binary bool `json:"binary"`
+
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// path is a folder (a link to one): list it instead.
+	Folder bool `json:"folder"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// The whole file's size in bytes.
+	Size int `json:"size"`
+
+	// Only the start of the file is in content.
+	Truncated bool `json:"truncated"`
 }
 
 type GitAccessParams struct {
@@ -562,6 +645,94 @@ type ListeningPort struct {
 	Program string `json:"program"`
 }
 
+// An app on this server the panel didn't deploy, shown read-only.
+type OtherApp struct {
+	// Branch corresponds to the JSON schema field "branch".
+	Branch *string `json:"branch,omitempty"`
+
+	// The app's folder: where it runs, or its Git checkout above that.
+	Dir string `json:"dir"`
+
+	// Known app files in the folder (package.json, compose.yaml, .git, ...).
+	Files []string `json:"files"`
+
+	// The folder's owner, "" when unknown.
+	Owner string `json:"owner"`
+
+	// Ports corresponds to the JSON schema field "ports".
+	Ports []int `json:"ports"`
+
+	// Git remote origin, with any token or password removed.
+	Repo *string `json:"repo,omitempty"`
+
+	// Empty when nothing runs from the folder.
+	Runs []OtherAppRun `json:"runs"`
+}
+
+type OtherAppRun struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind OtherAppRunKind `json:"kind"`
+
+	// PM2's app name, the Compose project, the systemd unit or the program.
+	Name string `json:"name"`
+
+	// online, running, "2 of 3 running", exited, ...
+	Status string `json:"status"`
+
+	// The account it runs as ("docker" for Compose).
+	User string `json:"user"`
+}
+
+type OtherAppRunKind string
+
+const OtherAppRunKindCompose OtherAppRunKind = "compose"
+const OtherAppRunKindPm2 OtherAppRunKind = "pm2"
+const OtherAppRunKindProcess OtherAppRunKind = "process"
+const OtherAppRunKindService OtherAppRunKind = "service"
+
+type PanelUpdateParams struct {
+	// The release to update to, as published (0.3.0).
+	Version string `json:"version"`
+}
+
+type PanelUpdateResult struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+// One update started from the browser.
+type PanelUpdateRun struct {
+	// The installer's exit code once it ended: 0 updated, anything else failed (and
+	// was rolled back).
+	ExitCode *int `json:"exitCode,omitempty"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// The installer's output (its end, when long).
+	Log string `json:"log"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running bool `json:"running"`
+
+	// StartedAt corresponds to the JSON schema field "startedAt".
+	StartedAt time.Time `json:"startedAt"`
+
+	// To corresponds to the JSON schema field "to".
+	To string `json:"to"`
+}
+
+type PanelUpdateStatusResult struct {
+	// Last corresponds to the JSON schema field "last".
+	Last *PanelUpdateRun `json:"last,omitempty"`
+
+	// The release the helper runs now.
+	Version string `json:"version"`
+}
+
 type RecipeApplyParams struct {
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
@@ -644,6 +815,10 @@ type RecipeGetResult struct {
 
 	// Recipe corresponds to the JSON schema field "recipe".
 	Recipe RecipeDetail `json:"recipe"`
+
+	// How the software is already on the server, when it was set up outside the
+	// panel.
+	SetUp *string `json:"setUp,omitempty"`
 }
 
 type RecipeInput struct {
@@ -766,6 +941,7 @@ const RecipeStepKindCertbotDelete RecipeStepKind = "certbot.delete"
 const RecipeStepKindCertbotRenew RecipeStepKind = "certbot.renew"
 const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
 const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
+const RecipeStepKindDockerSwitch RecipeStepKind = "docker.switch"
 const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
 const RecipeStepKindFileSymlink RecipeStepKind = "file.symlink"
 const RecipeStepKindFileUnlink RecipeStepKind = "file.unlink"
@@ -815,6 +991,10 @@ type RecipeSummary struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// How the software is already on the server, when it was set up outside the panel
+	// (state is then done).
+	SetUp *string `json:"setUp,omitempty"`
 
 	// State corresponds to the JSON schema field "state".
 	State RecipeState `json:"state"`

@@ -87,6 +87,15 @@ type Prober interface {
 	RunAsUser(ctx context.Context, user string, env []string, argv []string, stdin []byte) ([]byte, error)
 	// Listening lists the TCP ports something listens on, with the program.
 	Listening(ctx context.Context) ([]ListeningPort, error)
+	// Processes lists every running process (from /proc), for finding
+	// apps started outside the panel.
+	Processes(ctx context.Context) ([]ProcessInfo, error)
+	// Containers lists Docker's containers, running or not; none without
+	// Docker.
+	Containers(ctx context.Context) ([]ContainerInfo, error)
+	// AppFolderInfo reads what marks a folder as an app's: which known
+	// files it has, and its Git branch and remote.
+	AppFolderInfo(ctx context.Context, dir string) (AppFolder, error)
 }
 
 // ListeningPort is one listening TCP socket.
@@ -94,6 +103,8 @@ type ListeningPort struct {
 	Port    int    `json:"port"`
 	Address string `json:"address"` // "0.0.0.0", "127.0.0.1", "::", ...
 	Program string `json:"program"` // "" when ss didn't say
+	// PIDs hold the socket, to tell which app a port belongs to.
+	PIDs []int `json:"-"`
 }
 
 // CommandError is a command that ran and failed, with what it printed, so

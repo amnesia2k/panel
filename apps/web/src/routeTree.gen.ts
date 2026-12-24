@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppFilesRouteImport } from './routes/_app/files'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as DevComponentsRouteImport } from './routes/dev/components'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
@@ -39,6 +41,16 @@ const GuestRoute = GuestRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFilesRoute = AppFilesRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const GuestLoginRoute = GuestLoginRouteImport.update({
@@ -119,6 +131,8 @@ const AppSitesRenewDomainRoute = AppSitesRenewDomainRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/files': typeof AppFilesRoute
+  '/settings': typeof AppSettingsRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
@@ -137,6 +151,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/files': typeof AppFilesRoute
+  '/settings': typeof AppSettingsRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
@@ -157,6 +173,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/_app/files': typeof AppFilesRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/_guest/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/_app/': typeof AppIndexRoute
@@ -178,6 +196,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/files'
+    | '/settings'
     | '/login'
     | '/dev/components'
     | '/apps/new'
@@ -196,6 +216,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/files'
+    | '/settings'
     | '/login'
     | '/dev/components'
     | '/apps/new'
@@ -215,6 +237,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_guest'
+    | '/_app/files'
+    | '/_app/settings'
     | '/_guest/login'
     | '/dev/components'
     | '/_app/'
@@ -260,6 +284,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/files': {
+      id: '/_app/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof AppFilesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_guest/login': {
@@ -371,6 +409,8 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppFilesRoute: typeof AppFilesRoute
+  AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAppsNewRoute: typeof AppAppsNewRoute
   AppSitesNewRoute: typeof AppSitesNewRoute
@@ -388,6 +428,8 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppFilesRoute: AppFilesRoute,
+  AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAppsNewRoute: AppAppsNewRoute,
   AppSitesNewRoute: AppSitesNewRoute,

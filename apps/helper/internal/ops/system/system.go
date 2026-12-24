@@ -5,7 +5,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"runtime"
 	"slices"
@@ -53,14 +52,19 @@ const rebootDelay = 5
 
 // Reboot schedules a restart in a transient timer, outside the helper's
 // sandbox, so it runs even though the helper is stopped on the way down.
+// Each attempt gets its own unit name and the timer unloads once it fires:
+// with one fixed name, a timer left loaded by an earlier attempt made every
+// later one fail with "already loaded".
 func (s *Service) Reboot(ctx context.Context, _ rpc.Caller, _ NoParams) (protocol.SystemRebootResult, error) {
-	res, err := s.run(ctx, "/usr/bin/systemd-run", "--quiet", "--collect", "--unit=panel-reboot",
-		"--on-active="+strconv.Itoa(rebootDelay), "/usr/bin/systemctl", "reboot")
+	unit := "panel-reboot-" + strconv.FormatInt(time.Now().Unix(), 10)
+	res, err := s.run(ctx, "/usr/bin/systemd-run", "--quiet", "--collect", "--unit="+unit,
+		"--timer-property=RemainAfterElapse=no", "--on-active="+strconv.Itoa(rebootDelay), "/usr/bin/systemctl", "reboot")
 	if err != nil {
-		return protocol.SystemRebootResult{}, err
+		return protocol.SystemRebootResult{}, rpc.Errorf(protocol.RpcErrorCodeConflict, "Couldn't schedule the restart: %v", err)
 	}
 	if res.ExitCode != 0 {
-		return protocol.SystemRebootResult{}, fmt.Errorf("schedule the restart: %s", strings.TrimSpace(string(res.Stderr)))
+		// systemd's own words say why (a shutdown already under way, ...).
+		return protocol.SystemRebootResult{}, rpc.Errorf(protocol.RpcErrorCodeConflict, "Couldn't schedule the restart: %s", strings.TrimSpace(string(res.Stderr)))
 	}
 	return protocol.SystemRebootResult{DelaySeconds: rebootDelay}, nil
 }

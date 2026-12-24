@@ -1,0 +1,11 @@
+id: docker-switch
+title: Switch to Docker's own packages
+description: Replace the distribution's docker.io with Docker Engine and Compose from Docker's repository. Running containers are stopped, Docker is swapped, and the same containers start again. Images, volumes and settings stay.
+group: software
+# Only shown on servers that have docker.io: anywhere else there is nothing
+# to switch.
+listed_when: [docker.io]
+steps:
+  - kind: apt.repo
+    repo: docker
+  - kind: docker.switch

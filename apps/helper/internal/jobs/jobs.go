@@ -387,6 +387,14 @@ func (r *Runner) finish(job *Job, state State, errMsg string) {
 	}
 }
 
+// Busy reports whether a job is running now, so a panel update can wait
+// for it instead of restarting the helper under it.
+func (r *Runner) Busy() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.current != nil && r.current.State == StateRunning
+}
+
 // Get returns a job and its output lines after seq. Jobs from before the
 // helper started come from the journal, without output.
 func (r *Runner) Get(id string, after int) (*Job, []Line, int, bool) {

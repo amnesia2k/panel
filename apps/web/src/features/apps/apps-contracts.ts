@@ -56,6 +56,26 @@ export const listeningPortSchema = z.object({
 export type ListeningPort = z.infer<typeof listeningPortSchema>;
 export const portsListSchema = z.object({ ports: z.array(listeningPortSchema) });
 
+/** An app the panel didn't deploy (OtherApp in packages/protocol), shown read-only. */
+export const otherAppSchema = z.object({
+  dir: z.string(),
+  owner: z.string(),
+  runs: z.array(
+    z.object({
+      kind: z.enum(["pm2", "compose", "service", "process"]),
+      name: z.string(),
+      user: z.string(),
+      status: z.string(),
+    }),
+  ),
+  ports: z.array(z.number().int()),
+  files: z.array(z.string()),
+  repo: z.string().optional(),
+  branch: z.string().optional(),
+});
+export type OtherApp = z.infer<typeof otherAppSchema>;
+export const otherAppsSchema = z.object({ apps: z.array(otherAppSchema) });
+
 export const hostKeySchema = z.object({
   host: z.string(),
   pinned: z.boolean(),

@@ -96,6 +96,7 @@ export const SETUP_SECTIONS: readonly SetupSection[] = [
       { id: "node", need: "optional" },
       { id: "pm2", need: "optional" },
       { id: "docker", need: "optional" },
+      { id: "docker-switch", need: "optional" },
       { id: "docker-access", need: "optional" },
       { id: "python", need: "optional" },
       { id: "go", need: "optional" },

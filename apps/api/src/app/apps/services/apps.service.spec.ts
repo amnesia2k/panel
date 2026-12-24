@@ -18,14 +18,17 @@ describe('AppsService', () => {
   it('passes the caller ticket and the app name to the helper', async () => {
     const helper = new FakeHelper()
       .on('apps.list', () => ({ apps: [] }))
+      .on('apps.others', () => ({ apps: [] }))
       .on('apps.control', () => ({ status: { running: true } as AppStatus }));
     const service = new AppsService(helper);
 
     await service.list('viewer-ticket');
+    await service.others('viewer-ticket');
     await service.control('admin-ticket', 'shop', 'restart');
 
     expect(helper.calls).toEqual([
       { method: 'apps.list', params: {}, ticket: 'viewer-ticket' },
+      { method: 'apps.others', params: {}, ticket: 'viewer-ticket' },
       {
         method: 'apps.control',
         params: { name: 'shop', action: 'restart' },

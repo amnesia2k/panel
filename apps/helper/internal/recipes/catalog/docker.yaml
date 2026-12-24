@@ -2,6 +2,12 @@ id: docker
 title: Docker
 description: Docker Engine and Compose from Docker's own repository, signed with Docker's key (built into the panel and checked).
 group: software
+# Docker in any form counts as set up: Ubuntu's docker.io, Docker's own
+# packages installed by hand, or the snap. Replacing a working Docker would
+# stop every container on the server for nothing.
+set_up_when:
+  packages: [docker-ce, docker.io, moby-engine]
+  units: [snap.docker.dockerd.service]
 inputs:
   - name: log_limits
     label: Cap container logs

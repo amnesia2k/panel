@@ -57,6 +57,7 @@ export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
           key={recipe.data.recipe.id}
           recipe={recipe.data.recipe}
           lastInputs={options.start ? undefined : recipe.data.lastInputs}
+          setUp={recipe.data.setUp}
           options={options}
         />
       ) : null}
@@ -72,10 +73,12 @@ interface PlannedChanges {
 interface RecipeWorkspaceProps {
   recipe: RecipeDetail;
   lastInputs: Record<string, unknown> | undefined;
+  /** Set when the software is already on the server, put there without the panel. */
+  setUp: string | undefined;
   options: RecipeFormOptions;
 }
 
-function RecipeWorkspace({ recipe, lastInputs, options }: RecipeWorkspaceProps) {
+function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspaceProps) {
   const navigate = useNavigate();
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
@@ -156,7 +159,13 @@ function RecipeWorkspace({ recipe, lastInputs, options }: RecipeWorkspaceProps) 
         }
         help={<RecipeGuide recipeId={recipe.id} values={values} />}
       />
-      {options.intro}
+      {setUp ? (
+        <p className="rounded-md bg-signal-soft px-3 py-2 text-sm">
+          <span className="font-medium">Nothing to do here. </span>
+          {setUp} You don't need to apply this recipe.
+        </p>
+      ) : null}
+            {options.intro}
 
       <Panel>
         <PanelHeader title="Settings" />

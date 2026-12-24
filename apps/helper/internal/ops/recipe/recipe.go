@@ -59,6 +59,7 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 	all := s.Catalog.All()
 	summaries := make([]protocol.RecipeSummary, len(all))
 	errs := make([]error, len(all))
+	listed := make([]bool, len(all))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, listWorkers)
 	for i, r := range all {
@@ -66,6 +67,9 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
+			if listed[i], errs[i] = recipes.Listed(ctx, r, probe); !listed[i] || errs[i] != nil {
+				return
+			}
 			summaries[i], errs[i] = summarize(ctx, r, last[r.ID], probe)
 		}()
 	}
@@ -75,7 +79,13 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 			return protocol.RecipeListResult{Recipes: []protocol.RecipeSummary{}}, probeError(err)
 		}
 	}
-	return protocol.RecipeListResult{Recipes: summaries}, nil
+	shown := make([]protocol.RecipeSummary, 0, len(summaries))
+	for i, summary := range summaries {
+		if listed[i] {
+			shown = append(shown, summary)
+		}
+	}
+	return protocol.RecipeListResult{Recipes: shown}, nil
 }
 
 // summarize is one catalog entry with its state.
@@ -86,6 +96,19 @@ func summarize(ctx context.Context, r *recipes.Recipe, applied map[string]any, p
 		// planning would reach out to DNS and Git for nothing.
 		summary.State = protocol.RecipeStateNeedsInput
 		return summary, nil
+	}
+	// Software set up outside the panel is done as it is: planning against
+	// it would only explain why the panel's own install can't go on top.
+	// Once the panel has applied the recipe, its plan is the better judge.
+	if applied == nil {
+		setUp, err := recipes.AlreadySetUp(ctx, r, probe)
+		if err != nil {
+			return summary, err
+		}
+		if setUp != "" {
+			summary.State, summary.SetUp = protocol.RecipeStateDone, &setUp
+			return summary, nil
+		}
 	}
 	state, err := stateOf(ctx, r, applied, probe)
 	var blocked *recipes.BlockedError
@@ -112,6 +135,15 @@ func stateOf(ctx context.Context, r *recipes.Recipe, applied map[string]any, pro
 		}
 		// The recipe changed in an update and the old inputs no longer
 		// fit: judge it by the defaults instead.
+	}
+	if r.DoneWithAdmin {
+		admins, err := probe.AdminUsers(ctx)
+		if err != nil {
+			return "", err
+		}
+		if len(admins) > 0 {
+			return protocol.RecipeStateDone, nil
+		}
 	}
 	for _, in := range r.Inputs {
 		// A password or key left empty means "not given", which is allowed.
@@ -140,7 +172,7 @@ func (s *Service) lastInputs() map[string]map[string]any {
 }
 
 // Get returns one recipe's form.
-func (s *Service) Get(_ context.Context, _ rpc.Caller, p protocol.RecipeGetParams) (protocol.RecipeGetResult, error) {
+func (s *Service) Get(ctx context.Context, _ rpc.Caller, p protocol.RecipeGetParams) (protocol.RecipeGetResult, error) {
 	r, ok := s.Catalog.Get(p.ID)
 	if !ok {
 		return protocol.RecipeGetResult{}, notFound()
@@ -155,7 +187,17 @@ func (s *Service) Get(_ context.Context, _ rpc.Caller, p protocol.RecipeGetParam
 			Default: in.Default, Options: in.Options, Min: in.Min, Max: in.Max,
 		})
 	}
-	return protocol.RecipeGetResult{Recipe: detail, LastInputs: s.lastInputs()[r.ID]}, nil
+	out := protocol.RecipeGetResult{Recipe: detail, LastInputs: s.lastInputs()[r.ID]}
+	if out.LastInputs == nil {
+		setUp, err := recipes.AlreadySetUp(ctx, r, s.Probe)
+		if err != nil {
+			return out, err
+		}
+		if setUp != "" {
+			out.SetUp = &setUp
+		}
+	}
+	return out, nil
 }
 
 // Plan works out what applying a recipe with the given inputs would change.

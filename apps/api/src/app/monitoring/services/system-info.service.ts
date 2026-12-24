@@ -1,9 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { arch, cpus, hostname, release } from 'node:os';
-import type {
-  SystemInfoResult,
-  SystemRebootResult,
-} from '@panel/protocol';
+import type { SystemInfoResult, SystemRebootResult } from '@panel/protocol';
+import { toHttpException } from '../../../common/helper/helper-error.mapper';
 import {
   HELPER_RPC,
   type HelperRpc,
@@ -89,9 +87,13 @@ export class SystemInfoService {
    * the reboot notice goes once the server is back.
    */
   async reboot(ticket: string): Promise<SystemRebootResult> {
-    const result = await this.helper.call('system.reboot', {}, ticket);
-    this.cached = undefined;
-    return result;
+    try {
+      const result = await this.helper.call('system.reboot', {}, ticket);
+      this.cached = undefined;
+      return result;
+    } catch (error: unknown) {
+      throw toHttpException(error);
+    }
   }
 
   private async staticInfo(ticket: string): Promise<SystemInfoResult> {

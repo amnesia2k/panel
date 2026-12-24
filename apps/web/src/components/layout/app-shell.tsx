@@ -4,6 +4,7 @@ import { useState } from "react";
 import { SetupBanner } from "@/features/auth/components/setup-banner";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
+import { UpdateBadge } from "@/features/settings/components/update-badge";
 import { SITE } from "@/lib/site";
 import { AppSidebar } from "./app-sidebar";
 import { MobileNav } from "./mobile-nav";
@@ -40,6 +41,7 @@ export function AppShell() {
             </span>
           ) : null}
           <div className="ml-auto flex items-center gap-1.5">
+            <UpdateBadge />
             <ThemeToggle />
             <UserMenu onLoggedOut={() => void navigate({ to: "/login", replace: true })} />
           </div>

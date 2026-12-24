@@ -45,6 +45,8 @@ export const recipeSummarySchema = z.object({
   state: z.enum(RECIPE_STATES),
   /** Why the recipe can't run here yet, when state is blocked. */
   blocked: z.string().optional(),
+  /** How the software got here without the panel; state is done then. */
+  setUp: z.string().optional(),
 });
 export type RecipeSummary = z.infer<typeof recipeSummarySchema>;
 
@@ -130,6 +132,8 @@ export const recipeResultSchema = z.object({
   recipe: recipeDetailSchema,
   /** What the last successful job used; the form starts from it. */
   lastInputs: z.record(z.string(), z.unknown()).optional(),
+  /** How the software got here without the panel, if it did. */
+  setUp: z.string().optional(),
 });
 export type RecipeWithLastInputs = z.infer<typeof recipeResultSchema>;
 export const jobResultSchema = z.object({ job: jobSchema });

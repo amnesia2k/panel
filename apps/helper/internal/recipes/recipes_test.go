@@ -177,7 +177,7 @@ func TestPlanChoicesPackagesAndTimezone(t *testing.T) {
 	ess, _ := c.Get("essentials")
 	m := emptyMachine()
 	m.packages["git"] = true
-	plan, err := MakePlan(context.Background(), ess, map[string]any{"extras": []any{"jq", "tmux"}}, m)
+	plan, err := MakePlan(context.Background(), ess, map[string]any{"extras": []any{"jq", "tmux", "neovim"}}, m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestPlanChoicesPackagesAndTimezone(t *testing.T) {
 	for _, ch := range plan.Changes {
 		got = append(got, ch.Packages...)
 	}
-	if strings.Join(got, ",") != "ca-certificates,curl,unzip,jq,tmux" {
+	if strings.Join(got, ",") != "ca-certificates,curl,unzip,jq,tmux,neovim" {
 		t.Fatalf("packages %v", got)
 	}
 
