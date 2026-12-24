@@ -36,3 +36,17 @@ func (s *Service) Others(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (pro
 	}
 	return out, nil
 }
+
+// Accounts lists the people's accounts an app can run as, for the new-app
+// form's choice: typing a name invited typos and guesses like "root".
+func (s *Service) Accounts(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (protocol.AppsAccountsResult, error) {
+	out := protocol.AppsAccountsResult{Accounts: []protocol.AppAccount{}}
+	people, err := s.Probe.People(ctx)
+	if err != nil {
+		return out, internal("Couldn't read the server's accounts", err)
+	}
+	for _, p := range people {
+		out.Accounts = append(out.Accounts, protocol.AppAccount{Name: p.Name, Admin: p.Admin})
+	}
+	return out, nil
+}

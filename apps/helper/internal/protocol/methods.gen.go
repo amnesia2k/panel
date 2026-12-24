@@ -28,6 +28,7 @@ const (
 	MethodAppsInspect       = "apps.inspect"
 	MethodAppsList          = "apps.list"
 	MethodAppsOthers        = "apps.others"
+	MethodAppsAccounts      = "apps.accounts"
 	MethodFilesList         = "files.list"
 	MethodFilesRead         = "files.read"
 	MethodPanelUpdate       = "panel.update"
@@ -83,6 +84,7 @@ var Methods = map[string]MethodMeta{
 	MethodAppsInspect:       {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodAppsList:          {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAppsOthers:        {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAppsAccounts:      {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodFilesList:         {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodFilesRead:         {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodPanelUpdate:       {Role: RoleAdmin, Destructive: true, Setup: false},

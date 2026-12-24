@@ -96,9 +96,18 @@ type Prober interface {
 	// AppFolderInfo reads what marks a folder as an app's: which known
 	// files it has, and its Git branch and remote.
 	AppFolderInfo(ctx context.Context, dir string) (AppFolder, error)
+	// People lists the accounts that belong to people (UID 1000 to
+	// 59999, not root or a service), sorted, admins marked.
+	People(ctx context.Context) ([]Person, error)
 }
 
 // ListeningPort is one listening TCP socket.
+// Person is an account a person logs in with.
+type Person struct {
+	Name  string
+	Admin bool
+}
+
 type ListeningPort struct {
 	Port    int    `json:"port"`
 	Address string `json:"address"` // "0.0.0.0", "127.0.0.1", "::", ...

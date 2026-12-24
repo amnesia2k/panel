@@ -785,6 +785,20 @@ export interface OtherApp {
   branch?: string;
 }
 
+export interface AppsAccountsParams {}
+
+export interface AppAccount {
+  name: string;
+  /**
+   * In an admin group (sudo, admin or wheel).
+   */
+  admin: boolean;
+}
+
+export interface AppsAccountsResult {
+  accounts: AppAccount[];
+}
+
 export interface AppsOthersParams {}
 
 export interface AppsOthersResult {
@@ -998,6 +1012,7 @@ export interface RpcMethods {
   "apps.inspect": { params: AppsInspectParams; result: AppsInspectResult };
   "apps.list": { params: AppsListParams; result: AppsListResult };
   "apps.others": { params: AppsOthersParams; result: AppsOthersResult };
+  "apps.accounts": { params: AppsAccountsParams; result: AppsAccountsResult };
   "files.list": { params: FilesListParams; result: FilesListResult };
   "files.read": { params: FilesReadParams; result: FilesReadResult };
   "panel.update": { params: PanelUpdateParams; result: PanelUpdateResult };
@@ -1037,6 +1052,7 @@ export const METHODS = {
   "apps.inspect": { role: "admin", destructive: false, setup: false },
   "apps.list": { role: "viewer", destructive: false, setup: false },
   "apps.others": { role: "viewer", destructive: false, setup: false },
+  "apps.accounts": { role: "admin", destructive: false, setup: false },
   "files.list": { role: "admin", destructive: false, setup: false },
   "files.read": { role: "admin", destructive: false, setup: false },
   "panel.update": { role: "admin", destructive: true, setup: false },

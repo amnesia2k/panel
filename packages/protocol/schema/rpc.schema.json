@@ -1711,6 +1711,29 @@
         "branch": { "type": "string" }
       }
     },
+    "AppsAccountsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "AppAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "admin"],
+      "properties": {
+        "name": { "type": "string" },
+        "admin": { "type": "boolean", "description": "In an admin group (sudo, admin or wheel)." }
+      }
+    },
+    "AppsAccountsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accounts"],
+      "properties": {
+        "accounts": { "type": "array", "items": { "$ref": "#/$defs/AppAccount" } }
+      }
+    },
     "AppsOthersParams": {
       "type": "object",
       "additionalProperties": false,

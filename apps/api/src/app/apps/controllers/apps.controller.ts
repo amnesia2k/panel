@@ -49,6 +49,17 @@ export class AppsController {
     return this.apps.others(ticket);
   }
 
+  /**
+   * The people's accounts an app can run as, admins marked, for the new-app
+   * form's choice. Before the :name routes, like others.
+   */
+  @Get('accounts')
+  @MinRole('admin')
+  @ResponseMessage('Accounts retrieved')
+  accounts(@CurrentSession('helperTicket') ticket: string) {
+    return this.apps.accounts(ticket);
+  }
+
   /** Read-only: a shallow look at the repository to fill the form. */
   @Post('inspect')
   @MinRole('admin')

@@ -25,12 +25,19 @@ import {
   type Inspection,
   type OtherApp,
   type ListeningPort,
+  appAccountsSchema,
+  type AppAccount,
 } from "./apps-contracts";
 
 const appPath = (name: string) => `/apps/${encodeURIComponent(name)}`;
 
 export async function listApps(signal?: AbortSignal): Promise<AppEntry[]> {
   return (await requestData(api.get<unknown>("/apps", { signal }), appsListSchema)).apps;
+}
+
+/** The people's accounts an app can run as, admins marked. */
+export async function listAccounts(signal?: AbortSignal): Promise<AppAccount[]> {
+  return (await requestData(api.get<unknown>("/apps/accounts", { signal }), appAccountsSchema)).accounts;
 }
 
 /** Read-only: apps started outside the panel and every folder in /var/www and /srv. */

@@ -108,3 +108,6 @@ func (BaseProber) Containers(context.Context) ([]ContainerInfo, error) { return 
 
 // AppFolderInfo: an empty folder.
 func (BaseProber) AppFolderInfo(context.Context, string) (AppFolder, error) { return AppFolder{}, nil }
+
+// People: nobody.
+func (BaseProber) People(context.Context) ([]Person, error) { return nil, nil }

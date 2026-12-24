@@ -44,6 +44,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodAppsInspect, s.Inspect)
 	rpc.Register(srv, protocol.MethodAppsList, s.List)
 	rpc.Register(srv, protocol.MethodAppsOthers, s.Others)
+	rpc.Register(srv, protocol.MethodAppsAccounts, s.Accounts)
 	rpc.Register(srv, protocol.MethodAppsLogs, s.Logs)
 	rpc.Register(srv, protocol.MethodAppsControl, s.Control)
 	rpc.Register(srv, protocol.MethodAppsEnvGet, s.EnvGet)

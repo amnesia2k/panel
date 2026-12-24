@@ -169,6 +169,13 @@
       "destructive": false,
       "setup": false
     },
+    "apps.accounts": {
+      "params": "AppsAccountsParams",
+      "result": "AppsAccountsResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
     "files.list": {
       "params": "FilesListParams",
       "result": "FilesListResult",

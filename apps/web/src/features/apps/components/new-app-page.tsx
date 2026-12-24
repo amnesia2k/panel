@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -12,6 +13,10 @@ import { GitAccessStep } from "./git-access-step";
 import { InspectionNotes } from "./inspection-notes";
 import { NewAppGuide } from "./app-guides";
 import { ListeningPorts } from "./listening-ports";
+import { RunAsField } from "./run-as-field";
+import { accountsQueryOptions } from "../apps-hooks";
+import { defaultAccount } from "../default-account";
+import { useSession } from "@/features/auth/auth-hooks";
 import { PageHeader } from "@/components/layout/page-header";
 
 /** The same rules the helper checks, so a typo is caught before any call. */
@@ -114,7 +119,11 @@ interface SourceFormProps {
 
 function SourceForm({ done, onDone, onEdit }: SourceFormProps) {
   const [name, setName] = useState(done?.app ?? "");
-  const [user, setUser] = useState(done?.user ?? "");
+  const [picked, setUser] = useState(done?.user ?? "");
+  const accounts = useQuery(accountsQueryOptions());
+  const session = useSession();
+  // Until one is picked, the form shows (and submits) the default account.
+  const user = picked || defaultAccount(accounts.data, session.data?.user);
   const [repo, setRepo] = useState(done?.repo ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -142,18 +151,7 @@ function SourceForm({ done, onDone, onEdit }: SourceFormProps) {
         error={errors.name}
         onChange={(event) => setName(event.target.value.trim())}
       />
-      <TextField
-        label="Runs as"
-        className="max-w-sm font-mono"
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        value={user}
-        disabled={done !== undefined}
-        hint="The account that owns the files and runs the app, like the admin account you made in Server setup."
-        error={errors.user}
-        onChange={(event) => setUser(event.target.value.trim())}
-      />
+      <RunAsField value={user} onChange={setUser} disabled={done !== undefined} error={errors.user} />
       <TextField
         label="Repository"
         className="max-w-xl font-mono"

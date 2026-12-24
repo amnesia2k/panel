@@ -4,6 +4,14 @@ package protocol
 
 import "time"
 
+type AppAccount struct {
+	// In an admin group (sudo, admin or wheel).
+	Admin bool `json:"admin"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
 type AppEntry struct {
 	// Commit corresponds to the JSON schema field "commit".
 	Commit string `json:"commit"`
@@ -94,6 +102,11 @@ type AppStatus struct {
 
 	// Running corresponds to the JSON schema field "running".
 	Running bool `json:"running"`
+}
+
+type AppsAccountsResult struct {
+	// Accounts corresponds to the JSON schema field "accounts".
+	Accounts []AppAccount `json:"accounts"`
 }
 
 type AppsControlParams struct {
