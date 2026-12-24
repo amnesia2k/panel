@@ -7,6 +7,8 @@ import { AppsModule } from './app/apps/apps.module';
 import { FilesModule } from './app/files/files.module';
 import { ServicesModule } from './app/services/services.module';
 import { DockerModule } from './app/docker/docker.module';
+import { LogsModule } from './app/logs/logs.module';
+import { FirewallModule } from './app/firewall/firewall.module';
 import { UpdatesModule } from './app/updates/updates.module';
 import { SitesModule } from './app/sites/sites.module';
 import { AppController } from './app.controller';
@@ -35,6 +37,8 @@ export class AppModule {
         FilesModule,
         ServicesModule,
         DockerModule,
+        LogsModule,
+        FirewallModule,
         UpdatesModule,
       ],
       controllers: [AppController],

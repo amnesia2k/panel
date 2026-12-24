@@ -17,3 +17,6 @@ func (*Root) List(string, int) ([]Entry, bool, error) { return nil, false, ErrUn
 
 // Read always fails off Linux.
 func (*Root) Read(string, int64) ([]byte, int64, error) { return nil, 0, ErrUnsupported }
+
+// ReadTail always fails off Linux.
+func (*Root) ReadTail(string, int64) ([]byte, int64, error) { return nil, 0, ErrUnsupported }

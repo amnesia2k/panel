@@ -355,6 +355,20 @@ type AuthStatusResult struct {
 	SetupMode bool `json:"setupMode"`
 }
 
+type CronJob struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// The five time fields, or @daily and the like.
+	Schedule string `json:"schedule"`
+
+	// The file it is in.
+	Source string `json:"source"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
 type DockerContainer struct {
 	// Unix seconds.
 	Created int `json:"created"`
@@ -613,6 +627,76 @@ type FilesReadResult struct {
 	Truncated bool `json:"truncated"`
 }
 
+type FirewallRule struct {
+	// ALLOW IN, DENY IN, LIMIT IN, REJECT IN, or with OUT.
+	Action string `json:"action"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// Number corresponds to the JSON schema field "number".
+	Number int `json:"number"`
+
+	// It lets SSH in; deleting the last such rule is refused.
+	Ssh *bool `json:"ssh,omitempty"`
+
+	// To corresponds to the JSON schema field "to".
+	To string `json:"to"`
+
+	// V6 corresponds to the JSON schema field "v6".
+	V6 bool `json:"v6"`
+}
+
+type FirewallRuleAddParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action FirewallRuleAddParamsAction `json:"action"`
+
+	// Only from this address or CIDR; absent for anywhere.
+	From *string `json:"from,omitempty"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port int `json:"port"`
+
+	// Proto corresponds to the JSON schema field "proto".
+	Proto FirewallRuleAddParamsProto `json:"proto"`
+}
+
+type FirewallRuleAddParamsAction string
+
+const FirewallRuleAddParamsActionAllow FirewallRuleAddParamsAction = "allow"
+const FirewallRuleAddParamsActionDeny FirewallRuleAddParamsAction = "deny"
+const FirewallRuleAddParamsActionLimit FirewallRuleAddParamsAction = "limit"
+
+type FirewallRuleAddParamsProto string
+
+const FirewallRuleAddParamsProtoAny FirewallRuleAddParamsProto = "any"
+const FirewallRuleAddParamsProtoTcp FirewallRuleAddParamsProto = "tcp"
+const FirewallRuleAddParamsProtoUdp FirewallRuleAddParamsProto = "udp"
+
+type FirewallRuleDeleteParams struct {
+	// Number corresponds to the JSON schema field "number".
+	Number int `json:"number"`
+}
+
+type FirewallRulesChangeResult struct {
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []FirewallRule `json:"rules"`
+}
+
+type FirewallRulesResult struct {
+	// Active corresponds to the JSON schema field "active".
+	Active bool `json:"active"`
+
+	// Installed corresponds to the JSON schema field "installed".
+	Installed bool `json:"installed"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []FirewallRule `json:"rules"`
+
+	// SshPorts corresponds to the JSON schema field "sshPorts".
+	SshPorts []int `json:"sshPorts"`
+}
+
 type GitAccessParams struct {
 	// App corresponds to the JSON schema field "app".
 	App string `json:"app"`
@@ -827,6 +911,20 @@ type JobUndoResult struct {
 	Job Job `json:"job"`
 }
 
+type JournalEntry struct {
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+
+	// 0 emergency to 7 debug.
+	Priority int `json:"priority"`
+
+	// RFC 3339, UTC.
+	Time string `json:"time"`
+
+	// The systemd unit, or the program's name when it has none.
+	Unit string `json:"unit"`
+}
+
 type ListeningPort struct {
 	// Address corresponds to the JSON schema field "address".
 	Address string `json:"address"`
@@ -836,6 +934,88 @@ type ListeningPort struct {
 
 	// The program's name, "" when unknown.
 	Program string `json:"program"`
+}
+
+type LogFile struct {
+	// Group corresponds to the JSON schema field "group".
+	Group LogFileGroup `json:"group"`
+
+	// RFC 3339.
+	Modified string `json:"modified"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
+type LogFileGroup string
+
+const LogFileGroupNginx LogFileGroup = "nginx"
+const LogFileGroupOther LogFileGroup = "other"
+const LogFileGroupPm2 LogFileGroup = "pm2"
+const LogFileGroupSystem LogFileGroup = "system"
+
+type LogsFileParams struct {
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type LogsFileResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// The file is bigger than what was read (the newest 2 MB).
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+type LogsFilesResult struct {
+	// Files corresponds to the JSON schema field "files".
+	Files []LogFile `json:"files"`
+}
+
+type LogsJournalParams struct {
+	// A cursor from an earlier answer: only newer lines, for following.
+	After *string `json:"after,omitempty"`
+
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+
+	// Only this severity and worse: 3 is errors, 4 warnings, 6 info.
+	Priority *int `json:"priority,omitempty"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *LogsJournalParamsSince `json:"since,omitempty"`
+
+	// Only this unit's lines (nginx or nginx.service).
+	Unit *string `json:"unit,omitempty"`
+}
+
+type LogsJournalParamsSince string
+
+const LogsJournalParamsSinceA15M LogsJournalParamsSince = "15m"
+const LogsJournalParamsSinceA1H LogsJournalParamsSince = "1h"
+const LogsJournalParamsSinceA24H LogsJournalParamsSince = "24h"
+const LogsJournalParamsSinceA6H LogsJournalParamsSince = "6h"
+const LogsJournalParamsSinceA7D LogsJournalParamsSince = "7d"
+const LogsJournalParamsSinceBoot LogsJournalParamsSince = "boot"
+
+type LogsJournalResult struct {
+	// Pass as after to get only what came next.
+	Cursor *string `json:"cursor,omitempty"`
+
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []JournalEntry `json:"entries"`
 }
 
 // An app on this server the panel didn't deploy, shown read-only.
@@ -1511,4 +1691,26 @@ type SystemPortsResult struct {
 type SystemRebootResult struct {
 	// The restart starts this many seconds after the answer.
 	DelaySeconds int `json:"delaySeconds"`
+}
+
+type SystemSchedulesResult struct {
+	// Cron corresponds to the JSON schema field "cron".
+	Cron []CronJob `json:"cron"`
+
+	// Timers corresponds to the JSON schema field "timers".
+	Timers []SystemTimer `json:"timers"`
+}
+
+type SystemTimer struct {
+	// The service it starts.
+	Activates string `json:"activates"`
+
+	// RFC 3339; absent when it never ran.
+	Last *string `json:"last,omitempty"`
+
+	// RFC 3339; absent when it won't run again.
+	Next *string `json:"next,omitempty"`
+
+	// Unit corresponds to the JSON schema field "unit".
+	Unit string `json:"unit"`
 }

@@ -26,6 +26,8 @@ import (
 	"panel/helper/internal/ops/apps"
 	"panel/helper/internal/ops/docker"
 	"panel/helper/internal/ops/files"
+	"panel/helper/internal/ops/firewall"
+	"panel/helper/internal/ops/logs"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/services"
@@ -168,6 +170,8 @@ func run() error {
 	(&files.Service{Probe: recipeService.Probe}).Register(srv)
 	services.New(auditLog.Record).Register(srv)
 	docker.New(auditLog.Record).Register(srv)
+	logs.New().Register(srv)
+	firewall.New(recipeService.Probe.SSHPorts, auditLog.Record).Register(srv)
 	(&update.Service{
 		Version: version, StateDir: *stateDir, OptDir: "/opt/panel", Busy: recipeService.Jobs.Busy,
 		Run: func(ctx context.Context, path string, args ...string) (execx.Result, error) {

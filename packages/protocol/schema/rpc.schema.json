@@ -2573,6 +2573,402 @@
       "additionalProperties": false,
       "required": [],
       "properties": {}
+    },
+    "LogsJournalParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lines"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_@:.\\\\][A-Za-z0-9_@:.\\\\-]{0,250}$",
+          "description": "Only this unit's lines (nginx or nginx.service)."
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Only this severity and worse: 3 is errors, 4 warnings, 6 info."
+        },
+        "since": {
+          "type": "string",
+          "enum": [
+            "15m",
+            "1h",
+            "6h",
+            "24h",
+            "7d",
+            "boot"
+          ]
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "A cursor from an earlier answer: only newer lines, for following."
+        }
+      }
+    },
+    "JournalEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "time",
+        "unit",
+        "priority",
+        "message"
+      ],
+      "properties": {
+        "time": {
+          "type": "string",
+          "description": "RFC 3339, UTC."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The systemd unit, or the program's name when it has none."
+        },
+        "priority": {
+          "type": "integer",
+          "description": "0 emergency to 7 debug."
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "LogsJournalResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JournalEntry"
+          }
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Pass as after to get only what came next."
+        }
+      }
+    },
+    "LogsFilesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "LogFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "size",
+        "modified",
+        "group"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "modified": {
+          "type": "string",
+          "description": "RFC 3339."
+        },
+        "group": {
+          "type": "string",
+          "enum": [
+            "system",
+            "nginx",
+            "pm2",
+            "other"
+          ]
+        }
+      }
+    },
+    "LogsFilesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "files"
+      ],
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LogFile"
+          }
+        }
+      }
+    },
+    "LogsFileParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "lines"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        }
+      }
+    },
+    "LogsFileResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "size",
+        "text"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "The file is bigger than what was read (the newest 2 MB)."
+        }
+      }
+    },
+    "SystemSchedulesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "SystemTimer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "activates"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "activates": {
+          "type": "string",
+          "description": "The service it starts."
+        },
+        "next": {
+          "type": "string",
+          "description": "RFC 3339; absent when it won't run again."
+        },
+        "last": {
+          "type": "string",
+          "description": "RFC 3339; absent when it never ran."
+        }
+      }
+    },
+    "CronJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "user",
+        "schedule",
+        "command"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "The file it is in."
+        },
+        "user": {
+          "type": "string"
+        },
+        "schedule": {
+          "type": "string",
+          "description": "The five time fields, or @daily and the like."
+        },
+        "command": {
+          "type": "string"
+        }
+      }
+    },
+    "SystemSchedulesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timers",
+        "cron"
+      ],
+      "properties": {
+        "timers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SystemTimer"
+          }
+        },
+        "cron": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CronJob"
+          }
+        }
+      }
+    },
+    "FirewallRulesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "FirewallRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "to",
+        "action",
+        "from",
+        "v6"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "to": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "description": "ALLOW IN, DENY IN, LIMIT IN, REJECT IN, or with OUT."
+        },
+        "from": {
+          "type": "string"
+        },
+        "v6": {
+          "type": "boolean"
+        },
+        "ssh": {
+          "type": "boolean",
+          "description": "It lets SSH in; deleting the last such rule is refused."
+        }
+      }
+    },
+    "FirewallRulesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "installed",
+        "active",
+        "rules",
+        "sshPorts"
+      ],
+      "properties": {
+        "installed": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FirewallRule"
+          }
+        },
+        "sshPorts": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "FirewallRuleAddParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "port",
+        "proto"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny",
+            "limit"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "proto": {
+          "type": "string",
+          "enum": [
+            "tcp",
+            "udp",
+            "any"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Only from this address or CIDR; absent for anywhere."
+        }
+      }
+    },
+    "FirewallRuleDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        }
+      }
+    },
+    "FirewallRulesChangeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rules"
+      ],
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FirewallRule"
+          }
+        }
+      }
     }
   }
 }

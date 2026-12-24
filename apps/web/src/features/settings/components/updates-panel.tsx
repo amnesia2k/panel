@@ -1,3 +1,4 @@
+import { ReleaseNotesView } from "./release-notes-view";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,7 @@ export function UpdatesPanel() {
             {overview.data.available && overview.data.latest?.notes ? (
               <details>
                 <summary className="cursor-pointer text-muted-foreground">What's new in {overview.data.latest.version}</summary>
-                <p className="mt-2 whitespace-pre-wrap rounded-md border border-border bg-surface p-3">{overview.data.latest.notes}</p>
+                <ReleaseNotesView text={overview.data.latest.notes} />
               </details>
             ) : null}
           </>

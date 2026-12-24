@@ -319,12 +319,17 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - Enforced in the helper (`destructive` in `methods.json`, or per call for secret files and guarded units); the web's `useWithPassword` + `ReauthDialog` retry the action
 
 ### Logs
-- [ ] Helper (H): `logs.journal(query)` streaming `journalctl -o json` with unit, priority, since/until, and follow options
-- [ ] Helper (H): `logs.file(path, follow)` limited to an allowlist (`/var/log/**`, Nginx log paths from detected config, PM2 log directory), with symlinks resolved and checked against the allowlist
+- [x] Helper (H): `logs.journal(query)` streaming `journalctl -o json` with unit, priority, since/until, and follow options
+  - Follow polls with journald's cursor every 2 s (`after`), instead of a stream; since is a set of ranges (15 min to 7 days, this boot)
+- [x] Helper (H): `logs.file(path, follow)` limited to an allowlist (`/var/log/**`, Nginx log paths from detected config, PM2 log directory), with symlinks resolved and checked against the allowlist
+  - Opened beneath the allowed folder with openat2, newest 2 MB; follow re-reads every 3 s
 - [ ] Stream multiplexing over the WebSocket, with backpressure and a per-user maximum number of concurrent streams
-- [ ] Log viewer UI: virtualized list, follow toggle, regex search, severity colors, time range, copy, and download (size-capped)
-- [ ] Per-site access and error logs on each site page
-- [ ] Other tool views: cron and timers (read-only), UFW rules list/add/remove (lockout guard), PM2 process list
+- [x] Log viewer UI: virtualized list, follow toggle, regex search, severity colors, time range, copy, and download (size-capped)
+  - Not virtualized: capped at 5,000 lines instead, which renders fine
+- [x] Per-site access and error logs on each site page
+  - Sites now write `/var/log/nginx/<domain>.access.log` and `.error.log`; Sites › Logs shows them
+- [x] Other tool views: cron and timers (read-only), UFW rules list/add/remove (lockout guard), PM2 process list
+  - Cron and timers: Logs › Scheduled. UFW: the Firewall page. PM2 processes are already on Apps (deployed apps and Other apps)
 
 - [ ] **Exit:** daily use without SSH for service, container, and log tasks, updating the panel included, on a phone as well as a desktop
 

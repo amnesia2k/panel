@@ -187,6 +187,34 @@ anything privileged. Every change is written to the helper's audit log.
 | POST | `/api/v1/docker/containers/:id/control` | admin; `remove` needs the password within 5 min (1006) | `{ action: start \| stop \| restart \| remove }` | `null`. Stop gives the container 10 seconds. Remove keeps volumes and is refused (409) for a running container |
 | DELETE | `/api/v1/docker/images/:id` | admin, password within 5 min (1006) | | `null`. Refused (409) while a container uses the image |
 
+### Logs
+
+The journal, log files and scheduled jobs (Phase 5), admin only: logs and
+crontabs can hold secrets. Files open only beneath `/var/log`,
+`/root/.pm2/logs` and `/home/<user>/.pm2/logs`, with `openat2(RESOLVE_BENEATH)`,
+so a link can't lead elsewhere (403).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/logs/journal` | admin | `lines` (1 to 5000, default 300), `unit?`, `priority?` (0 to 7: that level and worse), `since?` (`15m`, `1h`, `6h`, `24h`, `7d`, `boot`), `after?` (a cursor) | `{ entries: [{ time, unit, priority, message }], cursor? }`, oldest first. Pass `cursor` back as `after` to get only newer lines (following); with nothing new the same cursor comes back |
+| GET | `/api/v1/logs/files` | admin | | `{ files: [{ path, size, modified, group: system \| nginx \| pm2 \| other }] }`, newest change first, at most 2,000. Compressed rotations and binary login records are left out |
+| GET | `/api/v1/logs/file` | admin | `path`, `lines` (1 to 5000, default 300) | `{ path, size, text, truncated? }`: the newest lines, read from at most the last 2 MB. 404 for a missing file |
+| GET | `/api/v1/logs/schedules` | admin | | `{ timers: [{ unit, activates, next?, last? }], cron: [{ source, user, schedule, command }] }` from `systemctl list-timers`, `/etc/crontab`, `/etc/cron.d` and `/var/spool/cron/crontabs` |
+
+Each site's Nginx logs go to `/var/log/nginx/<domain>.access.log` and
+`.error.log` (sites saved before v0.6 use the shared files until applied again).
+
+### Firewall
+
+UFW's rules (Phase 5). The helper refuses (409) deleting the last rule that
+lets SSH in (per IP version) and denying an SSH port. Changes are audited.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/firewall/rules` | viewer | | `{ installed, active, rules: [{ number, to, action, from, v6, ssh? }], sshPorts }` from `ufw status numbered`; `ssh` marks rules that let SSH in |
+| POST | `/api/v1/firewall/rules` | admin, password within 5 min (1006) | `{ action: allow \| deny \| limit, port, proto: tcp \| udp \| any, from? }` (`from`: an address or CIDR) | `{ rules }` after the change |
+| DELETE | `/api/v1/firewall/rules/:number` | admin, password within 5 min (1006) | | `{ rules }` after the change; 404 for a number that no longer exists |
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for

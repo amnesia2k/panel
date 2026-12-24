@@ -301,6 +301,55 @@
       "role": "admin",
       "destructive": true,
       "setup": false
+    },
+    "logs.journal": {
+      "params": "LogsJournalParams",
+      "result": "LogsJournalResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "logs.files": {
+      "params": "LogsFilesParams",
+      "result": "LogsFilesResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "logs.file": {
+      "params": "LogsFileParams",
+      "result": "LogsFileResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "system.schedules": {
+      "params": "SystemSchedulesParams",
+      "result": "SystemSchedulesResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "firewall.rules": {
+      "params": "FirewallRulesParams",
+      "result": "FirewallRulesResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "firewall.ruleAdd": {
+      "params": "FirewallRuleAddParams",
+      "result": "FirewallRulesChangeResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "firewall.ruleDelete": {
+      "params": "FirewallRuleDeleteParams",
+      "result": "FirewallRulesChangeResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
     }
   }
 }

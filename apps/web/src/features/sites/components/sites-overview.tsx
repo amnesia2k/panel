@@ -113,9 +113,12 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
         {describeUpstream(site)}
       </p>
       {isAdmin ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to="/sites/edit/$domain" params={{ domain: s.domain }} className={linkButton}>
             Edit
+          </Link>
+          <Link to="/sites/logs/$domain" params={{ domain: s.domain }} className={linkButton}>
+            Logs
           </Link>
           {s.https && site.certificate ? (
             <Link to="/sites/renew/$domain" params={{ domain: s.domain }} className={linkButton}>

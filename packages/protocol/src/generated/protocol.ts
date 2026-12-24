@@ -1193,6 +1193,156 @@ export interface DockerImageRemoveParams {
 
 export interface DockerImageRemoveResult {}
 
+export interface LogsJournalParams {
+  /**
+   * Only this unit's lines (nginx or nginx.service).
+   */
+  unit?: string;
+  /**
+   * Only this severity and worse: 3 is errors, 4 warnings, 6 info.
+   */
+  priority?: number;
+  since?: "15m" | "1h" | "6h" | "24h" | "7d" | "boot";
+  lines: number;
+  /**
+   * A cursor from an earlier answer: only newer lines, for following.
+   */
+  after?: string;
+}
+
+export interface JournalEntry {
+  /**
+   * RFC 3339, UTC.
+   */
+  time: string;
+  /**
+   * The systemd unit, or the program's name when it has none.
+   */
+  unit: string;
+  /**
+   * 0 emergency to 7 debug.
+   */
+  priority: number;
+  message: string;
+}
+
+export interface LogsJournalResult {
+  entries: JournalEntry[];
+  /**
+   * Pass as after to get only what came next.
+   */
+  cursor?: string;
+}
+
+export interface LogsFilesParams {}
+
+export interface LogFile {
+  path: string;
+  size: number;
+  /**
+   * RFC 3339.
+   */
+  modified: string;
+  group: "system" | "nginx" | "pm2" | "other";
+}
+
+export interface LogsFilesResult {
+  files: LogFile[];
+}
+
+export interface LogsFileParams {
+  path: string;
+  lines: number;
+}
+
+export interface LogsFileResult {
+  path: string;
+  size: number;
+  text: string;
+  /**
+   * The file is bigger than what was read (the newest 2 MB).
+   */
+  truncated?: boolean;
+}
+
+export interface SystemSchedulesParams {}
+
+export interface SystemTimer {
+  unit: string;
+  /**
+   * The service it starts.
+   */
+  activates: string;
+  /**
+   * RFC 3339; absent when it won't run again.
+   */
+  next?: string;
+  /**
+   * RFC 3339; absent when it never ran.
+   */
+  last?: string;
+}
+
+export interface CronJob {
+  /**
+   * The file it is in.
+   */
+  source: string;
+  user: string;
+  /**
+   * The five time fields, or @daily and the like.
+   */
+  schedule: string;
+  command: string;
+}
+
+export interface SystemSchedulesResult {
+  timers: SystemTimer[];
+  cron: CronJob[];
+}
+
+export interface FirewallRulesParams {}
+
+export interface FirewallRule {
+  number: number;
+  to: string;
+  /**
+   * ALLOW IN, DENY IN, LIMIT IN, REJECT IN, or with OUT.
+   */
+  action: string;
+  from: string;
+  v6: boolean;
+  /**
+   * It lets SSH in; deleting the last such rule is refused.
+   */
+  ssh?: boolean;
+}
+
+export interface FirewallRulesResult {
+  installed: boolean;
+  active: boolean;
+  rules: FirewallRule[];
+  sshPorts: number[];
+}
+
+export interface FirewallRuleAddParams {
+  action: "allow" | "deny" | "limit";
+  port: number;
+  proto: "tcp" | "udp" | "any";
+  /**
+   * Only from this address or CIDR; absent for anywhere.
+   */
+  from?: string;
+}
+
+export interface FirewallRuleDeleteParams {
+  number: number;
+}
+
+export interface FirewallRulesChangeResult {
+  rules: FirewallRule[];
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1239,6 +1389,13 @@ export interface RpcMethods {
   "docker.logs": { params: DockerLogsParams; result: DockerLogsResult };
   "docker.control": { params: DockerControlParams; result: DockerControlResult };
   "docker.imageRemove": { params: DockerImageRemoveParams; result: DockerImageRemoveResult };
+  "logs.journal": { params: LogsJournalParams; result: LogsJournalResult };
+  "logs.files": { params: LogsFilesParams; result: LogsFilesResult };
+  "logs.file": { params: LogsFileParams; result: LogsFileResult };
+  "system.schedules": { params: SystemSchedulesParams; result: SystemSchedulesResult };
+  "firewall.rules": { params: FirewallRulesParams; result: FirewallRulesResult };
+  "firewall.ruleAdd": { params: FirewallRuleAddParams; result: FirewallRulesChangeResult };
+  "firewall.ruleDelete": { params: FirewallRuleDeleteParams; result: FirewallRulesChangeResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1287,4 +1444,11 @@ export const METHODS = {
   "docker.logs": { role: "admin", destructive: false, setup: false },
   "docker.control": { role: "admin", destructive: false, setup: false },
   "docker.imageRemove": { role: "admin", destructive: true, setup: false },
+  "logs.journal": { role: "admin", destructive: false, setup: false },
+  "logs.files": { role: "admin", destructive: false, setup: false },
+  "logs.file": { role: "admin", destructive: false, setup: false },
+  "system.schedules": { role: "admin", destructive: false, setup: false },
+  "firewall.rules": { role: "viewer", destructive: false, setup: false },
+  "firewall.ruleAdd": { role: "admin", destructive: true, setup: false },
+  "firewall.ruleDelete": { role: "admin", destructive: true, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;
