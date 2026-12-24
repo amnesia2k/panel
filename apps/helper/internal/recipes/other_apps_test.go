@@ -60,15 +60,19 @@ func TestFindOtherApps(t *testing.T) {
 			{Name: "blog-web-1", State: "running", Project: "blog", Dir: "/home/ola/blog", Ports: []int{8080}},
 			{Name: "blog-db-1", State: "exited", Project: "blog", Dir: "/home/ola/blog"},
 			{Name: "loose", State: "running"},
+			// Deployed by release folder, like sales-tracka: the checkout is two up.
+			{Name: "tracka-api-1", State: "running", Project: "tracka", Dir: "/opt/tracka/releases/64bcc3ca-1", Ports: []int{3305}},
 		},
 		folders: map[string]AppFolder{
-			"/var/www/api":      {Files: []string{".git", "package.json"}, Repo: "git@github.com:ola/api.git", Branch: "main"},
-			"/var/www/old":      {Files: []string{"package.json"}},
-			"/var/www/html":     {},
-			"/var/www/shop":     {Files: []string{".git"}},
-			"/home/ola/blog":    {Files: []string{"compose.yaml"}},
-			"/srv/billing":      {Files: []string{"requirements.txt"}},
-			"/var/www/api/dist": {},
+			"/var/www/api":                    {Files: []string{".git", "package.json"}, Repo: "git@github.com:ola/api.git", Branch: "main"},
+			"/var/www/old":                    {Files: []string{"package.json"}},
+			"/var/www/html":                   {},
+			"/var/www/shop":                   {Files: []string{".git"}},
+			"/home/ola/blog":                  {Files: []string{"compose.yaml"}},
+			"/srv/billing":                    {Files: []string{"requirements.txt"}},
+			"/var/www/api/dist":               {},
+			"/opt/tracka":                     {Files: []string{".git", "compose.yaml"}, Repo: "https://github.com/ola/tracka.git", Branch: "@64bcc3c"},
+			"/opt/tracka/releases/64bcc3ca-1": {Files: []string{"compose.production.yaml"}},
 		},
 		dirs: map[string][]string{"/var/www": {"api", "html", "old", "shop"}, "/srv": {"billing"}},
 	}
@@ -80,6 +84,8 @@ func TestFindOtherApps(t *testing.T) {
 	want := []OtherApp{
 		{Dir: "/home/ola/blog", Owner: "ola", Runs: []OtherRun{{Kind: OtherCompose, Name: "blog", User: "docker", Status: "1 of 2 running"}},
 			Ports: []int{8080}, AppFolder: AppFolder{Files: []string{"compose.yaml"}}},
+		{Dir: "/opt/tracka", Owner: "ola", Runs: []OtherRun{{Kind: OtherCompose, Name: "tracka", User: "docker", Status: "running"}},
+			Ports: []int{3305}, AppFolder: m.folders["/opt/tracka"]},
 		{Dir: "/srv/billing", Owner: "ola", Runs: []OtherRun{{Kind: OtherService, Name: "billing", User: "app", Status: "running"}},
 			Ports: []int{8000}, AppFolder: AppFolder{Files: []string{"requirements.txt"}}},
 		{Dir: "/var/ola", Owner: "ola", Runs: []OtherRun{{Kind: OtherPM2, Name: "worker", User: "ola", Status: "online"}}},
@@ -141,10 +147,13 @@ not json`
 }
 
 func TestGitFolderFiles(t *testing.T) {
+	if b := ParseGitHead([]byte("not a commit\n")); b != "" {
+		t.Fatalf("junk %q", b)
+	}
 	if b := ParseGitHead([]byte("ref: refs/heads/feat/x\n")); b != "feat/x" {
 		t.Fatalf("head %q", b)
 	}
-	if b := ParseGitHead([]byte("0123456789abcdef0123456789abcdef01234567\n")); b != "" {
+	if b := ParseGitHead([]byte("0123456789abcdef0123456789abcdef01234567\n")); b != "@0123456" {
 		t.Fatalf("detached %q", b)
 	}
 	config := "[core]\n\turl = nope\n[remote \"upstream\"]\n\turl = https://x/y\n[remote \"origin\"]\n\turl = https://ghp_secret@github.com/ola/api.git\n"
@@ -168,5 +177,18 @@ func TestParseSSPIDs(t *testing.T) {
 	ports := ParseSS([]byte(`LISTEN 0 511 *:3000 *:* users:(("node",pid=12,fd=20),("node",pid=13,fd=20))` + "\n"))
 	if len(ports) != 1 || !reflect.DeepEqual(ports[0].PIDs, []int{12, 13}) {
 		t.Fatalf("%+v", ports)
+	}
+}
+
+func TestReleaseApp(t *testing.T) {
+	for dir, want := range map[string]string{
+		"/var/ola/sales-tracka/releases/64bcc3ca-1":     "/var/ola/sales-tracka",
+		"/var/ola/sales-tracka/releases/64bcc3ca-1/api": "/var/ola/sales-tracka",
+		"/srv/releases/r1":                              "/srv/releases/r1", // /srv holds apps; it isn't one
+		"/var/www/api":                                  "/var/www/api",
+	} {
+		if got := releaseApp(dir); got != want {
+			t.Errorf("releaseApp(%q) = %q, want %q", dir, got, want)
+		}
 	}
 }
