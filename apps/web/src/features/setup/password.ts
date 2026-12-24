@@ -1,5 +1,5 @@
 /** The helper's limits for a new account's password (recipes/inputs.go). */
-export const PASSWORD_MIN = 12;
+export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
 
 /** Letters and digits without look-alikes (0/O, 1/l/I), so it can be read out or retyped. */

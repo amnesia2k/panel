@@ -87,11 +87,13 @@ var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, In
 // "not given" (a password or key), so a form without one is still complete.
 func (t InputType) EmptyMeansNotGiven() bool { return slices.Contains(optionalWhenEmpty, t) }
 
-// Password limits. 12 characters is the floor current guidance (NIST
-// 800-63B for user-chosen secrets that guard admin access) settles on;
-// 128 keeps chpasswd and PAM well inside their buffers.
+// Password limits. 10 characters is the owner's choice: above NIST
+// 800-63B's floor of 8 for user-chosen secrets, and short enough to type
+// for sudo. Panel logins back off after failures and fail2ban covers SSH,
+// so online guessing stays slow; the form's strength meter and generator
+// steer people longer. 128 keeps chpasswd and PAM well inside their buffers.
 const (
-	minPasswordLength = 12
+	minPasswordLength = 10
 	maxPasswordLength = 128
 )
 

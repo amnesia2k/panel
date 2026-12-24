@@ -60,7 +60,7 @@ inputs:
     type: login
   - name: auth_password
     label: Login password
-    help: At least 12 characters. Leave empty to keep the current password.
+    help: At least 10 characters. Leave empty to keep the current password.
     type: password
   - name: enabled
     label: Site is on
