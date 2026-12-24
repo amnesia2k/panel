@@ -172,6 +172,21 @@ and `confirm` set to the name without `.service`, else 400) or `locked`
 | GET | `/api/v1/services/:name` | admin | `lines` (10 to 1000, default 100) | `{ unit, mainPid?, memoryBytes?, since?, fragmentPath?, journal }`: `journal` is the newest lines of `journalctl -u`, at most 256 KB. 404 for a unit that doesn't exist |
 | POST | `/api/v1/services/:name/control` | admin; see `guard` | `{ action: start \| stop \| restart \| reload \| enable \| disable, confirm? }` | `{ unit }`: its state after the action. 409 with systemd's message when the action fails |
 
+### Docker
+
+Docker through the Engine API on `/run/docker.sock` (Phase 5). The helper's
+client only knows reads, container start/stop/restart/remove and image
+remove: nothing that creates a container, changes the daemon or runs
+anything privileged. Every change is written to the helper's audit log.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/docker` | viewer | | `{ available, installed?, version?, message?, containers: [{ id, name, image, state, status, created, ports: [{ private, public?, ip?, type }], project?, service?, workingDir? }], images: [{ id, tags, size, created, containers }], volumes: [{ name, driver, mountpoint, project? }], networks: [{ id, name, driver, scope, project? }] }`. `available: false` (lists empty, `message` says why) when Docker isn't installed or isn't running; `installed` tells the two apart. `project`/`service`/`workingDir` come from Compose's labels |
+| GET | `/api/v1/docker/stats` | viewer | | `{ stats: [{ id, cpuTotal, systemTotal, onlineCpus, memoryUsed, memoryLimit }] }`: one sample per running container. CPU use is the change in `cpuTotal` over the change in `systemTotal` between two samples (the page keeps the previous one); `memoryUsed` leaves out the page cache, like `docker stats` |
+| GET | `/api/v1/docker/containers/:id/logs` | admin | `lines` (1 to 5000, default 300) | `{ text }`: stdout and stderr with Docker's timestamps |
+| POST | `/api/v1/docker/containers/:id/control` | admin; `remove` needs the password within 5 min (1006) | `{ action: start \| stop \| restart \| remove }` | `null`. Stop gives the container 10 seconds. Remove keeps volumes and is refused (409) for a running container |
+| DELETE | `/api/v1/docker/images/:id` | admin, password within 5 min (1006) | | `null`. Refused (409) while a container uses the image |
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for

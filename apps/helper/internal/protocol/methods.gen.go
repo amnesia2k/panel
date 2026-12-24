@@ -42,6 +42,11 @@ const (
 	MethodServicesList      = "services.list"
 	MethodServicesGet       = "services.get"
 	MethodServicesControl   = "services.control"
+	MethodDockerOverview    = "docker.overview"
+	MethodDockerStats       = "docker.stats"
+	MethodDockerLogs        = "docker.logs"
+	MethodDockerControl     = "docker.control"
+	MethodDockerImageRemove = "docker.imageRemove"
 )
 
 // Role is the minimum role needed to call a method.
@@ -101,4 +106,9 @@ var Methods = map[string]MethodMeta{
 	MethodServicesList:      {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodServicesGet:       {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodServicesControl:   {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerOverview:    {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodDockerStats:       {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodDockerLogs:        {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerControl:     {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerImageRemove: {Role: RoleAdmin, Destructive: true, Setup: false},
 }

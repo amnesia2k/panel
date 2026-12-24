@@ -266,6 +266,41 @@
       "role": "admin",
       "destructive": false,
       "setup": false
+    },
+    "docker.overview": {
+      "params": "DockerOverviewParams",
+      "result": "DockerOverviewResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.stats": {
+      "params": "DockerStatsParams",
+      "result": "DockerStatsResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.logs": {
+      "params": "DockerLogsParams",
+      "result": "DockerLogsResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.control": {
+      "params": "DockerControlParams",
+      "result": "DockerControlResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.imageRemove": {
+      "params": "DockerImageRemoveParams",
+      "result": "DockerImageRemoveResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
     }
   }
 }

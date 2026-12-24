@@ -1058,6 +1058,141 @@ export interface ServicesControlResult {
   unit: ServiceUnit;
 }
 
+export interface DockerPort {
+  private: number;
+  public?: number;
+  ip?: string;
+  type: string;
+}
+
+export interface DockerContainer {
+  id: string;
+  name: string;
+  image: string;
+  /**
+   * running, exited, created, paused, restarting, removing or dead.
+   */
+  state: string;
+  /**
+   * Docker's own words, like "Up 3 hours" or "Exited (0) 2 days ago".
+   */
+  status: string;
+  /**
+   * Unix seconds.
+   */
+  created: number;
+  ports: DockerPort[];
+  /**
+   * The Compose project, from its label.
+   */
+  project?: string;
+  /**
+   * The Compose service, from its label.
+   */
+  service?: string;
+  /**
+   * The Compose project's folder, from its label.
+   */
+  workingDir?: string;
+}
+
+export interface DockerImage {
+  id: string;
+  tags: string[];
+  size: number;
+  created: number;
+  /**
+   * Containers using it, stopped ones too; -1 when unknown.
+   */
+  containers: number;
+}
+
+export interface DockerVolume {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  project?: string;
+}
+
+export interface DockerNetwork {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+  project?: string;
+}
+
+export interface DockerOverviewParams {}
+
+export interface DockerOverviewResult {
+  /**
+   * False when Docker isn't installed or isn't running; the lists are then empty.
+   */
+  available: boolean;
+  /**
+   * Whether the docker binary is on the server, to tell "not installed" from "not running".
+   */
+  installed?: boolean;
+  version?: string;
+  /**
+   * Why it isn't available, when it isn't.
+   */
+  message?: string;
+  containers: DockerContainer[];
+  images: DockerImage[];
+  volumes: DockerVolume[];
+  networks: DockerNetwork[];
+}
+
+export interface DockerStatsParams {}
+
+export interface DockerStat {
+  id: string;
+  /**
+   * The container's CPU time so far, in nanoseconds.
+   */
+  cpuTotal: number;
+  /**
+   * The host's CPU time so far, in nanoseconds; CPU use is the change in cpuTotal over the change in this, times onlineCpus.
+   */
+  systemTotal: number;
+  onlineCpus: number;
+  /**
+   * Bytes, without the page cache (what docker stats shows).
+   */
+  memoryUsed: number;
+  memoryLimit: number;
+}
+
+export interface DockerStatsResult {
+  stats: DockerStat[];
+}
+
+export interface DockerLogsParams {
+  id: string;
+  lines: number;
+}
+
+export interface DockerLogsResult {
+  text: string;
+}
+
+export interface DockerControlParams {
+  id: string;
+  /**
+   * remove needs the password within 5 minutes, and refuses a running container.
+   */
+  action: "start" | "stop" | "restart" | "remove";
+}
+
+export interface DockerControlResult {}
+
+export interface DockerImageRemoveParams {
+  id: string;
+}
+
+export interface DockerImageRemoveResult {}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1099,6 +1234,11 @@ export interface RpcMethods {
   "services.list": { params: ServicesListParams; result: ServicesListResult };
   "services.get": { params: ServicesGetParams; result: ServicesGetResult };
   "services.control": { params: ServicesControlParams; result: ServicesControlResult };
+  "docker.overview": { params: DockerOverviewParams; result: DockerOverviewResult };
+  "docker.stats": { params: DockerStatsParams; result: DockerStatsResult };
+  "docker.logs": { params: DockerLogsParams; result: DockerLogsResult };
+  "docker.control": { params: DockerControlParams; result: DockerControlResult };
+  "docker.imageRemove": { params: DockerImageRemoveParams; result: DockerImageRemoveResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1142,4 +1282,9 @@ export const METHODS = {
   "services.list": { role: "viewer", destructive: false, setup: false },
   "services.get": { role: "admin", destructive: false, setup: false },
   "services.control": { role: "admin", destructive: false, setup: false },
+  "docker.overview": { role: "viewer", destructive: false, setup: false },
+  "docker.stats": { role: "viewer", destructive: false, setup: false },
+  "docker.logs": { role: "admin", destructive: false, setup: false },
+  "docker.control": { role: "admin", destructive: false, setup: false },
+  "docker.imageRemove": { role: "admin", destructive: true, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

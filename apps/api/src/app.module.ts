@@ -6,6 +6,7 @@ import { SetupModule } from './app/setup/setup.module';
 import { AppsModule } from './app/apps/apps.module';
 import { FilesModule } from './app/files/files.module';
 import { ServicesModule } from './app/services/services.module';
+import { DockerModule } from './app/docker/docker.module';
 import { UpdatesModule } from './app/updates/updates.module';
 import { SitesModule } from './app/sites/sites.module';
 import { AppController } from './app.controller';
@@ -33,6 +34,7 @@ export class AppModule {
         AppsModule,
         FilesModule,
         ServicesModule,
+        DockerModule,
         UpdatesModule,
       ],
       controllers: [AppController],

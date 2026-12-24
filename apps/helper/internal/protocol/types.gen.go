@@ -355,6 +355,186 @@ type AuthStatusResult struct {
 	SetupMode bool `json:"setupMode"`
 }
 
+type DockerContainer struct {
+	// Unix seconds.
+	Created int `json:"created"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Image corresponds to the JSON schema field "image".
+	Image string `json:"image"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Ports corresponds to the JSON schema field "ports".
+	Ports []DockerPort `json:"ports"`
+
+	// The Compose project, from its label.
+	Project *string `json:"project,omitempty"`
+
+	// The Compose service, from its label.
+	Service *string `json:"service,omitempty"`
+
+	// running, exited, created, paused, restarting, removing or dead.
+	State string `json:"state"`
+
+	// Docker's own words, like "Up 3 hours" or "Exited (0) 2 days ago".
+	Status string `json:"status"`
+
+	// The Compose project's folder, from its label.
+	WorkingDir *string `json:"workingDir,omitempty"`
+}
+
+type DockerControlParams struct {
+	// remove needs the password within 5 minutes, and refuses a running container.
+	Action DockerControlParamsAction `json:"action"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type DockerControlParamsAction string
+
+const DockerControlParamsActionRemove DockerControlParamsAction = "remove"
+const DockerControlParamsActionRestart DockerControlParamsAction = "restart"
+const DockerControlParamsActionStart DockerControlParamsAction = "start"
+const DockerControlParamsActionStop DockerControlParamsAction = "stop"
+
+type DockerImage struct {
+	// Containers using it, stopped ones too; -1 when unknown.
+	Containers int `json:"containers"`
+
+	// Created corresponds to the JSON schema field "created".
+	Created int `json:"created"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Tags corresponds to the JSON schema field "tags".
+	Tags []string `json:"tags"`
+}
+
+type DockerImageRemoveParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type DockerLogsParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+}
+
+type DockerLogsResult struct {
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type DockerNetwork struct {
+	// Driver corresponds to the JSON schema field "driver".
+	Driver string `json:"driver"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Project corresponds to the JSON schema field "project".
+	Project *string `json:"project,omitempty"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope string `json:"scope"`
+}
+
+type DockerOverviewResult struct {
+	// False when Docker isn't installed or isn't running; the lists are then empty.
+	Available bool `json:"available"`
+
+	// Containers corresponds to the JSON schema field "containers".
+	Containers []DockerContainer `json:"containers"`
+
+	// Images corresponds to the JSON schema field "images".
+	Images []DockerImage `json:"images"`
+
+	// Whether the docker binary is on the server, to tell "not installed" from "not
+	// running".
+	Installed *bool `json:"installed,omitempty"`
+
+	// Why it isn't available, when it isn't.
+	Message *string `json:"message,omitempty"`
+
+	// Networks corresponds to the JSON schema field "networks".
+	Networks []DockerNetwork `json:"networks"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *string `json:"version,omitempty"`
+
+	// Volumes corresponds to the JSON schema field "volumes".
+	Volumes []DockerVolume `json:"volumes"`
+}
+
+type DockerPort struct {
+	// Ip corresponds to the JSON schema field "ip".
+	Ip *string `json:"ip,omitempty"`
+
+	// Private corresponds to the JSON schema field "private".
+	Private int `json:"private"`
+
+	// Public corresponds to the JSON schema field "public".
+	Public *int `json:"public,omitempty"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type string `json:"type"`
+}
+
+type DockerStat struct {
+	// The container's CPU time so far, in nanoseconds.
+	CpuTotal float64 `json:"cpuTotal"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MemoryLimit corresponds to the JSON schema field "memoryLimit".
+	MemoryLimit float64 `json:"memoryLimit"`
+
+	// Bytes, without the page cache (what docker stats shows).
+	MemoryUsed float64 `json:"memoryUsed"`
+
+	// OnlineCpus corresponds to the JSON schema field "onlineCpus".
+	OnlineCpus int `json:"onlineCpus"`
+
+	// The host's CPU time so far, in nanoseconds; CPU use is the change in cpuTotal
+	// over the change in this, times onlineCpus.
+	SystemTotal float64 `json:"systemTotal"`
+}
+
+type DockerStatsResult struct {
+	// Stats corresponds to the JSON schema field "stats".
+	Stats []DockerStat `json:"stats"`
+}
+
+type DockerVolume struct {
+	// Driver corresponds to the JSON schema field "driver".
+	Driver string `json:"driver"`
+
+	// Mountpoint corresponds to the JSON schema field "mountpoint".
+	Mountpoint string `json:"mountpoint"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Project corresponds to the JSON schema field "project".
+	Project *string `json:"project,omitempty"`
+}
+
 type FileEntry struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind FileEntryKind `json:"kind"`

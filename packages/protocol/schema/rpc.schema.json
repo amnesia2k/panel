@@ -2221,6 +2221,358 @@
           "$ref": "#/$defs/ServiceUnit"
         }
       }
+    },
+    "DockerPort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "private",
+        "type"
+      ],
+      "properties": {
+        "private": {
+          "type": "integer"
+        },
+        "public": {
+          "type": "integer"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      }
+    },
+    "DockerContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "image",
+        "state",
+        "status",
+        "created",
+        "ports"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "description": "running, exited, created, paused, restarting, removing or dead."
+        },
+        "status": {
+          "type": "string",
+          "description": "Docker's own words, like \"Up 3 hours\" or \"Exited (0) 2 days ago\"."
+        },
+        "created": {
+          "type": "integer",
+          "description": "Unix seconds."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerPort"
+          }
+        },
+        "project": {
+          "type": "string",
+          "description": "The Compose project, from its label."
+        },
+        "service": {
+          "type": "string",
+          "description": "The Compose service, from its label."
+        },
+        "workingDir": {
+          "type": "string",
+          "description": "The Compose project's folder, from its label."
+        }
+      }
+    },
+    "DockerImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "tags",
+        "size",
+        "created",
+        "containers"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "size": {
+          "type": "integer"
+        },
+        "created": {
+          "type": "integer"
+        },
+        "containers": {
+          "type": "integer",
+          "description": "Containers using it, stopped ones too; -1 when unknown."
+        }
+      }
+    },
+    "DockerVolume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "driver",
+        "mountpoint"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "mountpoint": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      }
+    },
+    "DockerNetwork": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "driver",
+        "scope"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      }
+    },
+    "DockerOverviewParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "DockerOverviewResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "containers",
+        "images",
+        "volumes",
+        "networks"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean",
+          "description": "False when Docker isn't installed or isn't running; the lists are then empty."
+        },
+        "installed": {
+          "type": "boolean",
+          "description": "Whether the docker binary is on the server, to tell \"not installed\" from \"not running\"."
+        },
+        "version": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "Why it isn't available, when it isn't."
+        },
+        "containers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerContainer"
+          }
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerImage"
+          }
+        },
+        "volumes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerVolume"
+          }
+        },
+        "networks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerNetwork"
+          }
+        }
+      }
+    },
+    "DockerStatsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "DockerStat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cpuTotal",
+        "systemTotal",
+        "onlineCpus",
+        "memoryUsed",
+        "memoryLimit"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "cpuTotal": {
+          "type": "number",
+          "description": "The container's CPU time so far, in nanoseconds."
+        },
+        "systemTotal": {
+          "type": "number",
+          "description": "The host's CPU time so far, in nanoseconds; CPU use is the change in cpuTotal over the change in this, times onlineCpus."
+        },
+        "onlineCpus": {
+          "type": "integer"
+        },
+        "memoryUsed": {
+          "type": "number",
+          "description": "Bytes, without the page cache (what docker stats shows)."
+        },
+        "memoryLimit": {
+          "type": "number"
+        }
+      }
+    },
+    "DockerStatsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stats"
+      ],
+      "properties": {
+        "stats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DockerStat"
+          }
+        }
+      }
+    },
+    "DockerLogsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "lines"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        }
+      }
+    },
+    "DockerLogsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "DockerControlParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "action"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "stop",
+            "restart",
+            "remove"
+          ],
+          "description": "remove needs the password within 5 minutes, and refuses a running container."
+        }
+      }
+    },
+    "DockerControlResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "DockerImageRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(sha256:)?[a-f0-9]{12,64}$"
+        }
+      }
+    },
+    "DockerImageRemoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
     }
   }
 }

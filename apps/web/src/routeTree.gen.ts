@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppDockerRouteImport } from './routes/_app/docker'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
@@ -43,6 +44,11 @@ const GuestRoute = GuestRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDockerRoute = AppDockerRouteImport.update({
+  id: '/docker',
+  path: '/docker',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFilesRoute = AppFilesRouteImport.update({
@@ -143,6 +149,7 @@ const AppSitesRenewDomainRoute = AppSitesRenewDomainRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/settings': typeof AppSettingsRoute
   '/login': typeof GuestLoginRoute
@@ -165,6 +172,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/settings': typeof AppSettingsRoute
   '/login': typeof GuestLoginRoute
@@ -189,6 +197,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/_app/docker': typeof AppDockerRoute
   '/_app/files': typeof AppFilesRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_guest/login': typeof GuestLoginRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/docker'
     | '/files'
     | '/settings'
     | '/login'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/docker'
     | '/files'
     | '/settings'
     | '/login'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_guest'
+    | '/_app/docker'
     | '/_app/files'
     | '/_app/settings'
     | '/_guest/login'
@@ -308,6 +320,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/docker': {
+      id: '/_app/docker'
+      path: '/docker'
+      fullPath: '/docker'
+      preLoaderRoute: typeof AppDockerRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/files': {
@@ -447,6 +466,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppDockerRoute: typeof AppDockerRoute
   AppFilesRoute: typeof AppFilesRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -468,6 +488,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppDockerRoute: AppDockerRoute,
   AppFilesRoute: AppFilesRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,

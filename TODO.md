@@ -307,11 +307,12 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [x] UI: searchable list, status badges, action buttons, unit detail with recent journal entries
 
 ### Docker (H)
-- [ ] Minimal Docker Engine API client over `/var/run/docker.sock` (HTTP over Unix)
-- [ ] Ops: containers list/inspect/start/stop/restart/remove (remove needs re-auth), images list, volumes list, networks list, container stats stream, container logs stream
-- [ ] Never call daemon config, plugin, or `privileged`/`create` endpoints in v1
-- [ ] Hide the Docker section cleanly when Docker is not installed (and offer the Docker recipe)
-- [ ] UI: containers table with live CPU and memory, a log drawer, compose-project grouping (from the `com.docker.compose.project` label), "Create site for this container" shortcut
+- [x] Minimal Docker Engine API client over `/var/run/docker.sock` (HTTP over Unix)
+- [x] Ops: containers list/inspect/start/stop/restart/remove (remove needs re-auth), images list, volumes list, networks list, container stats stream, container logs stream
+  - Stats and logs are polled (every 5 s, and on Refresh) rather than streamed: streaming arrives with the Logs work's WebSocket multiplexing. Images can also be removed (re-auth; refused while in use)
+- [x] Never call daemon config, plugin, or `privileged`/`create` endpoints in v1
+- [x] Hide the Docker section cleanly when Docker is not installed (and offer the Docker recipe)
+- [x] UI: containers table with live CPU and memory, a log drawer, compose-project grouping (from the `com.docker.compose.project` label), "Create site for this container" shortcut
 
 ### Re-auth flow (S)
 - [x] API middleware: destructive ops require `lastAuthAt` within 5 minutes, otherwise a 401 `reauth_required` and a password modal in the UI (shared with provisioning)
