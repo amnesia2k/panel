@@ -2,6 +2,8 @@ import type * as Monaco from "monaco-editor";
 import { useEffect, useRef, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import type { EditorSettings } from "../editorconfig";
+import type { LspServer } from "../lsp/lsp-api";
+import type { LspState } from "../lsp/lsp-client";
 import { languageFor } from "../languages";
 import type { OpenFile } from "../open-files";
 
@@ -23,6 +25,11 @@ interface CodeEditorProps {
   onChange: (path: string, draft: string) => void;
   onSave: () => void;
   onReady: (handle: EditorHandle) => void;
+  /** Bumped to start the language servers again (after one stopped). */
+  lspGeneration: number;
+  onLspState: (server: LspServer, state: LspState) => void;
+  /** Go to definition in another file of the folder opens it. */
+  onOpenFile: (path: string) => void;
 }
 
 /**
@@ -30,7 +37,7 @@ interface CodeEditorProps {
  * own undo history, cursor and scroll. Models are named file:///<folder>/<path>
  * so the TypeScript checker resolves imports between open files.
  */
-export function CodeEditor({ dir, files, active, settingsFor, compilerOptions, onChange, onSave, onReady }: CodeEditorProps) {
+export function CodeEditor({ dir, files, active, settingsFor, compilerOptions, onChange, onSave, onReady, lspGeneration, onLspState, onOpenFile }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<MonacoModule>();
   const [failed, setFailed] = useState<string>();
@@ -39,9 +46,9 @@ export function CodeEditor({ dir, files, active, settingsFor, compilerOptions, o
   const viewStates = useRef(new Map<string, Monaco.editor.ICodeEditorViewState | null>());
   const shown = useRef<string>(undefined);
   // Latest callbacks, read from Monaco's listeners without re-creating them.
-  const latest = useRef({ onChange, onSave });
+  const latest = useRef({ onChange, onSave, onLspState, onOpenFile });
   useEffect(() => {
-    latest.current = { onChange, onSave };
+    latest.current = { onChange, onSave, onLspState, onOpenFile };
   });
 
   useEffect(() => {
@@ -154,6 +161,33 @@ export function CodeEditor({ dir, files, active, settingsFor, compilerOptions, o
   useEffect(() => {
     loaded?.setCompilerOptions(compilerOptions);
   }, [loaded, compilerOptions]);
+
+  // The project's own TypeScript and ESLint, run by the helper as the
+  // folder's owner. Loaded on its own, after Monaco, so the editor never
+  // waits for it; off with a reason when the folder can't have one.
+  useEffect(() => {
+    if (!loaded) return;
+    let servers: { dispose: () => void } | undefined;
+    let cancelled = false;
+    import("../lsp/lsp-monaco")
+      .then((m) => {
+        if (cancelled) return;
+        servers = m.startLanguageServers(
+          loaded.monaco,
+          dir,
+          (server, state) => latest.current.onLspState(server, state),
+          (path) => latest.current.onOpenFile(path),
+        );
+      })
+      .catch(() => {
+        latest.current.onLspState("typescript", { status: "off", reason: "The language server code didn't load. Reload the page to try again." });
+        latest.current.onLspState("eslint", { status: "off", reason: "The language server code didn't load. Reload the page to try again." });
+      });
+    return () => {
+      cancelled = true;
+      servers?.dispose();
+    };
+  }, [loaded, dir, lspGeneration]);
 
   if (failed) return <ErrorState message={`The editor didn't load: ${failed}`} />;
   return (

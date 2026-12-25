@@ -31,6 +31,7 @@ import (
 	"panel/helper/internal/ops/files"
 	"panel/helper/internal/ops/firewall"
 	"panel/helper/internal/ops/logs"
+	"panel/helper/internal/ops/lsp"
 	"panel/helper/internal/ops/recipe"
 	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/services"
@@ -63,6 +64,7 @@ func run() error {
 	configPath := flag.String("config", "/etc/panel/config.toml", "panel config file (the helper reads [auth] and the [server] port)")
 	stateDir := flag.String("state-dir", "/var/lib/panel", "root-owned state: claim token, claimed marker, audit log")
 	pamService := flag.String("pam-service", "panel", "PAM service name (/etc/pam.d/<name>)")
+	installDir := flag.String("install-dir", "/opt/panel/current", "the panel's current release (Node and the code editor's language servers)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	debug := flag.Bool("debug", false, "verbose logging")
 	flag.Parse()
@@ -226,12 +228,20 @@ func run() error {
 			return sitesService.List(ctx, rpc.Caller{}, rpc.NoParams{})
 		},
 	}).Register(srv)
+	lspService := &lsp.Service{
+		Inspect:    lsp.FolderInspector(recipeService.Probe),
+		Launch:     lsp.SystemLauncher,
+		InstallDir: *installDir,
+		Audit:      auditLog.Record,
+	}
+	lspService.Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go lspService.Run(ctx)
 	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed(), "setup_mode", authService.Claim.SetupMode())
 	err = srv.Serve(ctx, ln)
 	_ = os.Remove(*socketPath)

@@ -36,9 +36,20 @@ export function EditorGuide() {
       <GuideHeading>Squiggles and formatting</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
-          Red squiggles in TypeScript come from the project's <code>tsconfig.json</code> settings, checking the open files only: the
-          project's packages aren't loaded, so missing-module errors are hidden. JSON and YAML files with a known shape (<code>package.json</code>,{" "}
-          <code>tsconfig.json</code>, Compose files, GitHub workflows) are checked against their schema.
+          When the folder has <code>node_modules</code>, the editor starts the project's own TypeScript and ESLint (the pills above
+          the editor): real type errors across the project, lint warnings, completion, hover and Ctrl+click to open a definition.
+          They run as the folder's owner, never root, capped at 1.5 GB (TypeScript) and 768 MB (ESLint), and stop after 20 minutes
+          without edits.
+        </li>
+        <li>
+          A pill that says <strong>off</strong> tells you why: no <code>node_modules</code> (run <code>npm install</code> or{" "}
+          <code>bun install</code> in the folder first), no <code>typescript</code> or <code>eslint</code> package, a folder owned by
+          root, or too many running already. <strong>Turn on again</strong> restarts them. Without them, squiggles come from the
+          project's <code>tsconfig.json</code> on the open files only. Files over 256 KB aren't sent to the servers.
+        </li>
+        <li>
+          JSON and YAML files with a known shape (<code>package.json</code>, <code>tsconfig.json</code>, Compose files, GitHub
+          workflows) are checked against their schema.
         </li>
         <li>
           Format uses Prettier with the project's <code>.prettierrc</code> (JSON or YAML). A <code>prettier.config.js</code> is code,
@@ -46,6 +57,10 @@ export function EditorGuide() {
         </li>
         <li>Indents and line endings follow the project's <code>.editorconfig</code>.</li>
       </ul>
+      <Note>
+        ESLint runs the project's <code>eslint.config.js</code>, which is code. It runs as the folder's owner, so it can only do
+        what that user could; only open folders whose code you trust.
+      </Note>
       <Note>On a phone the plain editor opens instead (Monaco is hard to use by touch). The button above the editor switches either way.</Note>
     </HelpGuide>
   );
