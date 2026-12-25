@@ -18,6 +18,7 @@ import { RecipeGuide } from "../guides/recipe-guides";
 import { PlanPreview } from "./plan-preview";
 import { RecipeField } from "./recipe-field";
 import { PageHeader } from "@/components/layout/page-header";
+import { backForGroup, type BackLink } from "../setup-order";
 
 /**
  * How another page (Sites) reuses a recipe's form: its own title and back
@@ -27,7 +28,7 @@ import { PageHeader } from "@/components/layout/page-header";
 export interface RecipeFormOptions {
   title?: string;
   description?: string;
-  back?: { to: "/setup" | "/sites" | "/apps" | "/tools"; label: string };
+  back?: BackLink;
   start?: Record<string, unknown>;
   locked?: readonly string[];
   isHidden?: (name: string, values: FormValues) => boolean;
@@ -43,7 +44,7 @@ interface RecipePageProps {
 /** One recipe: its form, the preview of what it would change, and the apply button. */
 export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
   const recipe = useRecipe(recipeId);
-  const back = options.back ?? { to: "/setup", label: "Server setup" };
+  const back = options.back ?? backForGroup(recipe.data?.recipe.group);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <Link to={back.to} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
