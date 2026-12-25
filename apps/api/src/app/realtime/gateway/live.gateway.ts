@@ -86,7 +86,12 @@ export class LiveGateway {
         'Log in to continue.',
       );
     }
-    this.identities.set(request, { sessionIdHash: session.idHash });
+    this.identities.set(request, {
+      sessionIdHash: session.idHash,
+      username: session.username,
+      role: session.role,
+      helperTicket: session.helperTicket,
+    });
   }
 }
 

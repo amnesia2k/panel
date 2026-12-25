@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useLiveStream } from "@/lib/live/use-live-stream";
 import { getJournal } from "../logs-api";
-import type { JournalEntry, JournalFilters } from "../logs-contracts";
+import { journalSchema, type JournalEntry, type JournalFilters } from "../logs-contracts";
 import { appendEntries } from "../logs-format";
 import { logsKeys } from "../logs-keys";
 
@@ -17,7 +18,8 @@ interface Feed {
 
 /**
  * The journal for a set of filters: one page, then (while following) only
- * the lines after the last cursor, appended. Changing a filter starts over.
+ * the lines after the last cursor, appended. The live socket pushes them;
+ * while it is down they are polled. Changing a filter starts over.
  */
 export function useJournalFeed(filters: JournalFilters, follow: boolean) {
   const first = useQuery({
@@ -37,8 +39,25 @@ export function useJournalFeed(filters: JournalFilters, follow: boolean) {
 
   const filtersKey = JSON.stringify(filters);
   const { at, cursor } = current;
+  const stream = useLiveStream({
+    kind: "journal",
+    enabled: follow && cursor !== undefined,
+    // Reopened per first page (a reload or new filters), not per cursor: the server keeps the cursor.
+    resetKey: `${filtersKey}\n${at}`,
+    params: () => {
+      const f = JSON.parse(filtersKey) as JournalFilters;
+      return { ...f, ...(current.cursor ? { after: current.cursor } : {}) };
+    },
+    schema: journalSchema,
+    onData: (page) =>
+      setFeed((prev) =>
+        prev.at !== at ? prev : { ...prev, entries: page.entries.length ? appendEntries(prev.entries, page.entries) : prev.entries, cursor: page.cursor ?? prev.cursor },
+      ),
+  });
+  const streaming = stream.live;
+
   useEffect(() => {
-    if (!follow || !cursor) return;
+    if (!follow || !cursor || streaming) return;
     const controller = new AbortController();
     // One request at a time: the next waits for this one to finish.
     const timer = setTimeout(async () => {
@@ -58,7 +77,7 @@ export function useJournalFeed(filters: JournalFilters, follow: boolean) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [follow, cursor, at, filtersKey, current.entries.length]);
+  }, [follow, cursor, at, filtersKey, current.entries.length, streaming]);
 
-  return { first, entries: current.entries, followError };
+  return { first, entries: current.entries, followError: stream.error ?? followError, streaming };
 }

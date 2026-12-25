@@ -120,12 +120,6 @@ export const sshActivitySchema = z.object({
 });
 export type SshActivity = z.infer<typeof sshActivitySchema>;
 
-/** What the live socket sends (ENDPOINTS.md › Live socket). */
-export const liveMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("event"), topic: z.literal("metrics.live"), data: metricSnapshotSchema }),
-  z.object({ type: z.literal("error"), message: z.string() }),
-]);
-
 export type MetricSnapshot = z.infer<typeof metricSnapshotSchema>;
 export type CurrentMetrics = z.infer<typeof currentMetricsSchema>;
 export type MetricHistory = z.infer<typeof metricHistorySchema>;

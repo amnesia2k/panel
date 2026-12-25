@@ -1,8 +1,9 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/request";
+import { useLiveStream } from "@/lib/live/use-live-stream";
 import { applyRecipe, getJobOutput, getRecipe, listJobs, listRecipes, planRecipe, undoJob } from "./setup-api";
-import type { Job, JobLine, RecipeInputs } from "./setup-contracts";
+import { jobOutputSchema, type Job, type JobLine, type JobOutput, type RecipeInputs } from "./setup-contracts";
 import { setupKeys } from "./setup-keys";
 import { sitesKeys } from "@/features/sites/sites-keys";
 
@@ -78,36 +79,61 @@ export interface JobOutputState {
 }
 
 /**
- * Follows a job: asks for new output every second while it runs, then stops.
- * Each request carries the last line seen, so only new lines travel.
+ * Follows a job until it ends. The live socket pushes new output as it
+ * comes; while the socket is down it is asked for every second instead.
+ * Each read carries the last line seen, so only new lines travel.
  */
 export function useJobOutput(id: string): JobOutputState {
   const queryClient = useQueryClient();
   const [state, setState] = useState<JobOutputState>({ job: undefined, lines: [], error: undefined });
+  const after = useRef(0);
+  const streaming = useRef(false);
+  const [running, setRunning] = useState(false);
+
+  // One handler for both paths, so a pushed answer and a polled one land the same way.
+  const take = useRef<(out: JobOutput) => void>(() => undefined);
+  take.current = (out) => {
+    if (out.next < after.current) return;
+    after.current = out.next;
+    setState((prev) => ({ job: out.job, lines: [...prev.lines, ...out.lines].slice(-MAX_JOB_LINES), error: undefined }));
+    const stillRunning = out.job.state === "running";
+    setRunning(stillRunning);
+    if (stillRunning) return;
+    // The recipe states and the history changed with this job.
+    void queryClient.invalidateQueries({ queryKey: setupKeys.all });
+    // Site jobs change what the Sites page lists.
+    void queryClient.invalidateQueries({ queryKey: sitesKeys.all });
+  };
+
+  const stream = useLiveStream({
+    kind: "job",
+    enabled: running,
+    resetKey: id,
+    params: () => ({ id, after: after.current }),
+    schema: jobOutputSchema,
+    onData: (out) => take.current(out),
+  });
+  useEffect(() => {
+    streaming.current = stream.live;
+  }, [stream.live]);
 
   useEffect(() => {
     const controller = new AbortController();
     let timer: number | undefined;
-    let after = 0;
+    after.current = 0;
     setState({ job: undefined, lines: [], error: undefined });
+    setRunning(false);
 
     const poll = async () => {
+      // The stream is carrying the output: just check again later, in case the socket drops.
+      if (streaming.current) {
+        timer = window.setTimeout(() => void poll(), JOB_POLL_MS);
+        return;
+      }
       try {
-        const out = await getJobOutput(id, after, controller.signal);
-        after = out.next;
-        setState((prev) => ({
-          job: out.job,
-          lines: [...prev.lines, ...out.lines].slice(-MAX_JOB_LINES),
-          error: undefined,
-        }));
-        if (out.job.state === "running") {
-          timer = window.setTimeout(() => void poll(), JOB_POLL_MS);
-          return;
-        }
-        // The recipe states and the history changed with this job.
-        void queryClient.invalidateQueries({ queryKey: setupKeys.all });
-        // Site jobs change what the Sites page lists.
-        void queryClient.invalidateQueries({ queryKey: sitesKeys.all });
+        const out = await getJobOutput(id, after.current, controller.signal);
+        take.current(out);
+        if (out.job.state === "running") timer = window.setTimeout(() => void poll(), JOB_POLL_MS);
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
         setState((prev) => ({ ...prev, error: error instanceof Error ? error : new Error(String(error)) }));
@@ -121,7 +147,7 @@ export function useJobOutput(id: string): JobOutputState {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [id, queryClient]);
+  }, [id]);
 
   return state;
 }

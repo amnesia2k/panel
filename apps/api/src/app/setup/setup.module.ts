@@ -12,5 +12,7 @@ import { RecipesService } from './services/recipes.service';
 @Module({
   controllers: [RecipesController, JobsController],
   providers: [RecipesService, JobsService],
+  // The live socket's streams read through it too.
+  exports: [JobsService],
 })
 export class SetupModule {}
