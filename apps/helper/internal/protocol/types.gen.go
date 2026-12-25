@@ -1327,6 +1327,81 @@ type LogsJournalResult struct {
 	Entries []JournalEntry `json:"entries"`
 }
 
+type LspReceiveParams struct {
+	// The next value of the last answer (0 at first): messages up to it are
+	// acknowledged and dropped.
+	After int `json:"after"`
+
+	// What lsp.start returned.
+	ID string `json:"id"`
+
+	// How long to wait for a message before answering with none.
+	WaitMs int `json:"waitMs"`
+}
+
+type LspReceiveResult struct {
+	// LSP JSON-RPC messages from the server, in order.
+	Messages []string `json:"messages"`
+
+	// Next corresponds to the JSON schema field "next".
+	Next int `json:"next"`
+
+	// Why it stopped (idle, the editor closed, out of memory), once it has.
+	Reason *string `json:"reason,omitempty"`
+
+	// False once the server has stopped; no more messages will come.
+	Running bool `json:"running"`
+}
+
+type LspSendParams struct {
+	// What lsp.start returned.
+	ID string `json:"id"`
+
+	// LSP JSON-RPC messages from the editor, each one JSON object as text, in order.
+	Messages []string `json:"messages"`
+}
+
+type LspSendResult struct {
+	// Accepted corresponds to the JSON schema field "accepted".
+	Accepted int `json:"accepted"`
+}
+
+type LspServer string
+
+const LspServerEslint LspServer = "eslint"
+const LspServerTypescript LspServer = "typescript"
+
+type LspStartParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// Server corresponds to the JSON schema field "server".
+	Server LspServer `json:"server"`
+}
+
+type LspStartResult struct {
+	// The running server, for lsp.send, lsp.receive and lsp.stop. Absent when it
+	// isn't running.
+	ID *string `json:"id,omitempty"`
+
+	// Why it isn't running (no node_modules, folder owned by root, too many running),
+	// in plain words.
+	Reason *string `json:"reason,omitempty"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running bool `json:"running"`
+}
+
+type LspStopParams struct {
+	// What lsp.start returned.
+	ID string `json:"id"`
+}
+
+type LspStopResult struct {
+	// False when it had already stopped.
+	Stopped bool `json:"stopped"`
+}
+
 // An app on this server the panel didn't deploy, shown read-only.
 type OtherApp struct {
 	// Branch corresponds to the JSON schema field "branch".

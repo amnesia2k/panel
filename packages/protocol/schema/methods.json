@@ -490,6 +490,34 @@
       "role": "admin",
       "destructive": false,
       "setup": false
+    },
+    "lsp.start": {
+      "params": "LspStartParams",
+      "result": "LspStartResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "lsp.send": {
+      "params": "LspSendParams",
+      "result": "LspSendResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "lsp.receive": {
+      "params": "LspReceiveParams",
+      "result": "LspReceiveResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "lsp.stop": {
+      "params": "LspStopParams",
+      "result": "LspStopResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }

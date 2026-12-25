@@ -20,6 +20,7 @@ FROM oven/bun:1.3.12-debian@sha256:1b709c9dd883fc1af38c210f7ea5222c552a8d470ea73
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/language-servers/package.json packages/language-servers/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/helper/package.json apps/helper/

@@ -381,6 +381,36 @@ go through REST.
 - Every 30 s the server pings (sockets that never answer are dropped) and
   re-checks each session.
 
+### Code editor language servers
+
+The project's own TypeScript (`typescript-language-server`, bundled with the
+panel, over the project's `node_modules/typescript`) and ESLint (a small
+server bundled with the panel, over the project's `node_modules/eslint`),
+started by the helper as the folder's owner through `systemd-run` (never
+root; memory capped at 1.5 GB and 768 MB). The same folder rules as Files
+apply. A server that can't run is not an error: `running: false` with a
+plain-words `reason` (no `node_modules`, no `typescript`/`eslint` package, a
+folder root owns, too many running: 6 on the server, 4 per person). Stopped
+after 20 minutes without edits, or 1 minute after the browser stops reading.
+Opening the same folder and server again replaces the old one.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| POST | `/api/v1/editor/lsp` | admin + CSRF | `{ dir, server: typescript \| eslint }` | `{ id?, running, reason? }` |
+| POST | `/api/v1/editor/lsp/:id/messages` | admin + CSRF | `{ lspMessages: string[] }` (LSP JSON-RPC messages, at most 200, each under 900,000 characters; the body limit is 3 MB on this route only) | `{ accepted }`. The helper passes only the methods the editor needs (initialize, document sync, completion, hover, definition, ...) and refuses any `file://` URI outside the folder (400). 404 for another person's server |
+| DELETE | `/api/v1/editor/lsp/:id` | admin + CSRF | | `{ stopped }` |
+
+`GET <base>/api/v1/editor/lsp/:id/stream` with a WebSocket upgrade carries
+the server's messages to the browser (messages to the server go through the
+POST above, so they get CSRF and role checks). Same handshake rules as the
+live socket, plus admin (else 403). Server → client only:
+`{ "t": "lsp", "messages": [<JSON-RPC text>] }` and
+`{ "t": "state", "running": false, "reason" }`. Close codes: `1000` the
+server stopped · `4001` session ended · `1013` too many streams (8 per
+session, 24 in all) · `1008` the client sent something. Closing the socket
+stops the server. Helper methods: `lsp.start`, `lsp.send`, `lsp.receive`
+(long poll, up to 20 s, on its own helper connection), `lsp.stop`.
+
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
 

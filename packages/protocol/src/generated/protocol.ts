@@ -1813,6 +1813,93 @@ export interface FilesGitHeadResult {
   content: string;
 }
 
+/**
+ * Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint.
+ */
+export type LspServer = "typescript" | "eslint";
+
+export interface LspStartParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  server: LspServer;
+}
+
+export interface LspStartResult {
+  /**
+   * The running server, for lsp.send, lsp.receive and lsp.stop. Absent when it isn't running.
+   */
+  id?: string;
+  running: boolean;
+  /**
+   * Why it isn't running (no node_modules, folder owned by root, too many running), in plain words.
+   */
+  reason?: string;
+}
+
+export interface LspSendParams {
+  /**
+   * What lsp.start returned.
+   */
+  id: string;
+  /**
+   * LSP JSON-RPC messages from the editor, each one JSON object as text, in order.
+   *
+   * @maxItems 200
+   */
+  messages: string[];
+}
+
+export interface LspSendResult {
+  accepted: number;
+}
+
+export interface LspReceiveParams {
+  /**
+   * What lsp.start returned.
+   */
+  id: string;
+  /**
+   * The next value of the last answer (0 at first): messages up to it are acknowledged and dropped.
+   */
+  after: number;
+  /**
+   * How long to wait for a message before answering with none.
+   */
+  waitMs: number;
+}
+
+export interface LspReceiveResult {
+  /**
+   * LSP JSON-RPC messages from the server, in order.
+   */
+  messages: string[];
+  next: number;
+  /**
+   * False once the server has stopped; no more messages will come.
+   */
+  running: boolean;
+  /**
+   * Why it stopped (idle, the editor closed, out of memory), once it has.
+   */
+  reason?: string;
+}
+
+export interface LspStopParams {
+  /**
+   * What lsp.start returned.
+   */
+  id: string;
+}
+
+export interface LspStopResult {
+  /**
+   * False when it had already stopped.
+   */
+  stopped: boolean;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1886,6 +1973,10 @@ export interface RpcMethods {
   "files.delete": { params: FilesDeleteParams; result: FilesDeleteResult };
   "files.git": { params: FilesGitParams; result: FilesGitResult };
   "files.gitHead": { params: FilesGitHeadParams; result: FilesGitHeadResult };
+  "lsp.start": { params: LspStartParams; result: LspStartResult };
+  "lsp.send": { params: LspSendParams; result: LspSendResult };
+  "lsp.receive": { params: LspReceiveParams; result: LspReceiveResult };
+  "lsp.stop": { params: LspStopParams; result: LspStopResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1961,4 +2052,8 @@ export const METHODS = {
   "files.delete": { role: "admin", destructive: true, setup: false },
   "files.git": { role: "admin", destructive: false, setup: false },
   "files.gitHead": { role: "admin", destructive: false, setup: false },
+  "lsp.start": { role: "admin", destructive: false, setup: false },
+  "lsp.send": { role: "viewer", destructive: false, setup: false },
+  "lsp.receive": { role: "viewer", destructive: false, setup: false },
+  "lsp.stop": { role: "viewer", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

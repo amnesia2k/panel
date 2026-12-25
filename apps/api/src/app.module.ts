@@ -14,6 +14,7 @@ import { SitesModule } from './app/sites/sites.module';
 import { ToolsModule } from './app/tools/tools.module';
 import { AccessModule } from './app/access/access.module';
 import { AlertsModule } from './app/alerts/alerts.module';
+import { EditorLspModule } from './app/editor-lsp/editor-lsp.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -46,6 +47,7 @@ export class AppModule {
         UpdatesModule,
         AccessModule,
         AlertsModule,
+        EditorLspModule,
       ],
       controllers: [AppController],
       providers: [AppService],
