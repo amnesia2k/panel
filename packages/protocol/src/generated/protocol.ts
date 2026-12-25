@@ -18,6 +18,7 @@ export interface RpcError {
     | "forbidden"
     | "reauth_required"
     | "claim_required"
+    | "totp_required"
     | "rate_limited"
     | "not_found"
     | "conflict"
@@ -194,6 +195,10 @@ export interface AuthLoginParams {
    * One-time token printed by the installer. Required until the panel has been claimed.
    */
   claimToken?: string;
+  /**
+   * The 6-digit code from the user's authenticator app, or one of their recovery codes. Required once two-step login is on; without it the login fails with totp_required.
+   */
+  totpCode?: string;
 }
 
 export interface AuthLoginResult {
@@ -260,7 +265,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none.
  */
 export type RecipeInputType =
   | "hostname"
@@ -283,7 +288,10 @@ export type RecipeInputType =
   | "hostnames"
   | "login"
   | "person"
-  | "email";
+  | "email"
+  | "aliases"
+  | "envvars"
+  | "paths";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -340,7 +348,15 @@ export type RecipeStepKind =
   | "app.delete-files"
   | "nginx.site-renew"
   | "site.auth"
-  | "certbot.renew";
+  | "certbot.renew"
+  | "user.shell"
+  | "user.editor"
+  | "editor.system"
+  | "user.rename"
+  | "zsh.setup"
+  | "shell.profile"
+  | "motd.parts"
+  | "dotfiles.import";
 
 export interface RecipeSummary {
   id: string;
@@ -1469,6 +1485,198 @@ export interface ToolsConfigSetResult {
   backup?: string;
 }
 
+export interface AuthRevokeParams {
+  /**
+   * The ticket of the session to end. The caller's own, another of the caller's, or anyone's for an admin.
+   */
+  ticket: string;
+}
+
+export interface AuthRevokeResult {
+  /**
+   * False when the ticket had already ended.
+   */
+  revoked: boolean;
+}
+
+export interface AuditListParams {
+  limit?: number;
+  offset?: number;
+  /**
+   * Only events whose action starts with this ("login", "recipe.").
+   */
+  action?: string;
+  user?: string;
+  ok?: boolean;
+}
+
+export interface AuditEvent {
+  time: string;
+  action: string;
+  user?: string;
+  remoteIp?: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface AuditListResult {
+  /**
+   * Newest first.
+   */
+  events: AuditEvent[];
+  /**
+   * How many events match, within what was read.
+   */
+  total: number;
+  /**
+   * The log is larger than what one read covers (its newest part); older events are only in the file.
+   */
+  truncated: boolean;
+}
+
+export interface AccountPasswordChangeParams {
+  currentPassword: string;
+  /**
+   * 10 to 128 characters, no control characters (what the admin-user recipe allows).
+   */
+  newPassword: string;
+}
+
+export interface AccountPasswordSetParams {
+  user: string;
+  /**
+   * 10 to 128 characters, no control characters (what the admin-user recipe allows).
+   */
+  newPassword: string;
+}
+
+export interface AccountPasswordResult {
+  changed: boolean;
+  /**
+   * Other panel sessions of that account the helper ended.
+   */
+  loggedOut: number;
+}
+
+export interface AccessAllowlistSetParams {
+  /**
+   * IPs or CIDRs. Empty lets every address in.
+   *
+   * @maxItems 64
+   */
+  entries: string[];
+  /**
+   * The caller's IP as the API sees it; a list that leaves it out is refused.
+   */
+  remoteIp: string;
+}
+
+export interface AccessAllowlistSetResult {
+  entries: string[];
+}
+
+export interface TotpStatusParams {}
+
+export interface TotpStatusResult {
+  enabled: boolean;
+  enabledAt?: string;
+  recoveryCodesLeft: number;
+}
+
+export interface TotpEnrollStartParams {}
+
+export interface TotpEnrollStartResult {
+  /**
+   * Base32, for typing into an app by hand.
+   */
+  secret: string;
+  /**
+   * otpauth:// URI the QR code carries.
+   */
+  uri: string;
+}
+
+export interface TotpEnrollConfirmParams {
+  code: string;
+}
+
+export interface TotpEnrollConfirmResult {
+  /**
+   * Shown once; only their hashes are kept.
+   */
+  recoveryCodes: string[];
+}
+
+export interface TotpDisableParams {
+  password: string;
+  code: string;
+}
+
+export interface TotpDisableResult {
+  /**
+   * False when two-step login wasn't on.
+   */
+  disabled: boolean;
+}
+
+export interface TotpResetParams {
+  user: string;
+}
+
+export interface AlertsFactsParams {}
+
+/**
+ * What the alert checker needs from root. A public method: the API checks on a timer with no logged-in session, so this returns only problem facts, never settings or secrets. Each part has its own ok flag: one failing source never hides the others, and a part that couldn't be read is skipped rather than read as healthy.
+ */
+export interface AlertsFactsResult {
+  units: AlertsFactsUnits;
+  containers: AlertsFactsContainers;
+  sites: AlertsFactsSites;
+}
+
+export interface AlertsFactsUnits {
+  ok: boolean;
+  /**
+   * Units systemd reports as failed.
+   */
+  failed: string[];
+}
+
+export interface AlertsFactsContainers {
+  ok: boolean;
+  /**
+   * False when Docker isn't installed or running.
+   */
+  available: boolean;
+  stopped: AlertsStoppedContainer[];
+}
+
+export interface AlertsStoppedContainer {
+  name: string;
+  /**
+   * exited or dead.
+   */
+  state: string;
+  /**
+   * From Docker's status; -1 when it gives none.
+   */
+  exitCode: number;
+}
+
+export interface AlertsFactsSites {
+  ok: boolean;
+  sites: AlertsSite[];
+}
+
+export interface AlertsSite {
+  /**
+   * An enabled site the panel manages.
+   */
+  domain: string;
+  https: boolean;
+  certificateExpiresAt?: string;
+}
+
 export interface FilesWriteParams {
   /**
    * The app's folder, as the Apps page lists it.
@@ -1661,6 +1869,17 @@ export interface RpcMethods {
   "tools.list": { params: ToolsListParams; result: ToolsListResult };
   "tools.configGet": { params: ToolsConfigGetParams; result: ToolsConfigGetResult };
   "tools.configSet": { params: ToolsConfigSetParams; result: ToolsConfigSetResult };
+  "auth.revoke": { params: AuthRevokeParams; result: AuthRevokeResult };
+  "audit.list": { params: AuditListParams; result: AuditListResult };
+  "account.passwordChange": { params: AccountPasswordChangeParams; result: AccountPasswordResult };
+  "account.passwordSet": { params: AccountPasswordSetParams; result: AccountPasswordResult };
+  "access.allowlistSet": { params: AccessAllowlistSetParams; result: AccessAllowlistSetResult };
+  "totp.status": { params: TotpStatusParams; result: TotpStatusResult };
+  "totp.enrollStart": { params: TotpEnrollStartParams; result: TotpEnrollStartResult };
+  "totp.enrollConfirm": { params: TotpEnrollConfirmParams; result: TotpEnrollConfirmResult };
+  "totp.disable": { params: TotpDisableParams; result: TotpDisableResult };
+  "totp.reset": { params: TotpResetParams; result: TotpDisableResult };
+  "alerts.facts": { params: AlertsFactsParams; result: AlertsFactsResult };
   "files.write": { params: FilesWriteParams; result: FilesWriteResult };
   "files.create": { params: FilesCreateParams; result: FilesCreateResult };
   "files.rename": { params: FilesRenameParams; result: FilesRenameResult };
@@ -1725,6 +1944,17 @@ export const METHODS = {
   "tools.list": { role: "viewer", destructive: false, setup: false },
   "tools.configGet": { role: "admin", destructive: false, setup: false },
   "tools.configSet": { role: "admin", destructive: true, setup: false },
+  "auth.revoke": { role: "viewer", destructive: false, setup: false },
+  "audit.list": { role: "admin", destructive: false, setup: false },
+  "account.passwordChange": { role: "viewer", destructive: false, setup: false },
+  "account.passwordSet": { role: "admin", destructive: true, setup: false },
+  "access.allowlistSet": { role: "admin", destructive: true, setup: false },
+  "totp.status": { role: "viewer", destructive: false, setup: false },
+  "totp.enrollStart": { role: "viewer", destructive: true, setup: false },
+  "totp.enrollConfirm": { role: "viewer", destructive: false, setup: false },
+  "totp.disable": { role: "viewer", destructive: false, setup: false },
+  "totp.reset": { role: "admin", destructive: true, setup: false },
+  "alerts.facts": { role: "public", destructive: false, setup: false },
   "files.write": { role: "admin", destructive: false, setup: false },
   "files.create": { role: "admin", destructive: false, setup: false },
   "files.rename": { role: "admin", destructive: false, setup: false },

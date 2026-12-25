@@ -50,6 +50,7 @@
             "forbidden",
             "reauth_required",
             "claim_required",
+            "totp_required",
             "rate_limited",
             "not_found",
             "conflict",
@@ -436,6 +437,11 @@
           "type": "string",
           "maxLength": 128,
           "description": "One-time token printed by the installer. Required until the panel has been claimed."
+        },
+        "totpCode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The 6-digit code from the user's authenticator app, or one of their recovery codes. Required once two-step login is on; without it the login fails with totp_required."
         }
       }
     },
@@ -602,9 +608,12 @@
         "hostnames",
         "login",
         "person",
-        "email"
+        "email",
+        "aliases",
+        "envvars",
+        "paths"
       ],
-      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one."
+      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none."
     },
     "RecipeStepKind": {
       "type": "string",
@@ -663,7 +672,15 @@
         "app.delete-files",
         "nginx.site-renew",
         "site.auth",
-        "certbot.renew"
+        "certbot.renew",
+        "user.shell",
+        "user.editor",
+        "editor.system",
+        "user.rename",
+        "zsh.setup",
+        "shell.profile",
+        "motd.parts",
+        "dotfiles.import"
       ]
     },
     "RecipeSummary": {
@@ -3077,6 +3094,403 @@
         "saved": { "type": "boolean" },
         "sha256": { "type": "string" },
         "backup": { "type": "string", "description": "Where the previous version was kept, root-only; empty when the file is new." }
+      }
+    },
+    "AuthRevokeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket"
+      ],
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The ticket of the session to end. The caller's own, another of the caller's, or anyone's for an admin."
+        }
+      }
+    },
+    "AuthRevokeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revoked"
+      ],
+      "properties": {
+        "revoked": {
+          "type": "boolean",
+          "description": "False when the ticket had already ended."
+        }
+      }
+    },
+    "AuditListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "action": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Only events whose action starts with this (\"login\", \"recipe.\")."
+        },
+        "user": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    },
+    "AuditEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "time",
+        "action",
+        "ok"
+      ],
+      "properties": {
+        "time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "action": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        },
+        "remoteIp": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    },
+    "AuditListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events",
+        "total",
+        "truncated"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditEvent"
+          },
+          "description": "Newest first."
+        },
+        "total": {
+          "type": "integer",
+          "description": "How many events match, within what was read."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "The log is larger than what one read covers (its newest part); older events are only in the file."
+        }
+      }
+    },
+    "AccountPasswordChangeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currentPassword",
+        "newPassword"
+      ],
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "newPassword": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "description": "10 to 128 characters, no control characters (what the admin-user recipe allows)."
+        }
+      }
+    },
+    "AccountPasswordSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "newPassword"
+      ],
+      "properties": {
+        "user": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "newPassword": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 128,
+          "description": "10 to 128 characters, no control characters (what the admin-user recipe allows)."
+        }
+      }
+    },
+    "AccountPasswordResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changed",
+        "loggedOut"
+      ],
+      "properties": {
+        "changed": {
+          "type": "boolean"
+        },
+        "loggedOut": {
+          "type": "integer",
+          "description": "Other panel sessions of that account the helper ended."
+        }
+      }
+    },
+    "AccessAllowlistSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entries",
+        "remoteIp"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 49
+          },
+          "description": "IPs or CIDRs. Empty lets every address in."
+        },
+        "remoteIp": {
+          "type": "string",
+          "maxLength": 45,
+          "description": "The caller's IP as the API sees it; a list that leaves it out is refused."
+        }
+      }
+    },
+    "AccessAllowlistSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entries"
+      ],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "TotpStatusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "TotpStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "recoveryCodesLeft"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "enabledAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "recoveryCodesLeft": {
+          "type": "integer"
+        }
+      }
+    },
+    "TotpEnrollStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "TotpEnrollStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secret",
+        "uri"
+      ],
+      "properties": {
+        "secret": {
+          "type": "string",
+          "description": "Base32, for typing into an app by hand."
+        },
+        "uri": {
+          "type": "string",
+          "description": "otpauth:// URI the QR code carries."
+        }
+      }
+    },
+    "TotpEnrollConfirmParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 8
+        }
+      }
+    },
+    "TotpEnrollConfirmResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recoveryCodes"
+      ],
+      "properties": {
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Shown once; only their hashes are kept."
+        }
+      }
+    },
+    "TotpDisableParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "password",
+        "code"
+      ],
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32
+        }
+      }
+    },
+    "TotpDisableResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "disabled"
+      ],
+      "properties": {
+        "disabled": {
+          "type": "boolean",
+          "description": "False when two-step login wasn't on."
+        }
+      }
+    },
+    "TotpResetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      }
+    },
+    "AlertsFactsParams": { "type": "object", "additionalProperties": false, "required": [], "properties": {} },
+    "AlertsFactsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the alert checker needs from root. A public method: the API checks on a timer with no logged-in session, so this returns only problem facts, never settings or secrets. Each part has its own ok flag: one failing source never hides the others, and a part that couldn't be read is skipped rather than read as healthy.",
+      "required": ["units", "containers", "sites"],
+      "properties": {
+        "units": { "$ref": "#/$defs/AlertsFactsUnits" },
+        "containers": { "$ref": "#/$defs/AlertsFactsContainers" },
+        "sites": { "$ref": "#/$defs/AlertsFactsSites" }
+      }
+    },
+    "AlertsFactsUnits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "failed"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "failed": { "type": "array", "items": { "type": "string" }, "description": "Units systemd reports as failed." }
+      }
+    },
+    "AlertsFactsContainers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "available", "stopped"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "available": { "type": "boolean", "description": "False when Docker isn't installed or running." },
+        "stopped": { "type": "array", "items": { "$ref": "#/$defs/AlertsStoppedContainer" } }
+      }
+    },
+    "AlertsStoppedContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "state", "exitCode"],
+      "properties": {
+        "name": { "type": "string" },
+        "state": { "type": "string", "description": "exited or dead." },
+        "exitCode": { "type": "integer", "description": "From Docker's status; -1 when it gives none." }
+      }
+    },
+    "AlertsFactsSites": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "sites"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "sites": { "type": "array", "items": { "$ref": "#/$defs/AlertsSite" } }
+      }
+    },
+    "AlertsSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "https"],
+      "properties": {
+        "domain": { "type": "string", "description": "An enabled site the panel manages." },
+        "https": { "type": "boolean" },
+        "certificateExpiresAt": { "type": "string", "format": "date-time" }
       }
     },
     "FilesWriteParams": {

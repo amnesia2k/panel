@@ -28,7 +28,9 @@ export function UsageGuide() {
       </p>
       <GuideHeading>Charts</GuideHeading>
       <p>
-        Live updates every few seconds; the longer ranges show history the panel keeps. Hover a chart to read exact values.
+        Live updates every few seconds; the longer ranges show history the panel keeps: every minute for 24 hours,
+        5-minute averages for 7 days and hourly averages for 30 days. An average smooths out short spikes, so look at
+        the 24 h view for those. Hover a chart to read exact values.
         A rising memory line that never comes back down after deploys often means an app leaks memory.
       </p>
       <Note>The same numbers in a terminal, live (q to quit):</Note>

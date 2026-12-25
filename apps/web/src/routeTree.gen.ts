@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppDockerRouteImport } from './routes/_app/docker'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppFirewallRouteImport } from './routes/_app/firewall'
@@ -32,6 +33,7 @@ import { Route as AppToolsToolIdRouteImport } from './routes/_app/tools/$toolId'
 import { Route as AppAppsNameIndexRouteImport } from './routes/_app/apps/$name/index'
 import { Route as AppAppsNameDeleteRouteImport } from './routes/_app/apps/$name/delete'
 import { Route as AppAppsNameDeployRouteImport } from './routes/_app/apps/$name/deploy'
+import { Route as AppSettingsTerminalRecipeIdRouteImport } from './routes/_app/settings_/terminal/$recipeId'
 import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/$jobId'
 import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
 import { Route as AppSitesDeleteDomainRouteImport } from './routes/_app/sites/delete/$domain'
@@ -55,6 +57,11 @@ const GuestRoute = GuestRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAlertsRoute = AppAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDockerRoute = AppDockerRouteImport.update({
@@ -157,6 +164,12 @@ const AppAppsNameDeployRoute = AppAppsNameDeployRouteImport.update({
   path: '/apps/$name/deploy',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsTerminalRecipeIdRoute =
+  AppSettingsTerminalRecipeIdRouteImport.update({
+    id: '/settings_/terminal/$recipeId',
+    path: '/settings/terminal/$recipeId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSetupJobsJobIdRoute = AppSetupJobsJobIdRouteImport.update({
   id: '/setup/jobs/$jobId',
   path: '/setup/jobs/$jobId',
@@ -215,6 +228,7 @@ const AppToolsSettingsToolIdRoute = AppToolsSettingsToolIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/alerts': typeof AppAlertsRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -234,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/tools/': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -249,6 +264,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/alerts': typeof AppAlertsRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -268,6 +284,7 @@ export interface FileRoutesByTo {
   '/tools': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -285,6 +302,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/_app/alerts': typeof AppAlertsRoute
   '/_app/docker': typeof AppDockerRoute
   '/_app/files': typeof AppFilesRoute
   '/_app/firewall': typeof AppFirewallRoute
@@ -305,6 +323,7 @@ export interface FileRoutesById {
   '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/_app/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/_app/settings_/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/_app/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -322,6 +341,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/alerts'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -341,6 +361,7 @@ export interface FileRouteTypes {
     | '/tools/'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
@@ -356,6 +377,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/alerts'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -375,6 +397,7 @@ export interface FileRouteTypes {
     | '/tools'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
@@ -391,6 +414,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_guest'
+    | '/_app/alerts'
     | '/_app/docker'
     | '/_app/files'
     | '/_app/firewall'
@@ -411,6 +435,7 @@ export interface FileRouteTypes {
     | '/_app/tools/'
     | '/_app/apps/$name/delete'
     | '/_app/apps/$name/deploy'
+    | '/_app/settings_/terminal/$recipeId'
     | '/_app/setup/jobs/$jobId'
     | '/_app/setup/recipes/$recipeId'
     | '/_app/sites/delete/$domain'
@@ -452,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/alerts': {
+      id: '/_app/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof AppAlertsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/docker': {
@@ -594,6 +626,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsNameDeployRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/terminal/$recipeId': {
+      id: '/_app/settings_/terminal/$recipeId'
+      path: '/settings/terminal/$recipeId'
+      fullPath: '/settings/terminal/$recipeId'
+      preLoaderRoute: typeof AppSettingsTerminalRecipeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/jobs/$jobId': {
       id: '/_app/setup/jobs/$jobId'
       path: '/setup/jobs/$jobId'
@@ -675,6 +714,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAlertsRoute: typeof AppAlertsRoute
   AppDockerRoute: typeof AppDockerRoute
   AppFilesRoute: typeof AppFilesRoute
   AppFirewallRoute: typeof AppFirewallRoute
@@ -693,6 +733,7 @@ interface AppRouteChildren {
   AppToolsIndexRoute: typeof AppToolsIndexRoute
   AppAppsNameDeleteRoute: typeof AppAppsNameDeleteRoute
   AppAppsNameDeployRoute: typeof AppAppsNameDeployRoute
+  AppSettingsTerminalRecipeIdRoute: typeof AppSettingsTerminalRecipeIdRoute
   AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
   AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
   AppSitesDeleteDomainRoute: typeof AppSitesDeleteDomainRoute
@@ -708,6 +749,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAlertsRoute: AppAlertsRoute,
   AppDockerRoute: AppDockerRoute,
   AppFilesRoute: AppFilesRoute,
   AppFirewallRoute: AppFirewallRoute,
@@ -726,6 +768,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppToolsIndexRoute: AppToolsIndexRoute,
   AppAppsNameDeleteRoute: AppAppsNameDeleteRoute,
   AppAppsNameDeployRoute: AppAppsNameDeployRoute,
+  AppSettingsTerminalRecipeIdRoute: AppSettingsTerminalRecipeIdRoute,
   AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
   AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,
   AppSitesDeleteDomainRoute: AppSitesDeleteDomainRoute,

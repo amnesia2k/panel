@@ -34,6 +34,8 @@ export interface RecipeFormOptions {
   isHidden?: (name: string, values: FormValues) => boolean;
   /** Shown above the form, after the guide (what Apps found in the repository). */
   intro?: ReactNode;
+  /** Drawn under the form from what it holds now (the prompt's live preview). */
+  preview?: (values: FormValues) => ReactNode;
 }
 
 interface RecipePageProps {
@@ -197,6 +199,7 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
               <p className="text-sm text-muted-foreground">Only admins can preview and apply changes.</p>
             )}
           </form>
+          {options.preview ? <div className="mt-5 border-t border-border pt-5">{options.preview(values)}</div> : null}
         </PanelBody>
       </Panel>
 

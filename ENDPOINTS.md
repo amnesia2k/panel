@@ -16,6 +16,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
   `X-CSRF-Token: <csrfToken>` (from login or `GET /auth/session`). Any
   state-changing request with a foreign `Origin` is rejected (1008).
 - `access.ip_allowlist`, when set, is checked before routing (403, 1009).
+  Settings › Access changes it at run time (`PUT /access/allowlist`).
 
 | Code | Meaning | Client should |
 |---|---|---|
@@ -27,6 +28,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | 1007 | This account may not log in (root while `allow_root` is off and the server isn't in setup mode) | Show the message |
 | 1008 | CSRF token missing/wrong or cross-site request | Reload the session |
 | 1009 | IP not in the allowlist | Show the message |
+| 1010 | The password was right and the account has two-step login; or the code sent was wrong (the message says which) | Show the code field, send the login again with `totpCode` |
 | 3001 | No such recipe or job (404) | Show the message |
 | 3003 | Conflicts with the server's state: another job is running, the server changed since the plan, nothing is left to do, the recipe is blocked, or a job can't be undone (409) | Show the message and plan again |
 | 9001 | Too many attempts (`details.retryAfterSeconds`) | Wait, then retry |
@@ -39,7 +41,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | GET | `/api/v1/health` | public, no envelope | | `{ status: "ok" \| "degraded", version, helper: { reachable, version?, uptimeSeconds? } }`. `version` comes from the release's `VERSION` file (`PANEL_VERSION` overrides it; `dev` from a checkout) |
 | GET | `/api/v1/liveness` | public, no envelope | | `{ status: "ok" }` |
 | GET | `/api/v1/auth/status` | public | | `{ claimed, setupMode }` |
-| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken? }` | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
+| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken?, totpCode? }` (`totpCode`: the app's 6 digits or a recovery code; a wrong one counts as a failed login) | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
 | GET | `/api/v1/auth/session` | session | | `{ user, role, expiresAt, csrfToken, setupOnly, lastAuthAt }` |
 
 **Setup mode.** The installer turns it on when the server has no account
@@ -57,6 +59,38 @@ request gets 401, 1001). Outside setup mode root can't log in unless
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
 
+### Your account, sessions, access and the audit log
+
+Settings (Phase 6). Passwords are changed by the helper with `chpasswd`
+(stdin, in a transient unit), for people's accounts only (UID 1000-59999;
+root and service accounts refused), 10-128 characters with no control
+characters; the account's other panel sessions are logged out. Two-step
+login is RFC 6238 (SHA-1, 6 digits, 30 s, one step either side, each code
+once); the secret and the hashes of ten one-time recovery codes are kept by
+the helper in `/var/lib/panel/totp/<user>.json` (root-only).
+`access.ip_allowlist` is rewritten in `/etc/panel/config.toml` by the helper
+(only that key, comments kept, parsed back before the file is replaced), then
+swapped in the API's memory: no restart. A list that leaves out the
+caller's own address is refused, here and in the helper. The audit log is
+the helper's JSON-lines file `/var/lib/panel/audit.log`; one listing reads
+its newest 8 MB.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| POST | `/api/v1/account/password` | session + CSRF | `{ currentPassword, newPassword }` | `{ changed, loggedOut }`. A wrong current password is 400 (2001; not 401, which would read as logged out) and counts against the login backoff |
+| POST | `/api/v1/account/password/reset` | admin + CSRF + password within 5 min (1006) | `{ user, newPassword }` | `{ changed, loggedOut }`. 403 for root or a service account |
+| GET | `/api/v1/account/totp` | session | | `{ enabled, enabledAt?, recoveryCodesLeft }` |
+| POST | `/api/v1/account/totp/enroll` | session + CSRF + password within 5 min (1006) | `{}` | `{ secret, uri }` (the `otpauth://` URI for the QR code). Waits 15 minutes for the first code; 409 when already on |
+| POST | `/api/v1/account/totp/confirm` | session + CSRF | `{ code }` | `{ recoveryCodes }`, shown once. 400 on a wrong code, 409 when the setup expired |
+| POST | `/api/v1/account/totp/disable` | session + CSRF | `{ password, code }` (an app code or a recovery code) | `{ disabled }` |
+| POST | `/api/v1/account/totp/reset` | admin + CSRF + password within 5 min (1006) | `{ user }` | `{ disabled }`; when it was on, that account's sessions are logged out |
+| GET | `/api/v1/account/sessions` | session | `?all=true` (admins: every account's) | `[{ id, user, role, remoteIp, userAgent, createdAt, lastSeenAt, expiresAt, current }]`, newest activity first |
+| DELETE | `/api/v1/account/sessions/:id` | session + CSRF | | `null`. Your own sessions, or anyone's for an admin; 404 when already ended |
+| POST | `/api/v1/account/sessions/revoke-others` | session + CSRF | `{}` | `{ loggedOut }`: your other sessions |
+| GET | `/api/v1/access/allowlist` | admin | | `{ entries, yourIp }` (`yourIp` as the panel sees it, after `trust_proxy`) |
+| PUT | `/api/v1/access/allowlist` | admin + CSRF + password within 5 min (1006) | `{ entries }` (IPs or CIDRs, at most 64; empty lets everyone in) | `{ entries, yourIp }`, normalised (`203.0.113.9/24` becomes `203.0.113.0/24`). 400 on a bad entry or a list without `yourIp` |
+| GET | `/api/v1/access/audit` | admin | `?limit=50&offset=0&action=login&user=alice&ok=false` (all optional; `action` matches the start) | `{ events: [{ time, action, user?, remoteIp?, ok, detail? }], total, truncated }`, newest first. `truncated`: the file is bigger than what was read |
+
 ### Monitoring
 
 Any logged-in user (viewer or admin) may read these. The API reads `/proc`
@@ -66,7 +100,7 @@ helper.
 | Method | Path | Auth | Query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/metrics/current` | session | | `{ available, snapshot }`: `available` is false when `/proc` can't be read (not Linux); `snapshot` is null for ~2 s after start. Snapshot: `{ at, intervalSeconds, cpu: { percent, iowaitPercent, stealPercent, cores[] }, memory: { totalBytes, availableBytes, usedBytes, swapTotalBytes, swapUsedBytes }, load: { one, five, fifteen }, uptimeSeconds, network: { rxBytesPerSecond, txBytesPerSecond, interfaces[] }, diskIo: { readBytesPerSecond, writeBytesPerSecond }, filesystems[] }` |
-| GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h` (default `1h`) | `{ range, resolutionSeconds: 60, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing |
+| GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h\|7d\|30d` (default `1h`) | `{ range, resolutionSeconds, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing. Up to `24h` the minute points (`resolutionSeconds: 60`, kept 24 h); `7d` reads 5-minute averages (300, kept 7 days) and `30d` hourly ones (3600, kept 30 days), rolled up every 10 minutes |
 | GET | `/api/v1/processes` | session | `sort=cpu\|memory` (default `cpu`), `limit=1..50` (default 15) | `{ processes: [{ pid, name, user, state, cpuPercent, memoryBytes, memoryPercent, command }], total, restricted }`: `cpuPercent` is per core like top (one busy core = 100); `restricted` means `/proc` has `hidepid` and the list is partial |
 | GET | `/api/v1/system/info` | session | | `{ hostname, os, kernel, arch, virtualization, rebootRequired, rebootPackages, cpuModel, cpuCount, memoryTotalBytes, bootedAt, addresses: [{ address, family, isPublic }] }`. `rebootRequired` is true after an upgrade that needs a restart (`/run/reboot-required`); `rebootPackages` names the packages that asked. Without the helper, `virtualization` is `"unknown"` and `rebootRequired` false |
 | POST | `/api/v1/system/reboot` | admin + CSRF + password within 5 min (1006); not a setup-mode session | `{}` | 202 `{ delaySeconds }`: the server restarts that many seconds later. 409 with systemd's reason if the restart can't be scheduled |
@@ -248,6 +282,24 @@ opened.
 | GET | `/api/v1/tools/config?tool=&user=&path=` | admin | | `{ user, home, path, files: [{ path, exists }], exists, content, sha256, folder, extensions }`. `path` is relative to home, empty for the tool's main file; `sha256` is `missing` for a file that doesn't exist yet. Root and system accounts are refused; files over 256 KB or not text aren't opened |
 | PUT | `/api/v1/tools/config` | admin + CSRF + password within 5 min (1006) | `{ tool, user, path, configFile, baseSha256 }` | `{ saved, sha256, backup? }`. 409 when the file changed since `baseSha256`; only the tool's own files, or a new `.lua`/`.vim` file inside its folder |
 
+### Your account and terminal
+
+Settings › Your account and terminal (Phase 6). No routes of its own: each
+item is a recipe in the `terminal` group, applied through the Recipes routes
+(previewed, journaled, undoable, admin with the password within 5 minutes),
+for the logged-in account unless an admin picks another; root is refused.
+
+- `user-shell` (`{ user, shell: bash | zsh }`): `usermod --shell`, zsh installed first.
+- `default-editor` (`{ user, editor: nano | vim | neovim, system }`): `EDITOR`/`VISUAL` in Panel's block of `~/.bashrc` and `~/.zshrc`, git's `core.editor`, and with `system` the `editor` alternative (`update-alternatives --set`).
+- `user-rename` (`{ user, name }`): `usermod -l` with the home folder moved when it is `/home/<user>`, the account's own group (`groupmod -n`) and its crontab. Blocked while any process runs as the account or it owns apps deployed by Panel; sudo rules in `/etc/sudoers.d` naming it are listed as a warning.
+- `zsh-setup` (`{ user, theme, plugins }`): Oh My Zsh, Powerlevel10k or Pure, and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, cloned as the account at pinned commits, loaded from a block at the top of `~/.zshrc`.
+- `terminal-profile` (`{ user, prompt, aliases, env, path }`): the `aliases`, `envvars` and `paths` input types are one entry per line, checked line by line; written into Panel's `profile` block.
+- `login-message` (`{ hide, health }`): `chmod -x`/`+x` on Ubuntu's `/etc/update-motd.d` parts, and Panel's own `60-panel-health` part.
+- `dotfiles` (`{ user, repo }`): the repository is cloned read-only as the account while planning (no checkout), and each top-level dotfile becomes a previewed file change; replaced files are backed up.
+
+Panel's lines in a shell file sit between `# >>> panel: <name> >>>` and
+`# <<< panel: <name> <<<`; nothing outside them is rewritten.
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for
@@ -272,6 +324,41 @@ container test (`installer/test/run-update-test.sh`) uses them.
 | POST | `/api/v1/updates/check` | admin + CSRF | | The same, after asking GitHub now |
 | POST | `/api/v1/updates/apply` | admin + CSRF + password within 5 min (1006) | `{ version }` | 202 `{ id }`. Only the release the last check found (409 otherwise); 409 while a setup job or another update runs |
 | GET | `/api/v1/updates/status` | admin | | `{ version, last?: { id, from, to, startedAt, running, exitCode?, log } }`. `version` is what runs now; `exitCode` 0 means updated, anything else failed and was rolled back. Expect failed requests while the update restarts the panel (everyone is logged out) |
+
+### Alerts
+
+Alert rules checked once a minute inside the API (Phase 6). A rule that finds
+a problem sends one message to every channel that is on, and one more when
+it clears; what is alerting is kept in SQLite, so a restart sends nothing
+twice. Kinds: `disk` (`threshold` %, optional `target` mount), `cpu`
+(`threshold` %, `durationMinutes`), `unit_failed`, `container_exited` (a
+non-zero exit code, or dead), `site_down` (the panel's enabled sites,
+requested by their address; two failed checks in a row or an answer of 500+),
+and `certificate` (under 14 days left, or certbot's renewal unit failed).
+`target` names one unit, container or domain; empty watches them all.
+Failed units, stopped containers and the sites come from the helper's
+`alerts.facts`, a public method (the checker has no session) that returns
+only those facts; a source it couldn't read leaves its rules' alerts as they
+were instead of resolving them.
+
+Channels: `email` (SMTP through nodemailer: `host`, `port`, `security`
+`tls|starttls|none`, `username`, `from`, `to[]` up to 5), `telegram`
+(`chatId`) and `webhook` (a JSON POST with `text`, `content`, `state`,
+`title`, `message`, `server`, `at`). `secret` is the SMTP password, the bot
+token or the webhook URL: never returned (only `secretSet`, and a webhook's
+host as `hint`), never logged, removed from delivery errors; left out on an
+update, the stored one is kept.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/alerts` | viewer | | `{ rules: [{ id, kind, name, threshold, durationMinutes, target, enabled, createdAt }], channels: [{ id, kind, name, enabled, settings, secretSet, hint }], firing: [{ ruleId, subject, since, message }], events: [{ id, ruleId, ruleName, subject, state: firing \| resolved \| test, message, at, delivered, errors }] }` (the newest 50 events; 500 are kept) |
+| POST | `/api/v1/alerts/rules` | admin + CSRF | `{ kind, name, threshold?, durationMinutes?, target?, enabled }` | The rule. A CPU rule needs both numbers; disk defaults to 90%. Up to 50 rules |
+| PUT | `/api/v1/alerts/rules/:id` | admin + CSRF | the same | The rule. Its current alerts are dropped (no "resolved" is sent) |
+| DELETE | `/api/v1/alerts/rules/:id` | admin + CSRF | | `null` |
+| POST | `/api/v1/alerts/channels` | admin + CSRF | `{ kind, name, enabled, host?, port?, security?, username?, from?, to?, chatId?, secret? }` | The channel, without its secret. Up to 10 |
+| PUT | `/api/v1/alerts/channels/:id` | admin + CSRF | the same; `kind` can't change | The channel |
+| DELETE | `/api/v1/alerts/channels/:id` | admin + CSRF | | `null` |
+| POST | `/api/v1/alerts/channels/:id/test` | admin + CSRF | | `{ sent: true }`, or 503 (4001) with why it failed |
 
 ### Live socket
 

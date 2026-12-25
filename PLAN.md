@@ -357,9 +357,10 @@ MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB
 - CSRF uses a double-submit token. WebSocket upgrades check `Origin` and require the session cookie.
 - Login rate limiting is per IP and per username, with exponential backoff and lockout. Failures are logged to journald in a format fail2ban can read.
 - Claim token for the first login. Root is denied by default (`allow_root = false`).
-- Optional IP allowlist in the config, enforced before authentication.
-- TOTP 2FA, with secrets stored by the helper (root-only file) so the API cannot read them.
-- Audit log of logins, failures, and every mutating action, written by the helper.
+- Optional IP allowlist in the config, enforced before authentication. Settings › Access edits it: the helper rewrites that one key in the root-owned config (refusing a list without the caller's address) and the API swaps its in-memory list, no restart.
+- TOTP 2FA, with secrets stored by the helper (root-only file, `/var/lib/panel/totp/<user>.json`) so the API cannot read them. The helper checks the code during `auth.login` (a second login request carrying `totpCode`, so the API holds no half-logged-in state), refuses a code it already accepted, and keeps only hashes of the ten one-time recovery codes.
+- Audit log of logins, failures, and every mutating action, written by the helper; Settings › Audit log reads it back through the helper (`audit.list`, newest 8 MB).
+- Sessions are listed and ended from Settings › Sessions. Ending one drops the API row and the helper ticket (`auth.revoke`); a password change or a two-step reset ends that account's other tickets in the helper first.
 - `SECURITY.md`, a responsible disclosure address, and the helper and installer open source from day one.
 
 ---

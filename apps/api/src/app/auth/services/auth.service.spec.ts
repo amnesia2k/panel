@@ -93,6 +93,26 @@ describe('AuthService.login', () => {
     ).resolves.toBe(ErrorCodes.CLAIM_REQUIRED);
   });
 
+  it('asks for the two-step code, counting only wrong codes as failures', async () => {
+    const { service, helper, throttle } = setup();
+    helper.fail('auth.login', 'totp_required', 'Enter the 6-digit code.');
+    const failures = jest.spyOn(throttle, 'recordFailure');
+    await expect(
+      errorCode(service.login({ username: 'alice', password: 'x' }, META)),
+    ).resolves.toBe(ErrorCodes.TOTP_REQUIRED);
+    expect(failures).not.toHaveBeenCalled();
+    await expect(
+      errorCode(
+        service.login(
+          { username: 'alice', password: 'x', totpCode: '000000' },
+          META,
+        ),
+      ),
+    ).resolves.toBe(ErrorCodes.TOTP_REQUIRED);
+    expect(failures).toHaveBeenCalledTimes(1);
+    expect(helper.calls.at(-1)?.params).toMatchObject({ totpCode: '000000' });
+  });
+
   it('reports an unreachable helper as a 503', async () => {
     const { service, helper } = setup();
     helper.fail('auth.login', 'unreachable');

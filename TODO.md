@@ -346,12 +346,19 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 
 ## Phase 6: Hardening, history, alerts
 
-- [ ] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
-- [ ] IP allowlist management UI (S)
-- [ ] Session management UI: list and revoke active sessions
-- [ ] Audit log viewer
-- [ ] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
-- [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
+- [x] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
+  - Settings › Your account. RFC 6238 in the helper's stdlib (`internal/totp`), `/var/lib/panel/totp/<user>.json`; the login sends `totpCode` on a second request (1010 asks for it); codes are single-use; 10 recovery codes kept hashed; turning it off needs the password and a code; an admin can reset someone's (Settings › Other accounts). QR drawn in the browser with `uqr` (MIT, no dependencies)
+- [x] IP allowlist management UI (S)
+  - Settings › Access: the helper rewrites only `ip_allowlist` in `/etc/panel/config.toml` (`access.allowlistSet`, re-auth), refusing a list without the caller's address; the API swaps it live
+- [x] Session management UI: list and revoke active sessions
+  - Settings › Sessions: yours (admins: everyone's), end one or all your others; ending drops the helper ticket too (`auth.revoke`)
+- [x] Audit log viewer
+  - Settings › Audit log (admins): filter by action prefix, account and result, 50 a page, newest 8 MB of `/var/lib/panel/audit.log` (`audit.list`)
+- [x] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
+  - `metric_rollups` (migration 3) holds the 5-minute and hourly averages, each averaged from the tier below every 10 minutes (`MetricsRollupService`); the first run after a start catches up over everything the tier below still holds. The dashboard's range buttons gained 7 d and 30 d
+- [x] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
+  - Checked once a minute in the API (`AlertCheckerService`); one message when a problem starts and one when it clears, the state kept in SQLite (migration 4) so a restart sends nothing twice. Failed units, stopped containers and sites come from the helper's public `alerts.facts`; a source that can't be read leaves its alerts as they were. A site is down after two failed checks in a row. Email through nodemailer (pure JavaScript), Telegram's Bot API, or a JSON webhook; secrets never returned or logged. Alerts page in the sidebar with a guide, "Send test" per channel, and the last 50 alerts sent
+  - Every rule goes to every channel that is on; per-rule channels and quiet hours can come later if one channel per server proves too blunt
 - [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
   - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)
@@ -360,16 +367,24 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 ### Settings: your account and your terminal
 Everything you'd otherwise do over SSH to make the server feel like yours. Each change is a recipe (previewed, undoable where it can be), done for the logged-in account unless an admin picks another, and never for root without a warning.
 
-- [ ] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
-- [ ] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records
-- [ ] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later
-- [ ] Default editor: nano, vim or neovim (`nvim`), set the same way as the shell: `EDITOR`/`VISUAL` in the managed block of the shell's rc file, `git config --global core.editor`, and `sudo update-alternatives --set editor` for `sudoedit`, `crontab -e` and `visudo` (admins only, server-wide, with a preview). The editor is installed with apt when it's missing (Server setup › Essential tools also offers neovim)
-- [ ] Neovim setup: an optional starter config (LazyVim or kickstart.nvim) per user, the existing `~/.config/nvim` backed up first, and a note when the distribution's neovim is too old for it (Ubuntu 22.04)
-- [ ] Zsh setup: a plugin manager (Oh My Zsh or a lighter one), themes such as Powerlevel10k, Starship or Pure, and plugins (autosuggestions, syntax highlighting, completions), installed per user, pinned versions, the existing `.zshrc` backed up first
-- [ ] Prompt and terminal customization: a live preview of the prompt, aliases, environment variables and PATH entries (a managed block in `.bashrc`/`.zshrc`, never the whole file), `tmux` with a sensible config, and the Nerd Font Powerlevel10k needs (installed on your computer: the guide says how for Windows, macOS and Linux)
-- [ ] SSH login experience: the message of the day (`/etc/motd` and Ubuntu's `update-motd.d` parts on or off), and showing the server's name and health on login
-- [ ] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept)
-- [ ] Guides for each, brief by default, with the commands they run and how to undo by hand
+- [x] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
+  - Settings › Your account (`account.passwordChange`); admins set a person's password under Other accounts (`account.passwordSet`, re-auth; root and service accounts refused)
+- [x] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records (`user-rename`)
+  - An account that owns apps deployed by Panel is refused instead: their folders, PM2 home and records carry the name. Sudo rules in `/etc/sudoers.d` naming the account are listed for editing by hand
+- [x] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later (`user-shell`, `usermod --shell`; fish not yet)
+- [x] Default editor: nano, vim or neovim (`nvim`), set the same way as the shell: `EDITOR`/`VISUAL` in the managed block of the shell's rc file, `git config --global core.editor`, and `sudo update-alternatives --set editor` for `sudoedit`, `crontab -e` and `visudo` (admins only, server-wide, with a preview). The editor is installed with apt when it's missing (Server setup › Essential tools also offers neovim)
+  - `default-editor`; the server-wide part is a tick box, off by default. Neovim comes from apt here; the official release stays on Tools › Neovim
+- [x] Neovim setup: an optional starter config (LazyVim or kickstart.nvim) per user, the existing `~/.config/nvim` backed up first, and a note when the distribution's neovim is too old for it (Ubuntu 22.04)
+  - Shipped with Tools › Neovim (`nvim-config`, `neovim-release`); Settings links there
+- [x] Zsh setup: a plugin manager (Oh My Zsh or a lighter one), themes such as Powerlevel10k, Starship or Pure, and plugins (autosuggestions, syntax highlighting, completions), installed per user, pinned versions, the existing `.zshrc` backed up first (`zsh-setup`)
+  - Starship isn't offered: it is a binary download rather than a Git checkout, and would need its own checksums per architecture
+- [x] Prompt and terminal customization: a live preview of the prompt, aliases, environment variables and PATH entries (a managed block in `.bashrc`/`.zshrc`, never the whole file), `tmux` with a sensible config, and the Nerd Font Powerlevel10k needs (installed on your computer: the guide says how for Windows, macOS and Linux)
+  - `terminal-profile` (new `aliases`, `envvars`, `paths` input types, checked line by line), the preview drawn under the form; tmux is Tools › tmux, linked from Settings; the Nerd Font steps are in the Zsh setup guide
+- [x] SSH login experience: the message of the day (`/etc/motd` and Ubuntu's `update-motd.d` parts on or off), and showing the server's name and health on login
+  - `login-message`: Ubuntu's parts by execute bit, and Panel's `60-panel-health` part. A static `/etc/motd` isn't edited
+- [x] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept) (`dotfiles`)
+  - Top-level files only; folders such as `.config` are listed as skipped
+- [x] Guides for each, brief by default, with the commands they run and how to undo by hand
 
 ### Code editor in the browser (S)
 "Edit" on a file in the file browser (`/files`) opens a VS Code-like editor next to the folder tree. Built on Monaco (the editor inside VS Code, MIT), in three layers that each ship on their own. Not code-server or OpenVSCode Server: each is a separate ~300 MB download with its own login, terminal and extension marketplace, a second attack surface that doesn't save as the owner or write to the audit log.

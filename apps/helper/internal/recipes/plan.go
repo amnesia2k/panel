@@ -250,6 +250,9 @@ func (pl *planner) step(s Step) error {
 	if ok, err := pl.stepMore(s); ok {
 		return err
 	}
+	if ok, err := pl.stepTerminal(s); ok {
+		return err
+	}
 	return fmt.Errorf("no planner for %q", s.Kind)
 }
 

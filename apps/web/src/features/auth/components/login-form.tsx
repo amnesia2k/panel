@@ -20,6 +20,8 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
   const loginMutation = useLogin();
   const [formError, setFormError] = useState<string>();
   const [claimAsked, setClaimAsked] = useState(false);
+  // Shown once the server says the account has two-step login.
+  const [totpAsked, setTotpAsked] = useState(false);
   const setupMode = status.data?.setupMode === true;
   // In setup mode root needs the token on every login, claimed or not.
   const needsClaim = claimAsked || setupMode || status.data?.claimed === false;
@@ -34,7 +36,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
     formState: { errors },
   } = useForm<LoginFields>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { username: setupUser ?? "", password: "", claimToken: "" },
+    defaultValues: { username: setupUser ?? "", password: "", claimToken: "", totpCode: "" },
   });
 
   const onSubmit = async (fields: LoginFields) => {
@@ -44,6 +46,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
         username: fields.username,
         password: fields.password,
         ...(fields.claimToken ? { claimToken: fields.claimToken } : {}),
+        ...(totpAsked && fields.totpCode ? { totpCode: fields.totpCode } : {}),
       });
       forgetSetupUser();
       onLoggedIn();
@@ -55,6 +58,11 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
       if (error.code === API_ERROR_CODES.claimRequired) {
         setClaimAsked(true);
         setError("claimToken", { type: "server", message: error.message }, { shouldFocus: true });
+        return;
+      }
+      if (error.code === API_ERROR_CODES.totpRequired) {
+        setTotpAsked(true);
+        setError("totpCode", { type: "server", message: error.message }, { shouldFocus: true });
         return;
       }
       setFormError(error.message);
@@ -102,6 +110,18 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
           }
           error={errors.claimToken?.message}
           {...register("claimToken")}
+        />
+      ) : null}
+      {totpAsked ? (
+        <TextField
+          label="Code from your authenticator app"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          spellCheck={false}
+          className="font-mono"
+          hint="Lost your phone? Type one of your recovery codes instead."
+          error={errors.totpCode?.message}
+          {...register("totpCode")}
         />
       ) : null}
       {formError ? (

@@ -36,6 +36,12 @@ const MAPPINGS: Partial<Record<HelperRpcErrorCode, Mapping>> = {
     showHelperMessage: true,
     fallback: 'Enter the claim token the installer printed.',
   },
+  totp_required: {
+    status: HttpStatus.UNAUTHORIZED,
+    code: ErrorCodes.TOTP_REQUIRED,
+    showHelperMessage: true,
+    fallback: 'Enter the 6-digit code from your authenticator app.',
+  },
   rate_limited: {
     status: HttpStatus.TOO_MANY_REQUESTS,
     code: ErrorCodes.RATE_LIMITED,

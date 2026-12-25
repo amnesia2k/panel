@@ -4,65 +4,76 @@ package protocol
 
 // Method names.
 const (
-	MethodSystemPing         = "system.ping"
-	MethodSystemInfo         = "system.info"
-	MethodSystemReboot       = "system.reboot"
-	MethodSitesList          = "sites.list"
-	MethodSecuritySsh        = "security.ssh"
-	MethodAuthStatus         = "auth.status"
-	MethodAuthLogin          = "auth.login"
-	MethodAuthLogout         = "auth.logout"
-	MethodAuthReauth         = "auth.reauth"
-	MethodAuthSession        = "auth.session"
-	MethodRecipeList         = "recipe.list"
-	MethodRecipeGet          = "recipe.get"
-	MethodRecipePlan         = "recipe.plan"
-	MethodRecipeApply        = "recipe.apply"
-	MethodJobGet             = "job.get"
-	MethodJobList            = "job.list"
-	MethodJobUndo            = "job.undo"
-	MethodSystemPorts        = "system.ports"
-	MethodGitHostKey         = "git.hostKey"
-	MethodGitKey             = "git.key"
-	MethodGitAccess          = "git.access"
-	MethodAppsInspect        = "apps.inspect"
-	MethodAppsList           = "apps.list"
-	MethodAppsOthers         = "apps.others"
-	MethodAppsAccounts       = "apps.accounts"
-	MethodFilesList          = "files.list"
-	MethodFilesRead          = "files.read"
-	MethodPanelUpdate        = "panel.update"
-	MethodPanelUpdateStatus  = "panel.updateStatus"
-	MethodAppsLogs           = "apps.logs"
-	MethodAppsControl        = "apps.control"
-	MethodAppsEnvGet         = "apps.envGet"
-	MethodAppsEnvSet         = "apps.envSet"
-	MethodAppsHook           = "apps.hook"
-	MethodAppsWebhook        = "apps.webhook"
-	MethodServicesList       = "services.list"
-	MethodServicesGet        = "services.get"
-	MethodServicesControl    = "services.control"
-	MethodDockerOverview     = "docker.overview"
-	MethodDockerStats        = "docker.stats"
-	MethodDockerLogs         = "docker.logs"
-	MethodDockerControl      = "docker.control"
-	MethodDockerImageRemove  = "docker.imageRemove"
-	MethodLogsJournal        = "logs.journal"
-	MethodLogsFiles          = "logs.files"
-	MethodLogsFile           = "logs.file"
-	MethodSystemSchedules    = "system.schedules"
-	MethodFirewallRules      = "firewall.rules"
-	MethodFirewallRuleAdd    = "firewall.ruleAdd"
-	MethodFirewallRuleDelete = "firewall.ruleDelete"
-	MethodToolsList          = "tools.list"
-	MethodToolsConfigGet     = "tools.configGet"
-	MethodToolsConfigSet     = "tools.configSet"
-	MethodFilesWrite         = "files.write"
-	MethodFilesCreate        = "files.create"
-	MethodFilesRename        = "files.rename"
-	MethodFilesDelete        = "files.delete"
-	MethodFilesGit           = "files.git"
-	MethodFilesGitHead       = "files.gitHead"
+	MethodSystemPing            = "system.ping"
+	MethodSystemInfo            = "system.info"
+	MethodSystemReboot          = "system.reboot"
+	MethodSitesList             = "sites.list"
+	MethodSecuritySsh           = "security.ssh"
+	MethodAuthStatus            = "auth.status"
+	MethodAuthLogin             = "auth.login"
+	MethodAuthLogout            = "auth.logout"
+	MethodAuthReauth            = "auth.reauth"
+	MethodAuthSession           = "auth.session"
+	MethodRecipeList            = "recipe.list"
+	MethodRecipeGet             = "recipe.get"
+	MethodRecipePlan            = "recipe.plan"
+	MethodRecipeApply           = "recipe.apply"
+	MethodJobGet                = "job.get"
+	MethodJobList               = "job.list"
+	MethodJobUndo               = "job.undo"
+	MethodSystemPorts           = "system.ports"
+	MethodGitHostKey            = "git.hostKey"
+	MethodGitKey                = "git.key"
+	MethodGitAccess             = "git.access"
+	MethodAppsInspect           = "apps.inspect"
+	MethodAppsList              = "apps.list"
+	MethodAppsOthers            = "apps.others"
+	MethodAppsAccounts          = "apps.accounts"
+	MethodFilesList             = "files.list"
+	MethodFilesRead             = "files.read"
+	MethodPanelUpdate           = "panel.update"
+	MethodPanelUpdateStatus     = "panel.updateStatus"
+	MethodAppsLogs              = "apps.logs"
+	MethodAppsControl           = "apps.control"
+	MethodAppsEnvGet            = "apps.envGet"
+	MethodAppsEnvSet            = "apps.envSet"
+	MethodAppsHook              = "apps.hook"
+	MethodAppsWebhook           = "apps.webhook"
+	MethodServicesList          = "services.list"
+	MethodServicesGet           = "services.get"
+	MethodServicesControl       = "services.control"
+	MethodDockerOverview        = "docker.overview"
+	MethodDockerStats           = "docker.stats"
+	MethodDockerLogs            = "docker.logs"
+	MethodDockerControl         = "docker.control"
+	MethodDockerImageRemove     = "docker.imageRemove"
+	MethodLogsJournal           = "logs.journal"
+	MethodLogsFiles             = "logs.files"
+	MethodLogsFile              = "logs.file"
+	MethodSystemSchedules       = "system.schedules"
+	MethodFirewallRules         = "firewall.rules"
+	MethodFirewallRuleAdd       = "firewall.ruleAdd"
+	MethodFirewallRuleDelete    = "firewall.ruleDelete"
+	MethodToolsList             = "tools.list"
+	MethodToolsConfigGet        = "tools.configGet"
+	MethodToolsConfigSet        = "tools.configSet"
+	MethodAuthRevoke            = "auth.revoke"
+	MethodAuditList             = "audit.list"
+	MethodAccountPasswordChange = "account.passwordChange"
+	MethodAccountPasswordSet    = "account.passwordSet"
+	MethodAccessAllowlistSet    = "access.allowlistSet"
+	MethodTotpStatus            = "totp.status"
+	MethodTotpEnrollStart       = "totp.enrollStart"
+	MethodTotpEnrollConfirm     = "totp.enrollConfirm"
+	MethodTotpDisable           = "totp.disable"
+	MethodTotpReset             = "totp.reset"
+	MethodAlertsFacts           = "alerts.facts"
+	MethodFilesWrite            = "files.write"
+	MethodFilesCreate           = "files.create"
+	MethodFilesRename           = "files.rename"
+	MethodFilesDelete           = "files.delete"
+	MethodFilesGit              = "files.git"
+	MethodFilesGitHead          = "files.gitHead"
 )
 
 // Role is the minimum role needed to call a method.
@@ -84,63 +95,74 @@ type MethodMeta struct {
 
 // Methods lists every method the helper may serve. Anything not listed is rejected.
 var Methods = map[string]MethodMeta{
-	MethodSystemPing:         {Role: RolePublic, Destructive: false, Setup: true},
-	MethodSystemInfo:         {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodSystemReboot:       {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodSitesList:          {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodSecuritySsh:        {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodAuthStatus:         {Role: RolePublic, Destructive: false, Setup: true},
-	MethodAuthLogin:          {Role: RolePublic, Destructive: false, Setup: true},
-	MethodAuthLogout:         {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodAuthReauth:         {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodAuthSession:        {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodRecipeList:         {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodRecipeGet:          {Role: RoleViewer, Destructive: false, Setup: true},
-	MethodRecipePlan:         {Role: RoleAdmin, Destructive: false, Setup: true},
-	MethodRecipeApply:        {Role: RoleAdmin, Destructive: true, Setup: true},
-	MethodJobGet:             {Role: RoleAdmin, Destructive: false, Setup: true},
-	MethodJobList:            {Role: RoleAdmin, Destructive: false, Setup: true},
-	MethodJobUndo:            {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodSystemPorts:        {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodGitHostKey:         {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodGitKey:             {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodGitAccess:          {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodAppsInspect:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodAppsList:           {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodAppsOthers:         {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodAppsAccounts:       {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesList:          {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesRead:          {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodPanelUpdate:        {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodPanelUpdateStatus:  {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodAppsLogs:           {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodAppsControl:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodAppsEnvGet:         {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodAppsEnvSet:         {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodAppsHook:           {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodAppsWebhook:        {Role: RolePublic, Destructive: false, Setup: false},
-	MethodServicesList:       {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodServicesGet:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodServicesControl:    {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodDockerOverview:     {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodDockerStats:        {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodDockerLogs:         {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodDockerControl:      {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodDockerImageRemove:  {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodLogsJournal:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodLogsFiles:          {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodLogsFile:           {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodSystemSchedules:    {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFirewallRules:      {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodFirewallRuleAdd:    {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodFirewallRuleDelete: {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodToolsList:          {Role: RoleViewer, Destructive: false, Setup: false},
-	MethodToolsConfigGet:     {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodToolsConfigSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodFilesWrite:         {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesCreate:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesRename:        {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesDelete:        {Role: RoleAdmin, Destructive: true, Setup: false},
-	MethodFilesGit:           {Role: RoleAdmin, Destructive: false, Setup: false},
-	MethodFilesGitHead:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodSystemPing:            {Role: RolePublic, Destructive: false, Setup: true},
+	MethodSystemInfo:            {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodSystemReboot:          {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSitesList:             {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodSecuritySsh:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAuthStatus:            {Role: RolePublic, Destructive: false, Setup: true},
+	MethodAuthLogin:             {Role: RolePublic, Destructive: false, Setup: true},
+	MethodAuthLogout:            {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodAuthReauth:            {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodAuthSession:           {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipeList:            {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipeGet:             {Role: RoleViewer, Destructive: false, Setup: true},
+	MethodRecipePlan:            {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodRecipeApply:           {Role: RoleAdmin, Destructive: true, Setup: true},
+	MethodJobGet:                {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodJobList:               {Role: RoleAdmin, Destructive: false, Setup: true},
+	MethodJobUndo:               {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSystemPorts:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodGitHostKey:            {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodGitKey:                {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodGitAccess:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsInspect:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsList:              {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAppsOthers:            {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAppsAccounts:          {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesList:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRead:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodPanelUpdate:           {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodPanelUpdateStatus:     {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsLogs:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsControl:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAppsEnvGet:            {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsEnvSet:            {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsHook:              {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAppsWebhook:           {Role: RolePublic, Destructive: false, Setup: false},
+	MethodServicesList:          {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodServicesGet:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodServicesControl:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerOverview:        {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodDockerStats:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodDockerLogs:            {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerControl:         {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDockerImageRemove:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodLogsJournal:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodLogsFiles:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodLogsFile:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodSystemSchedules:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFirewallRules:         {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFirewallRuleAdd:       {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFirewallRuleDelete:    {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodToolsList:             {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodToolsConfigGet:        {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodToolsConfigSet:        {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAuthRevoke:            {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAuditList:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodAccountPasswordChange: {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodAccountPasswordSet:    {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAccessAllowlistSet:    {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodTotpStatus:            {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTotpEnrollStart:       {Role: RoleViewer, Destructive: true, Setup: false},
+	MethodTotpEnrollConfirm:     {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTotpDisable:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTotpReset:             {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAlertsFacts:           {Role: RolePublic, Destructive: false, Setup: false},
+	MethodFilesWrite:            {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesCreate:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRename:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesDelete:           {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesGit:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesGitHead:          {Role: RoleAdmin, Destructive: false, Setup: false},
 }

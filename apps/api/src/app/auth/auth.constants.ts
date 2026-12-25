@@ -27,8 +27,13 @@ export const TOKEN_BYTES = 32;
 export const USERNAME_PATTERN = /^[a-z_][a-z0-9_-]{0,30}\$?$/;
 export const PASSWORD_MAX_LENGTH = 1024;
 export const CLAIM_TOKEN_MAX_LENGTH = 128;
+/** A 6-digit code or a recovery code ("abcde-fghjk"), with room for spaces. */
+export const TOTP_CODE_MAX_LENGTH = 32;
+/** New passwords: the helper's (and the admin-user recipe's) limits. */
+export const NEW_PASSWORD_MIN_LENGTH = 10;
+export const NEW_PASSWORD_MAX_LENGTH = 128;
 
-/** Longest User-Agent kept with a session, for the sessions list later. */
+/** Longest User-Agent kept with a session, shown in Settings › Sessions. */
 export const USER_AGENT_MAX_LENGTH = 256;
 
 /**

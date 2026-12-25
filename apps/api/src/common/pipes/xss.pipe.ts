@@ -29,6 +29,7 @@ const OPAQUE_FIELDS = new Set([
   'password',
   'authpassword',
   'oldpassword',
+  'currentpassword',
   'newpassword',
   'confirmpassword',
   'pin',
@@ -64,6 +65,10 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // nature). Shown only inside the editor, which renders text, and saved
   // as the folder's owner.
   'filecontent',
+  // Shell aliases (Settings › Prompt, aliases and PATH): `ll=ls -l > out`
+  // reads like markup. Shown as React text, written only into the
+  // account's own ~/.bashrc, single-quoted.
+  'aliases',
 ]);
 
 /**

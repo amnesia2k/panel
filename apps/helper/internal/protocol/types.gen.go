@@ -4,6 +4,111 @@ package protocol
 
 import "time"
 
+type AccessAllowlistSetParams struct {
+	// IPs or CIDRs. Empty lets every address in.
+	Entries []string `json:"entries"`
+
+	// The caller's IP as the API sees it; a list that leaves it out is refused.
+	RemoteIp string `json:"remoteIp"`
+}
+
+type AccessAllowlistSetResult struct {
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []string `json:"entries"`
+}
+
+type AccountPasswordChangeParams struct {
+	// CurrentPassword corresponds to the JSON schema field "currentPassword".
+	CurrentPassword string `json:"currentPassword"`
+
+	// 10 to 128 characters, no control characters (what the admin-user recipe
+	// allows).
+	NewPassword string `json:"newPassword"`
+}
+
+type AccountPasswordResult struct {
+	// Changed corresponds to the JSON schema field "changed".
+	Changed bool `json:"changed"`
+
+	// Other panel sessions of that account the helper ended.
+	LoggedOut int `json:"loggedOut"`
+}
+
+type AccountPasswordSetParams struct {
+	// 10 to 128 characters, no control characters (what the admin-user recipe
+	// allows).
+	NewPassword string `json:"newPassword"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type AlertsFactsContainers struct {
+	// False when Docker isn't installed or running.
+	Available bool `json:"available"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// Stopped corresponds to the JSON schema field "stopped".
+	Stopped []AlertsStoppedContainer `json:"stopped"`
+}
+
+// What the alert checker needs from root. A public method: the API checks on a
+// timer with no logged-in session, so this returns only problem facts, never
+// settings or secrets. Each part has its own ok flag: one failing source never
+// hides the others, and a part that couldn't be read is skipped rather than read
+// as healthy.
+type AlertsFactsResult struct {
+	// Containers corresponds to the JSON schema field "containers".
+	Containers AlertsFactsContainers `json:"containers"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites AlertsFactsSites `json:"sites"`
+
+	// Units corresponds to the JSON schema field "units".
+	Units AlertsFactsUnits `json:"units"`
+}
+
+type AlertsFactsSites struct {
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites []AlertsSite `json:"sites"`
+}
+
+type AlertsFactsUnits struct {
+	// Units systemd reports as failed.
+	Failed []string `json:"failed"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+}
+
+type AlertsSite struct {
+	// CertificateExpiresAt corresponds to the JSON schema field
+	// "certificateExpiresAt".
+	CertificateExpiresAt *time.Time `json:"certificateExpiresAt,omitempty"`
+
+	// An enabled site the panel manages.
+	Domain string `json:"domain"`
+
+	// Https corresponds to the JSON schema field "https".
+	Https bool `json:"https"`
+}
+
+type AlertsStoppedContainer struct {
+	// From Docker's status; -1 when it gives none.
+	ExitCode int `json:"exitCode"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// exited or dead.
+	State string `json:"state"`
+}
+
 type AppAccount struct {
 	// In an admin group (sudo, admin or wheel).
 	Admin bool `json:"admin"`
@@ -281,6 +386,55 @@ type AppsWebhookResult struct {
 	Started bool `json:"started"`
 }
 
+type AuditEvent struct {
+	// Action corresponds to the JSON schema field "action".
+	Action string `json:"action"`
+
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// RemoteIp corresponds to the JSON schema field "remoteIp".
+	RemoteIp *string `json:"remoteIp,omitempty"`
+
+	// Time corresponds to the JSON schema field "time".
+	Time time.Time `json:"time"`
+
+	// User corresponds to the JSON schema field "user".
+	User *string `json:"user,omitempty"`
+}
+
+type AuditListParams struct {
+	// Only events whose action starts with this ("login", "recipe.").
+	Action *string `json:"action,omitempty"`
+
+	// Limit corresponds to the JSON schema field "limit".
+	Limit *int `json:"limit,omitempty"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset *int `json:"offset,omitempty"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok *bool `json:"ok,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User *string `json:"user,omitempty"`
+}
+
+type AuditListResult struct {
+	// Newest first.
+	Events []AuditEvent `json:"events"`
+
+	// How many events match, within what was read.
+	Total int `json:"total"`
+
+	// The log is larger than what one read covers (its newest part); older events are
+	// only in the file.
+	Truncated bool `json:"truncated"`
+}
+
 type AuthLoginParams struct {
 	// One-time token printed by the installer. Required until the panel has been
 	// claimed.
@@ -292,6 +446,11 @@ type AuthLoginParams struct {
 	// The browser's IP as seen by the API; passed to PAM as PAM_RHOST and written to
 	// the audit log.
 	RemoteIp string `json:"remoteIp"`
+
+	// The 6-digit code from the user's authenticator app, or one of their recovery
+	// codes. Required once two-step login is on; without it the login fails with
+	// totp_required.
+	TotpCode *string `json:"totpCode,omitempty"`
 
 	// Username corresponds to the JSON schema field "username".
 	Username string `json:"username"`
@@ -322,6 +481,17 @@ type AuthReauthParams struct {
 type AuthReauthResult struct {
 	// ReauthenticatedAt corresponds to the JSON schema field "reauthenticatedAt".
 	ReauthenticatedAt time.Time `json:"reauthenticatedAt"`
+}
+
+type AuthRevokeParams struct {
+	// The ticket of the session to end. The caller's own, another of the caller's, or
+	// anyone's for an admin.
+	Ticket string `json:"ticket"`
+}
+
+type AuthRevokeResult struct {
+	// False when the ticket had already ended.
+	Revoked bool `json:"revoked"`
 }
 
 type AuthRole string
@@ -1362,18 +1532,21 @@ type RecipeInput struct {
 type RecipeInputType string
 
 const RecipeInputTypeAddress RecipeInputType = "address"
+const RecipeInputTypeAliases RecipeInputType = "aliases"
 const RecipeInputTypeBool RecipeInputType = "bool"
 const RecipeInputTypeBranch RecipeInputType = "branch"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
 const RecipeInputTypeEmail RecipeInputType = "email"
+const RecipeInputTypeEnvvars RecipeInputType = "envvars"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
 const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
 const RecipeInputTypeLogin RecipeInputType = "login"
 const RecipeInputTypePassword RecipeInputType = "password"
+const RecipeInputTypePaths RecipeInputType = "paths"
 const RecipeInputTypePerson RecipeInputType = "person"
 const RecipeInputTypePort RecipeInputType = "port"
 const RecipeInputTypeRepo RecipeInputType = "repo"
@@ -1456,6 +1629,8 @@ const RecipeStepKindCertbotRenew RecipeStepKind = "certbot.renew"
 const RecipeStepKindDirEnsure RecipeStepKind = "dir.ensure"
 const RecipeStepKindDnsCheck RecipeStepKind = "dns.check"
 const RecipeStepKindDockerSwitch RecipeStepKind = "docker.switch"
+const RecipeStepKindDotfilesImport RecipeStepKind = "dotfiles.import"
+const RecipeStepKindEditorSystem RecipeStepKind = "editor.system"
 const RecipeStepKindFileRemove RecipeStepKind = "file.remove"
 const RecipeStepKindFileSymlink RecipeStepKind = "file.symlink"
 const RecipeStepKindFileUnlink RecipeStepKind = "file.unlink"
@@ -1471,6 +1646,7 @@ const RecipeStepKindGuardSshKeyLogin RecipeStepKind = "guard.ssh-key-login"
 const RecipeStepKindHostnameSet RecipeStepKind = "hostname.set"
 const RecipeStepKindHttpCheck RecipeStepKind = "http.check"
 const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
+const RecipeStepKindMotdParts RecipeStepKind = "motd.parts"
 const RecipeStepKindNginxReload RecipeStepKind = "nginx.reload"
 const RecipeStepKindNginxSite RecipeStepKind = "nginx.site"
 const RecipeStepKindNginxSiteRemove RecipeStepKind = "nginx.site-remove"
@@ -1483,6 +1659,7 @@ const RecipeStepKindPostgresDatabase RecipeStepKind = "postgres.database"
 const RecipeStepKindServiceEnable RecipeStepKind = "service.enable"
 const RecipeStepKindServiceReload RecipeStepKind = "service.reload"
 const RecipeStepKindServiceRestart RecipeStepKind = "service.restart"
+const RecipeStepKindShellProfile RecipeStepKind = "shell.profile"
 const RecipeStepKindSiteAuth RecipeStepKind = "site.auth"
 const RecipeStepKindSshKey RecipeStepKind = "ssh.key"
 const RecipeStepKindSshPort RecipeStepKind = "ssh.port"
@@ -1491,7 +1668,11 @@ const RecipeStepKindSwapFile RecipeStepKind = "swap.file"
 const RecipeStepKindSysctlSet RecipeStepKind = "sysctl.set"
 const RecipeStepKindTimezoneSet RecipeStepKind = "timezone.set"
 const RecipeStepKindUserCreate RecipeStepKind = "user.create"
+const RecipeStepKindUserEditor RecipeStepKind = "user.editor"
 const RecipeStepKindUserGroups RecipeStepKind = "user.groups"
+const RecipeStepKindUserRename RecipeStepKind = "user.rename"
+const RecipeStepKindUserShell RecipeStepKind = "user.shell"
+const RecipeStepKindZshSetup RecipeStepKind = "zsh.setup"
 
 type RecipeSummary struct {
 	// Why the recipe is blocked, when state is blocked.
@@ -1536,6 +1717,7 @@ const RpcErrorCodeNotFound RpcErrorCode = "not_found"
 const RpcErrorCodeRateLimited RpcErrorCode = "rate_limited"
 const RpcErrorCodeReauthRequired RpcErrorCode = "reauth_required"
 const RpcErrorCodeTimeout RpcErrorCode = "timeout"
+const RpcErrorCodeTotpRequired RpcErrorCode = "totp_required"
 const RpcErrorCodeUnauthenticated RpcErrorCode = "unauthenticated"
 const RpcErrorCodeUnknownMethod RpcErrorCode = "unknown_method"
 
@@ -2007,4 +2189,51 @@ type ToolsConfigSetResult struct {
 type ToolsListResult struct {
 	// Tools corresponds to the JSON schema field "tools".
 	Tools []ToolInfo `json:"tools"`
+}
+
+type TotpDisableParams struct {
+	// Code corresponds to the JSON schema field "code".
+	Code string `json:"code"`
+
+	// Password corresponds to the JSON schema field "password".
+	Password string `json:"password"`
+}
+
+type TotpDisableResult struct {
+	// False when two-step login wasn't on.
+	Disabled bool `json:"disabled"`
+}
+
+type TotpEnrollConfirmParams struct {
+	// Code corresponds to the JSON schema field "code".
+	Code string `json:"code"`
+}
+
+type TotpEnrollConfirmResult struct {
+	// Shown once; only their hashes are kept.
+	RecoveryCodes []string `json:"recoveryCodes"`
+}
+
+type TotpEnrollStartResult struct {
+	// Base32, for typing into an app by hand.
+	Secret string `json:"secret"`
+
+	// otpauth:// URI the QR code carries.
+	Uri string `json:"uri"`
+}
+
+type TotpResetParams struct {
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type TotpStatusResult struct {
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// EnabledAt corresponds to the JSON schema field "enabledAt".
+	EnabledAt *time.Time `json:"enabledAt,omitempty"`
+
+	// RecoveryCodesLeft corresponds to the JSON schema field "recoveryCodesLeft".
+	RecoveryCodesLeft int `json:"recoveryCodesLeft"`
 }

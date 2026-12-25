@@ -16,4 +16,23 @@ export interface MetricsRepository {
   findSince(serverId: string, since: number): MetricPoint[];
   /** Deletes points older than `before`. Returns how many. */
   deleteBefore(before: number): number;
+  /**
+   * Averages the source resolution's points in [from, to) into buckets of
+   * `resolutionMs`, replacing buckets already there. The minute points are
+   * the source when sourceResolutionMs is HISTORY_INTERVAL_MS.
+   */
+  rollUp(
+    resolutionMs: number,
+    sourceResolutionMs: number,
+    from: number,
+    to: number,
+  ): void;
+  /** One resolution's averages at or after `since`, oldest first. */
+  findRollupsSince(
+    serverId: string,
+    resolutionMs: number,
+    since: number,
+  ): MetricPoint[];
+  /** Deletes one resolution's averages older than `before`. */
+  deleteRollupsBefore(resolutionMs: number, before: number): number;
 }
