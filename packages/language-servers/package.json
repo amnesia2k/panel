@@ -1,0 +1,13 @@
+{
+  "name": "@panel/language-servers",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "The code editor's language servers, shipped in the release and run by the helper as a folder's owner: typescript-language-server (with the project's own typescript) and eslint-server.cjs (with the project's own eslint).",
+  "scripts": {
+    "test": "bun test"
+  },
+  "dependencies": {
+    "typescript-language-server": "6.1.0"
+  }
+}

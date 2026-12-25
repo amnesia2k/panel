@@ -3,6 +3,7 @@ import helmet from '@fastify/helmet';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { EditorLspGateway } from '../app/editor-lsp/gateway/editor-lsp.gateway';
 import { LiveGateway } from '../app/realtime/gateway/live.gateway';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
@@ -35,6 +36,10 @@ export async function configureApp(
     .getInstance()
     .addHook('onRoute', (route) => {
       if (route.method === 'PUT' && route.url.endsWith('/files/content')) {
+        route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
+      }
+      // The code editor hands a whole open file to its language server.
+      if (route.method === 'POST' && route.url.endsWith('/editor/lsp/:id/messages')) {
         route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
       }
     });
@@ -92,6 +97,8 @@ export async function configureApp(
   // After the cookie plugin (the handshake reads the session cookie) and
   // before the web app, whose catch-all route would otherwise answer it.
   await app.get(LiveGateway).register(app, config.server.base_path);
+  // Its own route on the same WebSocket plugin, which LiveGateway registers.
+  app.get(EditorLspGateway).register(app, config.server.base_path);
 
   await serveWebApp(app, config);
 }

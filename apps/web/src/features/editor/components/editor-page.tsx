@@ -26,6 +26,7 @@ import { DiffDialog } from "./diff-dialog";
 import { EditorGuide } from "./editor-guide";
 import { FileTree } from "./file-tree";
 import { GitBanner } from "./git-banner";
+import { LspStatus, type LspStates } from "./lsp-status";
 import { NameDialog } from "./name-dialog";
 import { PlainEditor } from "./plain-editor";
 
@@ -99,6 +100,8 @@ function Workspace({ dir, initial }: { dir: string; initial?: string }) {
   const [formatOnSave, setFormatOnSave] = useState(readFormatOnSave);
   const [compilerOptions, setCompilerOptions] = useState<Record<string, unknown>>({});
   const [configs, setConfigs] = useState<Map<string, EditorConfigFile | null>>(new Map());
+  const [lspStates, setLspStates] = useState<LspStates>({});
+  const [lspGeneration, setLspGeneration] = useState(0);
   const prettier = useRef<Promise<PrettierSetup>>(undefined);
   const handle = useRef<EditorHandle>(undefined);
   const password = useWithPassword(setError);
@@ -375,6 +378,7 @@ function Workspace({ dir, initial }: { dir: string; initial?: string }) {
             <span className="ml-auto truncate font-mono text-xs text-muted-foreground" title={activeFile?.path}>
               {activeFile?.path}
             </span>
+            {plain ? null : <LspStatus states={lspStates} onRestart={() => setLspGeneration((g) => g + 1)} />}
             <Button size="sm" variant="ghost" onClick={switchEditor} title="Monaco is hard to use by touch; the plain editor works on any phone.">
               {plain ? "Full editor" : "Plain editor"}
             </Button>
@@ -396,6 +400,9 @@ function Workspace({ dir, initial }: { dir: string; initial?: string }) {
                 onReady={(h) => {
                   handle.current = h;
                 }}
+                lspGeneration={lspGeneration}
+                onLspState={(server, state) => setLspStates((current) => ({ ...current, [server]: state }))}
+                onOpenFile={(path) => void open(path)}
               />
             )}
           </div>

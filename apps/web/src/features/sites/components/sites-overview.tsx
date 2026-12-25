@@ -99,7 +99,7 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
   return (
     <li className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-2">
-        <a href={`${scheme}://${s.domain}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-medium hover:underline">
+        <a href={`${scheme}://${s.domain}${s.basePath ?? ""}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-medium hover:underline">
           {s.domain}
           <ExternalLink aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
         </a>
@@ -114,9 +114,15 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
       </p>
       {isAdmin ? (
         <div className="flex flex-wrap gap-2">
-          <Link to="/sites/edit/$domain" params={{ domain: s.domain }} className={linkButton}>
-            Edit
-          </Link>
+          {s.upstream === "panel" ? (
+            <Link to="/settings" className={linkButton}>
+              Settings
+            </Link>
+          ) : (
+            <Link to="/sites/edit/$domain" params={{ domain: s.domain }} className={linkButton}>
+              Edit
+            </Link>
+          )}
           <Link to="/sites/logs/$domain" params={{ domain: s.domain }} className={linkButton}>
             Logs
           </Link>
@@ -174,5 +180,7 @@ function describeUpstream(site: SiteEntry): string {
       return `Sends visitors to ${s.address ?? ""}.`;
     case "folder":
       return `Serves the files in /var/www/${s.domain}.`;
+    case "panel":
+      return "Opens this panel. Change it under Settings › Panel address.";
   }
 }

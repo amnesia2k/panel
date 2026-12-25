@@ -4,11 +4,12 @@ import { AccountPanel } from "./account-panel";
 import { AllowlistPanel } from "./allowlist-panel";
 import { AuditPanel } from "./audit-panel";
 import { OtherAccountsPanel } from "./other-accounts-panel";
+import { PanelAddressPanel } from "./panel-address-panel";
 import { SessionsPanel } from "./sessions-panel";
 import { TerminalPanel } from "./terminal-panel";
 import { UpdatesPanel } from "./updates-panel";
 
-/** Settings: your account, terminal and sessions; for admins also access, other accounts and the audit log; then updates. */
+/** Settings: your account, terminal and sessions; for admins also access, the panel's address, other accounts and the audit log; then updates. */
 export function SettingsPage() {
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
@@ -26,6 +27,7 @@ export function SettingsPage() {
             <>
               <OtherAccountsPanel />
               <AllowlistPanel />
+              <PanelAddressPanel />
               <AuditPanel />
             </>
           ) : null}

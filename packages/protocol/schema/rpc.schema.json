@@ -209,8 +209,10 @@
           "enum": [
             "port",
             "address",
-            "folder"
-          ]
+            "folder",
+            "panel"
+          ],
+          "description": "panel: the panel itself (Settings › Panel address), its base path forwarded to its own port."
         },
         "port": {
           "type": "integer"
@@ -247,6 +249,10 @@
         "authUser": {
           "type": "string",
           "description": "The login that protects the site (basic auth); absent for a public site."
+        },
+        "basePath": {
+          "type": "string",
+          "description": "The panel's base path, on the panel's own site."
         }
       }
     },
@@ -680,7 +686,9 @@
         "zsh.setup",
         "shell.profile",
         "motd.parts",
-        "dotfiles.import"
+        "dotfiles.import",
+        "htop.config",
+        "panel.domain"
       ]
     },
     "RecipeSummary": {
@@ -3613,6 +3621,80 @@
       "properties": {
         "exists": { "type": "boolean", "description": "The file is in the last commit." },
         "content": { "type": "string" }
+      }
+    },
+    "LspServer": { "type": "string", "enum": ["typescript", "eslint"], "description": "Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint." },
+    "LspStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "server"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "server": { "$ref": "#/$defs/LspServer" }
+      }
+    },
+    "LspStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["running"],
+      "properties": {
+        "id": { "type": "string", "description": "The running server, for lsp.send, lsp.receive and lsp.stop. Absent when it isn't running." },
+        "running": { "type": "boolean" },
+        "reason": { "type": "string", "description": "Why it isn't running (no node_modules, folder owned by root, too many running), in plain words." }
+      }
+    },
+    "LspSendParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "messages"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-f0-9]+$", "description": "What lsp.start returned." },
+        "messages": { "type": "array", "maxItems": 200, "items": { "type": "string", "minLength": 2, "maxLength": 900000 }, "description": "LSP JSON-RPC messages from the editor, each one JSON object as text, in order." }
+      }
+    },
+    "LspSendResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted"],
+      "properties": {
+        "accepted": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "LspReceiveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "after", "waitMs"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-f0-9]+$", "description": "What lsp.start returned." },
+        "after": { "type": "integer", "minimum": 0, "description": "The next value of the last answer (0 at first): messages up to it are acknowledged and dropped." },
+        "waitMs": { "type": "integer", "minimum": 0, "maximum": 20000, "description": "How long to wait for a message before answering with none." }
+      }
+    },
+    "LspReceiveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["messages", "next", "running"],
+      "properties": {
+        "messages": { "type": "array", "items": { "type": "string" }, "description": "LSP JSON-RPC messages from the server, in order." },
+        "next": { "type": "integer", "minimum": 0 },
+        "running": { "type": "boolean", "description": "False once the server has stopped; no more messages will come." },
+        "reason": { "type": "string", "description": "Why it stopped (idle, the editor closed, out of memory), once it has." }
+      }
+    },
+    "LspStopParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-f0-9]+$", "description": "What lsp.start returned." }
+      }
+    },
+    "LspStopResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stopped"],
+      "properties": {
+        "stopped": { "type": "boolean", "description": "False when it had already stopped." }
       }
     }
   }

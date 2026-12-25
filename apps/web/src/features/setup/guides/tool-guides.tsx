@@ -102,3 +102,22 @@ export function NvimConfigGuide({ values }: GuideContext) {
     </HelpGuide>
   );
 }
+
+export function HtopConfigGuide({ values }: GuideContext) {
+  const user = valueOr(values, "user", "the account");
+  return (
+    <HelpGuide title="Need help? htop settings">
+      <p>
+        Changes only the settings you pick in <code>{user}</code>&apos;s <code>~/.config/htop/htoprc</code>, written as that
+        account. Every other line stays as htop wrote it, in the format its version reads. keep leaves a setting alone. Undo on
+        the job page puts the old file back.
+      </p>
+      <Warning>
+        Quit htop first if it is open for this account: htop saves its own settings when it quits, over these. If the file changed
+        after the preview, the job stops and asks you to preview again.
+      </Warning>
+      <Note>No settings file yet? Open htop once and quit it with q, then come back:</Note>
+      <Command text="htop" />
+    </HelpGuide>
+  );
+}

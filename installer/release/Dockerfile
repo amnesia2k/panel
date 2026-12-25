@@ -38,6 +38,7 @@ FROM ${BUN_IMAGE} AS app
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/language-servers/package.json packages/language-servers/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/helper/package.json apps/helper/
@@ -58,10 +59,14 @@ FROM ${BUN_IMAGE} AS prod-deps
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/language-servers/package.json packages/language-servers/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/helper/package.json apps/helper/
-RUN bun install --frozen-lockfile --production --ignore-scripts --filter @panel/api
+# The code editor's language servers ship too (packages/language-servers):
+# the helper runs them as a folder's owner, so nothing is downloaded on the
+# user's server.
+RUN bun install --frozen-lockfile --production --ignore-scripts --filter @panel/api --filter @panel/language-servers
 # Drop what never runs on the server, to stay inside the disk budget
 # (PLAN.md 2.4): source maps, TypeScript sources and type definitions, docs,
 # and each package's own test folder (at the package root only, so a
@@ -115,6 +120,8 @@ COPY --from=app /src/packages/protocol/dist api/packages/protocol/dist
 COPY --from=app /src/apps/api/package.json api/apps/api/package.json
 COPY --from=app /src/apps/api/dist api/apps/api/dist
 COPY --from=app /src/apps/web/dist web
+COPY --from=prod-deps /src/packages/language-servers/node_modules api/packages/language-servers/node_modules
+COPY packages/language-servers/package.json packages/language-servers/eslint-server.cjs api/packages/language-servers/
 COPY installer/systemd/panel-helper.service installer/systemd/panel-api.service installer/files/pam.d-panel share/
 COPY LICENSE ./
 RUN set -eu; \

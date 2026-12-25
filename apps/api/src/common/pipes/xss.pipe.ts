@@ -65,6 +65,10 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // nature). Shown only inside the editor, which renders text, and saved
   // as the folder's owner.
   'filecontent',
+  // The code editor's language-server messages (POST /editor/lsp/:id/
+  // messages): JSON carrying source files. Handed only to the language
+  // server (which the helper checks them for), never rendered.
+  'lspmessages',
   // Shell aliases (Settings › Prompt, aliases and PATH): `ll=ls -l > out`
   // reads like markup. Shown as React text, written only into the
   // account's own ~/.bashrc, single-quoted.

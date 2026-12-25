@@ -7,7 +7,8 @@ export type SiteUpstream = (typeof SITE_UPSTREAMS)[number];
 export const siteSettingsSchema = z.object({
   domain: z.string(),
   www: z.boolean(),
-  upstream: z.enum(SITE_UPSTREAMS),
+  // panel: the panel's own site (Settings › Panel address), never in the site form.
+  upstream: z.enum([...SITE_UPSTREAMS, "panel"]),
   port: z.number().int().optional(),
   address: z.string().optional(),
   https: z.boolean(),
@@ -18,6 +19,7 @@ export const siteSettingsSchema = z.object({
   compress: z.boolean(),
   aliases: z.array(z.string()).optional(),
   authUser: z.string().optional(),
+  basePath: z.string().optional(),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 

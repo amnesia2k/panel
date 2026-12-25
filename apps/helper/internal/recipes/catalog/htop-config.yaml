@@ -1,0 +1,77 @@
+id: htop-config
+title: htop settings
+description: Change what htop shows for one account (tree view, colours, refresh rate, header and columns) in its existing ~/.config/htop/htoprc. Only the settings you change are touched.
+group: tools
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: Whose htop settings change. Quit htop first if it is open for this account; htop saves its own settings when it quits.
+    type: username
+  - name: tree_view
+    label: Tree view
+    help: on shows which process started which, as a tree. keep leaves it as it is.
+    type: choice
+    options: [keep, "on", "off"]
+    default: keep
+  - name: show_program_path
+    label: Show the program's full path
+    help: off shows node instead of /usr/bin/node, which reads easier.
+    type: choice
+    options: [keep, "on", "off"]
+    default: keep
+  - name: highlight_base_name
+    label: Highlight the program name
+    help: on picks out the program's name in a long command line.
+    type: choice
+    options: [keep, "on", "off"]
+    default: keep
+  - name: hide_userland_threads
+    label: Hide threads
+    help: on lists each program once instead of once per thread (Node, Java and databases have many).
+    type: choice
+    options: [keep, "on", "off"]
+    default: keep
+  - name: hide_kernel_threads
+    label: Hide kernel threads
+    help: on hides the kernel's own workers ([kworker] and the like), which you can't act on anyway.
+    type: choice
+    options: [keep, "on", "off"]
+    default: keep
+  - name: color_scheme
+    label: Colours
+    help: light-terminal or black-on-white suit a terminal with a light background.
+    type: choice
+    options: [keep, default, monochrome, black-on-white, light-terminal, midnight, black-night, broken-gray]
+    default: keep
+  - name: delay
+    label: Refresh every (seconds)
+    help: Slower refreshes are easier to read and cost less over a slow SSH connection.
+    type: choice
+    options: [keep, "0.5", "1", "1.5", "2", "3", "5"]
+    default: keep
+  - name: meters
+    label: Header
+    help: standard is htop's own (a bar per CPU). minimal shows one CPU bar, so a server with many cores fits a small terminal.
+    type: choice
+    options: [keep, standard, minimal]
+    default: keep
+  - name: columns
+    label: Columns
+    help: standard is htop's own. compact keeps PID, user, CPU, memory, time and command. parent adds the parent's PID.
+    type: choice
+    options: [keep, standard, compact, parent]
+    default: keep
+steps:
+  - kind: htop.config
+    user: "{{ user }}"
+    settings:
+      tree_view: "{{ tree_view }}"
+      show_program_path: "{{ show_program_path }}"
+      highlight_base_name: "{{ highlight_base_name }}"
+      hide_userland_threads: "{{ hide_userland_threads }}"
+      hide_kernel_threads: "{{ hide_kernel_threads }}"
+      color_scheme: "{{ color_scheme }}"
+      delay: "{{ delay }}"
+      meters: "{{ meters }}"
+      columns: "{{ columns }}"

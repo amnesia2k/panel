@@ -74,6 +74,10 @@ const (
 	MethodFilesDelete           = "files.delete"
 	MethodFilesGit              = "files.git"
 	MethodFilesGitHead          = "files.gitHead"
+	MethodLspStart              = "lsp.start"
+	MethodLspSend               = "lsp.send"
+	MethodLspReceive            = "lsp.receive"
+	MethodLspStop               = "lsp.stop"
 )
 
 // Role is the minimum role needed to call a method.
@@ -165,4 +169,8 @@ var Methods = map[string]MethodMeta{
 	MethodFilesDelete:           {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodFilesGit:              {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodFilesGitHead:          {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodLspStart:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodLspSend:               {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodLspReceive:            {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodLspStop:               {Role: RoleViewer, Destructive: false, Setup: false},
 }
