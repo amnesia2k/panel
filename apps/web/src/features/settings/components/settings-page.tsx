@@ -5,9 +5,10 @@ import { AllowlistPanel } from "./allowlist-panel";
 import { AuditPanel } from "./audit-panel";
 import { OtherAccountsPanel } from "./other-accounts-panel";
 import { SessionsPanel } from "./sessions-panel";
+import { TerminalPanel } from "./terminal-panel";
 import { UpdatesPanel } from "./updates-panel";
 
-/** Settings: your account and sessions; for admins also access, other accounts and the audit log; then updates. */
+/** Settings: your account, terminal and sessions; for admins also access, other accounts and the audit log; then updates. */
 export function SettingsPage() {
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
@@ -15,10 +16,11 @@ export function SettingsPage() {
   const setupOnly = session.data?.setupOnly === true;
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <PageHeader title="Settings" description="Your account, who can reach the panel, the audit log, and updates." />
+      <PageHeader title="Settings" description="Your account and terminal, who can reach the panel, the audit log, and updates." />
       {setupOnly ? null : (
         <>
           <AccountPanel />
+          <TerminalPanel />
           <SessionsPanel />
           {isAdmin ? (
             <>

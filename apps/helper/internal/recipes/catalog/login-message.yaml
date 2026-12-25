@@ -1,0 +1,21 @@
+id: login-message
+title: Login message
+description: What SSH shows when you log in. Hide Ubuntu's parts you don't read, and show this server's name and health instead.
+group: terminal
+inputs:
+  - name: hide
+    label: Parts to hide
+    help: Ubuntu's message parts, by file in /etc/update-motd.d. Hidden parts stay on disk and can be shown again.
+    type: choices
+    options: [00-header, 10-help-text, 50-landscape-sysinfo, 50-motd-news, 85-fwupd, 88-esm-announce, 91-contract-ua-esm-status, 91-release-upgrade, 92-unattended-upgrades, 95-hwe-eol, 97-overlayroot, 98-fsck-at-reboot, 98-reboot-required]
+    default: [10-help-text, 50-motd-news, 88-esm-announce, 91-contract-ua-esm-status]
+  - name: health
+    label: Show the server's name and health
+    help: Its name, uptime, load, memory and disk use, at every login.
+    type: bool
+    default: true
+steps:
+  - kind: motd.parts
+    settings:
+      hide: "{{ hide }}"
+      health: "{{ health }}"

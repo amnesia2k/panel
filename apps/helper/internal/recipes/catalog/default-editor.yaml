@@ -1,0 +1,32 @@
+id: default-editor
+title: Default editor
+description: The editor git, crontab -e and other commands open for an account, and optionally for the whole server (sudoedit, visudo). Installed first when it's missing.
+group: terminal
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: Sets EDITOR and VISUAL in Panel's block of this account's ~/.bashrc (and ~/.zshrc), and git's core.editor.
+    type: username
+  - name: editor
+    label: Editor
+    help: nano is the easiest to start with. vim and neovim are faster once learned.
+    type: choice
+    options: [nano, vim, neovim]
+    default: nano
+  - name: system
+    label: Also the server's default
+    help: Every account without its own EDITOR gets it too, including sudoedit, crontab -e and visudo (update-alternatives).
+    type: bool
+    default: false
+steps:
+  - kind: apt.install
+    packages: ["{{ editor }}"]
+  - kind: user.editor
+    user: "{{ user }}"
+    settings:
+      editor: "{{ editor }}"
+  - kind: editor.system
+    when: system
+    settings:
+      editor: "{{ editor }}"

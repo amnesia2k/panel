@@ -312,6 +312,9 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 	if undo, ok, err := a.applyMore(ctx, c, out); ok {
 		return undo, err
 	}
+	if undo, ok, err := a.applyTerminal(ctx, c, out); ok {
+		return undo, err
+	}
 	return Undo{}, fmt.Errorf("no executor for %q", c.Kind)
 }
 
@@ -537,6 +540,9 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return err
 	}
 	if ok, err := a.revertMore(ctx, u, out); ok {
+		return err
+	}
+	if ok, err := a.revertTerminal(ctx, u, out); ok {
 		return err
 	}
 	return fmt.Errorf("unknown undo %q", u.Kind)

@@ -265,7 +265,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none.
  */
 export type RecipeInputType =
   | "hostname"
@@ -288,7 +288,10 @@ export type RecipeInputType =
   | "hostnames"
   | "login"
   | "person"
-  | "email";
+  | "email"
+  | "aliases"
+  | "envvars"
+  | "paths";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -345,7 +348,15 @@ export type RecipeStepKind =
   | "app.delete-files"
   | "nginx.site-renew"
   | "site.auth"
-  | "certbot.renew";
+  | "certbot.renew"
+  | "user.shell"
+  | "user.editor"
+  | "editor.system"
+  | "user.rename"
+  | "zsh.setup"
+  | "shell.profile"
+  | "motd.parts"
+  | "dotfiles.import";
 
 export interface RecipeSummary {
   id: string;

@@ -369,15 +369,22 @@ Everything you'd otherwise do over SSH to make the server feel like yours. Each 
 
 - [x] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
   - Settings › Your account (`account.passwordChange`); admins set a person's password under Other accounts (`account.passwordSet`, re-auth; root and service accounts refused)
-- [ ] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records
-- [ ] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later
-- [ ] Default editor: nano, vim or neovim (`nvim`), set the same way as the shell: `EDITOR`/`VISUAL` in the managed block of the shell's rc file, `git config --global core.editor`, and `sudo update-alternatives --set editor` for `sudoedit`, `crontab -e` and `visudo` (admins only, server-wide, with a preview). The editor is installed with apt when it's missing (Server setup › Essential tools also offers neovim)
-- [ ] Neovim setup: an optional starter config (LazyVim or kickstart.nvim) per user, the existing `~/.config/nvim` backed up first, and a note when the distribution's neovim is too old for it (Ubuntu 22.04)
-- [ ] Zsh setup: a plugin manager (Oh My Zsh or a lighter one), themes such as Powerlevel10k, Starship or Pure, and plugins (autosuggestions, syntax highlighting, completions), installed per user, pinned versions, the existing `.zshrc` backed up first
-- [ ] Prompt and terminal customization: a live preview of the prompt, aliases, environment variables and PATH entries (a managed block in `.bashrc`/`.zshrc`, never the whole file), `tmux` with a sensible config, and the Nerd Font Powerlevel10k needs (installed on your computer: the guide says how for Windows, macOS and Linux)
-- [ ] SSH login experience: the message of the day (`/etc/motd` and Ubuntu's `update-motd.d` parts on or off), and showing the server's name and health on login
-- [ ] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept)
-- [ ] Guides for each, brief by default, with the commands they run and how to undo by hand
+- [x] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records (`user-rename`)
+  - An account that owns apps deployed by Panel is refused instead: their folders, PM2 home and records carry the name. Sudo rules in `/etc/sudoers.d` naming the account are listed for editing by hand
+- [x] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later (`user-shell`, `usermod --shell`; fish not yet)
+- [x] Default editor: nano, vim or neovim (`nvim`), set the same way as the shell: `EDITOR`/`VISUAL` in the managed block of the shell's rc file, `git config --global core.editor`, and `sudo update-alternatives --set editor` for `sudoedit`, `crontab -e` and `visudo` (admins only, server-wide, with a preview). The editor is installed with apt when it's missing (Server setup › Essential tools also offers neovim)
+  - `default-editor`; the server-wide part is a tick box, off by default. Neovim comes from apt here; the official release stays on Tools › Neovim
+- [x] Neovim setup: an optional starter config (LazyVim or kickstart.nvim) per user, the existing `~/.config/nvim` backed up first, and a note when the distribution's neovim is too old for it (Ubuntu 22.04)
+  - Shipped with Tools › Neovim (`nvim-config`, `neovim-release`); Settings links there
+- [x] Zsh setup: a plugin manager (Oh My Zsh or a lighter one), themes such as Powerlevel10k, Starship or Pure, and plugins (autosuggestions, syntax highlighting, completions), installed per user, pinned versions, the existing `.zshrc` backed up first (`zsh-setup`)
+  - Starship isn't offered: it is a binary download rather than a Git checkout, and would need its own checksums per architecture
+- [x] Prompt and terminal customization: a live preview of the prompt, aliases, environment variables and PATH entries (a managed block in `.bashrc`/`.zshrc`, never the whole file), `tmux` with a sensible config, and the Nerd Font Powerlevel10k needs (installed on your computer: the guide says how for Windows, macOS and Linux)
+  - `terminal-profile` (new `aliases`, `envvars`, `paths` input types, checked line by line), the preview drawn under the form; tmux is Tools › tmux, linked from Settings; the Nerd Font steps are in the Zsh setup guide
+- [x] SSH login experience: the message of the day (`/etc/motd` and Ubuntu's `update-motd.d` parts on or off), and showing the server's name and health on login
+  - `login-message`: Ubuntu's parts by execute bit, and Panel's `60-panel-health` part. A static `/etc/motd` isn't edited
+- [x] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept) (`dotfiles`)
+  - Top-level files only; folders such as `.config` are listed as skipped
+- [x] Guides for each, brief by default, with the commands they run and how to undo by hand
 
 ### Code editor in the browser (S)
 "Edit" on a file in the file browser (`/files`) opens a VS Code-like editor next to the folder tree. Built on Monaco (the editor inside VS Code, MIT), in three layers that each ship on their own. Not code-server or OpenVSCode Server: each is a separate ~300 MB download with its own login, terminal and extension marketplace, a second attack surface that doesn't save as the owner or write to the audit log.

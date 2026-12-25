@@ -275,6 +275,24 @@ opened.
 | GET | `/api/v1/tools/config?tool=&user=&path=` | admin | | `{ user, home, path, files: [{ path, exists }], exists, content, sha256, folder, extensions }`. `path` is relative to home, empty for the tool's main file; `sha256` is `missing` for a file that doesn't exist yet. Root and system accounts are refused; files over 256 KB or not text aren't opened |
 | PUT | `/api/v1/tools/config` | admin + CSRF + password within 5 min (1006) | `{ tool, user, path, configFile, baseSha256 }` | `{ saved, sha256, backup? }`. 409 when the file changed since `baseSha256`; only the tool's own files, or a new `.lua`/`.vim` file inside its folder |
 
+### Your account and terminal
+
+Settings › Your account and terminal (Phase 6). No routes of its own: each
+item is a recipe in the `terminal` group, applied through the Recipes routes
+(previewed, journaled, undoable, admin with the password within 5 minutes),
+for the logged-in account unless an admin picks another; root is refused.
+
+- `user-shell` (`{ user, shell: bash | zsh }`): `usermod --shell`, zsh installed first.
+- `default-editor` (`{ user, editor: nano | vim | neovim, system }`): `EDITOR`/`VISUAL` in Panel's block of `~/.bashrc` and `~/.zshrc`, git's `core.editor`, and with `system` the `editor` alternative (`update-alternatives --set`).
+- `user-rename` (`{ user, name }`): `usermod -l` with the home folder moved when it is `/home/<user>`, the account's own group (`groupmod -n`) and its crontab. Blocked while any process runs as the account or it owns apps deployed by Panel; sudo rules in `/etc/sudoers.d` naming it are listed as a warning.
+- `zsh-setup` (`{ user, theme, plugins }`): Oh My Zsh, Powerlevel10k or Pure, and zsh-autosuggestions, zsh-syntax-highlighting, zsh-completions, cloned as the account at pinned commits, loaded from a block at the top of `~/.zshrc`.
+- `terminal-profile` (`{ user, prompt, aliases, env, path }`): the `aliases`, `envvars` and `paths` input types are one entry per line, checked line by line; written into Panel's `profile` block.
+- `login-message` (`{ hide, health }`): `chmod -x`/`+x` on Ubuntu's `/etc/update-motd.d` parts, and Panel's own `60-panel-health` part.
+- `dotfiles` (`{ user, repo }`): the repository is cloned read-only as the account while planning (no checkout), and each top-level dotfile becomes a previewed file change; replaced files are backed up.
+
+Panel's lines in a shell file sit between `# >>> panel: <name> >>>` and
+`# <<< panel: <name> <<<`; nothing outside them is rewritten.
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for

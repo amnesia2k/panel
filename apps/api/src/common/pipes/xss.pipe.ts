@@ -61,6 +61,10 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // A tool's config file (~/.vimrc, init.lua): Vim mappings are written
   // <leader>w and <CR>. Shown only in a textarea, saved as the account.
   'configfile',
+  // Shell aliases (Settings › Prompt, aliases and PATH): `ll=ls -l > out`
+  // reads like markup. Shown as React text, written only into the
+  // account's own ~/.bashrc, single-quoted.
+  'aliases',
 ]);
 
 /**

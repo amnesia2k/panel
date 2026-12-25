@@ -68,6 +68,11 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"vim-config":        {"user": "alice"},
 		"neovim-release":    {},
 		"nvim-config":       {"user": "alice"},
+		"user-shell":        {"user": "alice"},
+		"default-editor":    {"user": "alice"},
+		"user-rename":       {"user": "alice", "name": "ada"},
+		"zsh-setup":         {"user": "alice"},
+		"terminal-profile":  {"user": "alice", "aliases": "ll=ls -alF"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
@@ -77,8 +82,10 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	m.packages["git"] = true // git-config sets git's settings
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
-		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" {
-			continue // they need an app or a site first: app_test.go and site_test.go plan them
+		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" {
+			// They need an app or a site first (app_test.go, site_test.go),
+			// or a repository to read (terminal_test.go).
+			continue
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})
 		if err != nil {
