@@ -31,6 +31,7 @@ import { Route as AppToolsToolIdRouteImport } from './routes/_app/tools/$toolId'
 import { Route as AppAppsNameIndexRouteImport } from './routes/_app/apps/$name/index'
 import { Route as AppAppsNameDeleteRouteImport } from './routes/_app/apps/$name/delete'
 import { Route as AppAppsNameDeployRouteImport } from './routes/_app/apps/$name/deploy'
+import { Route as AppSettingsTerminalRecipeIdRouteImport } from './routes/_app/settings_/terminal/$recipeId'
 import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/$jobId'
 import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
 import { Route as AppSitesDeleteDomainRouteImport } from './routes/_app/sites/delete/$domain'
@@ -151,6 +152,12 @@ const AppAppsNameDeployRoute = AppAppsNameDeployRouteImport.update({
   path: '/apps/$name/deploy',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSettingsTerminalRecipeIdRoute =
+  AppSettingsTerminalRecipeIdRouteImport.update({
+    id: '/settings_/terminal/$recipeId',
+    path: '/settings/terminal/$recipeId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSetupJobsJobIdRoute = AppSetupJobsJobIdRouteImport.update({
   id: '/setup/jobs/$jobId',
   path: '/setup/jobs/$jobId',
@@ -227,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/tools/': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -260,6 +268,7 @@ export interface FileRoutesByTo {
   '/tools': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -296,6 +305,7 @@ export interface FileRoutesById {
   '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/_app/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/_app/settings_/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
   '/_app/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
@@ -331,6 +341,7 @@ export interface FileRouteTypes {
     | '/tools/'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
@@ -364,6 +375,7 @@ export interface FileRouteTypes {
     | '/tools'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
     | '/sites/delete/$domain'
@@ -399,6 +411,7 @@ export interface FileRouteTypes {
     | '/_app/tools/'
     | '/_app/apps/$name/delete'
     | '/_app/apps/$name/deploy'
+    | '/_app/settings_/terminal/$recipeId'
     | '/_app/setup/jobs/$jobId'
     | '/_app/setup/recipes/$recipeId'
     | '/_app/sites/delete/$domain'
@@ -575,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsNameDeployRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/settings_/terminal/$recipeId': {
+      id: '/_app/settings_/terminal/$recipeId'
+      path: '/settings/terminal/$recipeId'
+      fullPath: '/settings/terminal/$recipeId'
+      preLoaderRoute: typeof AppSettingsTerminalRecipeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/setup/jobs/$jobId': {
       id: '/_app/setup/jobs/$jobId'
       path: '/setup/jobs/$jobId'
@@ -673,6 +693,7 @@ interface AppRouteChildren {
   AppToolsIndexRoute: typeof AppToolsIndexRoute
   AppAppsNameDeleteRoute: typeof AppAppsNameDeleteRoute
   AppAppsNameDeployRoute: typeof AppAppsNameDeployRoute
+  AppSettingsTerminalRecipeIdRoute: typeof AppSettingsTerminalRecipeIdRoute
   AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
   AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
   AppSitesDeleteDomainRoute: typeof AppSitesDeleteDomainRoute
@@ -705,6 +726,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppToolsIndexRoute: AppToolsIndexRoute,
   AppAppsNameDeleteRoute: AppAppsNameDeleteRoute,
   AppAppsNameDeployRoute: AppAppsNameDeployRoute,
+  AppSettingsTerminalRecipeIdRoute: AppSettingsTerminalRecipeIdRoute,
   AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
   AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,
   AppSitesDeleteDomainRoute: AppSitesDeleteDomainRoute,

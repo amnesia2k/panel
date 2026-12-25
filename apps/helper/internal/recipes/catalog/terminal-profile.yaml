@@ -1,0 +1,36 @@
+id: terminal-profile
+title: Prompt, aliases and PATH
+description: Aliases, environment variables, PATH folders and a prompt, kept in Panel's block of ~/.bashrc (and ~/.zshrc). The rest of each file is never touched.
+group: terminal
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: Whose shell files get the block. New shells pick it up; in an open one run source ~/.bashrc.
+    type: username
+  - name: prompt
+    label: Prompt
+    help: keep leaves the prompt you have. informative shows the Git branch of the folder you are in.
+    type: choice
+    options: [keep, simple, informative, minimal]
+    default: keep
+  - name: aliases
+    label: Aliases
+    help: One per line, name=command, like ll=ls -alF.
+    type: aliases
+  - name: env
+    label: Environment variables
+    help: One per line, NAME=value, like NODE_ENV=production.
+    type: envvars
+  - name: path
+    label: Folders to add to PATH
+    help: One per line, like ~/bin or /opt/tools/bin. They are searched before the system's folders.
+    type: paths
+steps:
+  - kind: shell.profile
+    user: "{{ user }}"
+    settings:
+      aliases: "{{ aliases }}"
+      env: "{{ env }}"
+      path: "{{ path }}"
+      prompt: "{{ prompt }}"

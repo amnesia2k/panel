@@ -1,0 +1,23 @@
+id: user-shell
+title: Default shell
+description: Choose bash or zsh as an account's login shell. zsh is installed first when it's missing.
+group: terminal
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The account whose shell changes. It takes effect the next time they log in.
+    type: username
+  - name: shell
+    label: Shell
+    help: bash is the default everywhere. zsh adds better completion and themes (set those up under Zsh setup).
+    type: choice
+    options: [bash, zsh]
+    default: zsh
+steps:
+  - kind: apt.install
+    packages: ["{{ shell }}"]
+  - kind: user.shell
+    user: "{{ user }}"
+    settings:
+      shell: "{{ shell }}"

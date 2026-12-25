@@ -1,0 +1,21 @@
+id: user-rename
+title: Change a username
+description: Rename an account. Its home folder, its own group and its crontab move with it; its sudo and other group memberships stay.
+group: terminal
+instance: true
+# Planning again after the job would only say "no account named <old>".
+no_verify: true
+inputs:
+  - name: user
+    label: Account
+    help: The account to rename. It must not be logged in or running anything.
+    type: username
+  - name: name
+    label: New name
+    help: Lower-case letters, digits, - and _, starting with a letter.
+    type: username
+steps:
+  - kind: user.rename
+    user: "{{ user }}"
+    settings:
+      name: "{{ name }}"

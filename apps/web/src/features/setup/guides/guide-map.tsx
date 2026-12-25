@@ -14,6 +14,15 @@ import {
   VimConfigGuide,
 } from "./tool-guides";
 import { HostnameGuide, SwapGuide, SystemUpgradeGuide, TimezoneGuide, UnattendedUpgradesGuide } from "./system-guides";
+import {
+  DefaultEditorGuide,
+  DotfilesGuide,
+  LoginMessageGuide,
+  TerminalProfileGuide,
+  UserRenameGuide,
+  UserShellGuide,
+  ZshSetupGuide,
+} from "./terminal-guides";
 import type { GuideContext } from "./guide-context";
 
 /** Recipe id → its "Need help?" guide. Every recipe in the catalog has one. */
@@ -55,6 +64,13 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "unattended-upgrades": UnattendedUpgradesGuide,
   "vim-config": VimConfigGuide,
   "web-server": WebServerGuide,
+  "user-shell": UserShellGuide,
+  "default-editor": DefaultEditorGuide,
+  "user-rename": UserRenameGuide,
+  "zsh-setup": ZshSetupGuide,
+  "terminal-profile": TerminalProfileGuide,
+  "login-message": LoginMessageGuide,
+  dotfiles: DotfilesGuide,
 };
 
 /** The recipe ids that have a guide, for the catalog test. */
