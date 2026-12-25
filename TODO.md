@@ -249,7 +249,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
   - CI job `sites` (`installer/test/run-sites-test.sh`, all four distros): certificates from Pebble through certbot's own `cli.ini` (nothing in the product knows about Pebble), for a site with www and an extra domain, the redirects, a login, renew now, adopting the fixture's site and undoing that, delete. HTTP-only sites, folder sites and every upstream type are covered by the apps and setup tests and the unit tests. Not covered in CI: the nginx.org `conf.d` layout (unit-tested only)
   - CI job `apps` (`installer/test/run-apps-test.sh`, Debian 12 and Ubuntu 24.04): a local SSH Git server with an unknown host key, a PM2 app (deploy, nothing to do, redeploy, a broken commit rolled back, .env, logs, webhook), a site in front, a Compose app, deleting both
 
-- [ ] **Exit:** (everything but the hand test is done; to confirm by hand on a real fresh VPS with a real domain) the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers
+- [x] **Exit:** (confirmed by hand on a real VPS with a real domain) the whole workflow (fresh VPS → user → firewall → Docker → packages → clone → .env → running app → `https://app.example.com`) works without SSH in under 10 minutes, for a PM2 app and for a Docker Compose app. The zero-disruption test still passes for existing servers
 
 ---
 
@@ -340,7 +340,7 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [x] Other tool views: cron and timers (read-only), UFW rules list/add/remove (lockout guard), PM2 process list
   - Cron and timers: Logs › Scheduled. UFW: the Firewall page. PM2 processes are already on Apps (deployed apps and Other apps)
 
-- [ ] **Exit:** daily use without SSH for service, container, and log tasks, updating the panel included, on a phone as well as a desktop
+- [x] **Exit:** daily use without SSH for service, container, and log tasks, updating the panel included, on a phone as well as a desktop (confirmed by hand)
 
 ---
 
