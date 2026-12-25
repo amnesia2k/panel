@@ -1717,6 +1717,14 @@ type SystemTimer struct {
 	Unit string `json:"unit"`
 }
 
+type ToolConfigFile struct {
+	// Exists corresponds to the JSON schema field "exists".
+	Exists bool `json:"exists"`
+
+	// Relative to the account's home: .vimrc, .config/nvim/init.lua.
+	Path string `json:"path"`
+}
+
 type ToolExample struct {
 	// Command corresponds to the JSON schema field "command".
 	Command string `json:"command"`
@@ -1734,6 +1742,10 @@ type ToolInfo struct {
 
 	// Command corresponds to the JSON schema field "command".
 	Command string `json:"command"`
+
+	// The tool reads config files in an account's home that tools.configGet and
+	// tools.configSet can open.
+	Config bool `json:"config"`
 
 	// Examples corresponds to the JSON schema field "examples".
 	Examples []ToolExample `json:"examples"`
@@ -1780,6 +1792,78 @@ const ToolInfoSourceManual ToolInfoSource = "manual"
 const ToolInfoSourceNone ToolInfoSource = "none"
 const ToolInfoSourceRelease ToolInfoSource = "release"
 const ToolInfoSourceSnap ToolInfoSource = "snap"
+
+type ToolsConfigGetParams struct {
+	// The file, relative to the account's home; empty for the tool's main config
+	// file.
+	Path *string `json:"path,omitempty"`
+
+	// Tool corresponds to the JSON schema field "tool".
+	Tool string `json:"tool"`
+
+	// The account whose config this is; never root or a system account.
+	User string `json:"user"`
+}
+
+type ToolsConfigGetResult struct {
+	// Empty when the file doesn't exist yet.
+	Content string `json:"content"`
+
+	// Exists corresponds to the JSON schema field "exists".
+	Exists bool `json:"exists"`
+
+	// What a new file in folder may end in (.lua, .vim).
+	Extensions []string `json:"extensions"`
+
+	// The tool's config files: its usual ones, and those already in its config
+	// folder.
+	Files []ToolConfigFile `json:"files"`
+
+	// A config folder new files may be added to (.config/nvim), relative to home;
+	// empty when the tool has none.
+	Folder string `json:"folder"`
+
+	// Home corresponds to the JSON schema field "home".
+	Home string `json:"home"`
+
+	// The file opened, relative to home.
+	Path string `json:"path"`
+
+	// Of content as read; tools.configSet refuses to save over a file that changed
+	// since.
+	Sha256 string `json:"sha256"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type ToolsConfigSetParams struct {
+	// tools.configGet's sha256 for the version that was edited.
+	BaseSha256 string `json:"baseSha256"`
+
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Tool corresponds to the JSON schema field "tool".
+	Tool string `json:"tool"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type ToolsConfigSetResult struct {
+	// Where the previous version was kept, root-only; empty when the file is new.
+	Backup *string `json:"backup,omitempty"`
+
+	// Saved corresponds to the JSON schema field "saved".
+	Saved bool `json:"saved"`
+
+	// Sha256 corresponds to the JSON schema field "sha256".
+	Sha256 string `json:"sha256"`
+}
 
 type ToolsListResult struct {
 	// Tools corresponds to the JSON schema field "tools".

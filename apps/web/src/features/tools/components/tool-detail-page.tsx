@@ -82,6 +82,11 @@ function ToolBody({ tool }: { tool: Tool }) {
                 Settings for your account
               </Link>
             ) : null}
+            {tool.config && tool.installed ? (
+              <Link to="/tools/config/$toolId" params={{ toolId: tool.id }} className={linkButton}>
+                Open config file
+              </Link>
+            ) : null}
             {canRemove(tool) ? (
               <Link to="/tools/remove/$toolId" params={{ toolId: tool.id }} className={linkButton}>
                 Remove {tool.name}

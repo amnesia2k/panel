@@ -57,6 +57,9 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // An app's .env file: `MAIL_FROM=Shop <shop@example.com>`. Shown only in
   // a textarea, which renders it as text.
   'envfile',
+  // A tool's config file (~/.vimrc, init.lua): Vim mappings are written
+  // <leader>w and <CR>. Shown only in a textarea, saved as the account.
+  'configfile',
 ]);
 
 /**

@@ -357,6 +357,20 @@
       "role": "viewer",
       "destructive": false,
       "setup": false
+    },
+    "tools.configGet": {
+      "params": "ToolsConfigGetParams",
+      "result": "ToolsConfigGetResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "tools.configSet": {
+      "params": "ToolsConfigSetParams",
+      "result": "ToolsConfigSetResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
     }
   }
 }

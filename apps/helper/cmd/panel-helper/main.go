@@ -173,6 +173,12 @@ func run() error {
 	docker.New(auditLog.Record).Register(srv)
 	logs.New().Register(srv)
 	tools.New().Register(srv)
+	(&tools.ConfigService{
+		StateDir: *stateDir,
+		RunAs: func(ctx context.Context, user string, argv []string, stdin []byte) ([]byte, error) {
+			return recipeService.Probe.RunAsUser(ctx, user, nil, argv, stdin)
+		},
+	}).Register(srv)
 	firewall.New(recipeService.Probe.SSHPorts, auditLog.Record).Register(srv)
 	(&update.Service{
 		Version: version, StateDir: *stateDir, OptDir: "/opt/panel", Busy: recipeService.Jobs.Busy,
