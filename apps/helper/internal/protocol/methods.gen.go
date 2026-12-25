@@ -57,6 +57,12 @@ const (
 	MethodToolsList          = "tools.list"
 	MethodToolsConfigGet     = "tools.configGet"
 	MethodToolsConfigSet     = "tools.configSet"
+	MethodFilesWrite         = "files.write"
+	MethodFilesCreate        = "files.create"
+	MethodFilesRename        = "files.rename"
+	MethodFilesDelete        = "files.delete"
+	MethodFilesGit           = "files.git"
+	MethodFilesGitHead       = "files.gitHead"
 )
 
 // Role is the minimum role needed to call a method.
@@ -131,4 +137,10 @@ var Methods = map[string]MethodMeta{
 	MethodToolsList:          {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodToolsConfigGet:     {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodToolsConfigSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesWrite:         {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesCreate:        {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRename:        {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesDelete:        {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesGit:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesGitHead:       {Role: RoleAdmin, Destructive: false, Setup: false},
 }

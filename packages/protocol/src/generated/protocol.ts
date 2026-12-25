@@ -873,6 +873,10 @@ export interface FilesReadResult {
    */
   truncated: boolean;
   content: string;
+  /**
+   * Identifies this version of a whole text file, to save it back with files.write. Absent for binary or truncated files, which the editor doesn't open.
+   */
+  sha256?: string;
 }
 
 export interface PanelUpdateParams {
@@ -1465,6 +1469,142 @@ export interface ToolsConfigSetResult {
   backup?: string;
 }
 
+export interface FilesWriteParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * A file inside dir, such as "src/main.ts".
+   */
+  path: string;
+  /**
+   * The whole new text. Never logged.
+   */
+  content: string;
+  /**
+   * The sha256 files.read gave when the file was opened, or "missing" to create a file that doesn't exist yet.
+   */
+  baseSha256: string;
+}
+
+export interface FilesWriteResult {
+  /**
+   * The saved version, the base for the next save.
+   */
+  sha256: string;
+  /**
+   * Where the previous version was kept, root-only; absent for a new file or an unchanged one.
+   */
+  backup?: string;
+}
+
+export interface FilesCreateParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * A file inside dir, such as "src/main.ts".
+   */
+  path: string;
+  kind: "file" | "dir";
+}
+
+export interface FilesCreateResult {
+  path: string;
+  /**
+   * For a new file: the base for its first save.
+   */
+  sha256?: string;
+}
+
+export interface FilesRenameParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  from: string;
+  /**
+   * The new path inside dir; refused when something is already there.
+   */
+  to: string;
+}
+
+export interface FilesRenameResult {
+  path: string;
+}
+
+export interface FilesDeleteParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * A file inside dir, such as "src/main.ts".
+   */
+  path: string;
+}
+
+export interface FilesDeleteResult {
+  deleted: boolean;
+  /**
+   * Where a deleted file was kept, root-only. Folders are deleted only when empty.
+   */
+  backup?: string;
+}
+
+export interface FilesGitParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+}
+
+export interface FileChange {
+  /**
+   * Relative to dir.
+   */
+  path: string;
+  status: "modified" | "added" | "deleted" | "renamed" | "untracked" | "conflicted";
+}
+
+export interface FilesGitResult {
+  /**
+   * dir is inside a git checkout.
+   */
+  repo: boolean;
+  /**
+   * The checked-out branch, or empty when detached.
+   */
+  branch: string;
+  changes: FileChange[];
+  truncated: boolean;
+  /**
+   * Why git couldn't be asked (folder owned by root, git missing).
+   */
+  note?: string;
+}
+
+export interface FilesGitHeadParams {
+  /**
+   * The app's folder, as the Apps page lists it.
+   */
+  dir: string;
+  /**
+   * A file inside dir, such as "src/main.ts".
+   */
+  path: string;
+}
+
+export interface FilesGitHeadResult {
+  /**
+   * The file is in the last commit.
+   */
+  exists: boolean;
+  content: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1521,6 +1661,12 @@ export interface RpcMethods {
   "tools.list": { params: ToolsListParams; result: ToolsListResult };
   "tools.configGet": { params: ToolsConfigGetParams; result: ToolsConfigGetResult };
   "tools.configSet": { params: ToolsConfigSetParams; result: ToolsConfigSetResult };
+  "files.write": { params: FilesWriteParams; result: FilesWriteResult };
+  "files.create": { params: FilesCreateParams; result: FilesCreateResult };
+  "files.rename": { params: FilesRenameParams; result: FilesRenameResult };
+  "files.delete": { params: FilesDeleteParams; result: FilesDeleteResult };
+  "files.git": { params: FilesGitParams; result: FilesGitResult };
+  "files.gitHead": { params: FilesGitHeadParams; result: FilesGitHeadResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1579,4 +1725,10 @@ export const METHODS = {
   "tools.list": { role: "viewer", destructive: false, setup: false },
   "tools.configGet": { role: "admin", destructive: false, setup: false },
   "tools.configSet": { role: "admin", destructive: true, setup: false },
+  "files.write": { role: "admin", destructive: false, setup: false },
+  "files.create": { role: "admin", destructive: false, setup: false },
+  "files.rename": { role: "admin", destructive: false, setup: false },
+  "files.delete": { role: "admin", destructive: true, setup: false },
+  "files.git": { role: "admin", destructive: false, setup: false },
+  "files.gitHead": { role: "admin", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

@@ -60,6 +60,10 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // A tool's config file (~/.vimrc, init.lua): Vim mappings are written
   // <leader>w and <CR>. Shown only in a textarea, saved as the account.
   'configfile',
+  // A file saved from the code editor (TSX, HTML, Markdown are markup by
+  // nature). Shown only inside the editor, which renders text, and saved
+  // as the folder's owner.
+  'filecontent',
 ]);
 
 /**

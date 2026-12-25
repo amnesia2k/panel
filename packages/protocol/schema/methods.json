@@ -371,6 +371,48 @@
       "role": "admin",
       "destructive": true,
       "setup": false
+    },
+    "files.write": {
+      "params": "FilesWriteParams",
+      "result": "FilesWriteResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.create": {
+      "params": "FilesCreateParams",
+      "result": "FilesCreateResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.rename": {
+      "params": "FilesRenameParams",
+      "result": "FilesRenameResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.delete": {
+      "params": "FilesDeleteParams",
+      "result": "FilesDeleteResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "files.git": {
+      "params": "FilesGitParams",
+      "result": "FilesGitResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.gitHead": {
+      "params": "FilesGitHeadParams",
+      "result": "FilesGitHeadResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
     }
   }
 }

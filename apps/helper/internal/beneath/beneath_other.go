@@ -20,3 +20,26 @@ func (*Root) Read(string, int64) ([]byte, int64, error) { return nil, 0, ErrUnsu
 
 // ReadTail always fails off Linux.
 func (*Root) ReadTail(string, int64) ([]byte, int64, error) { return nil, 0, ErrUnsupported }
+
+// Cred is the account a change is made as.
+type Cred struct {
+	UID, GID uint32
+}
+
+// Owner always fails off Linux.
+func (*Root) Owner() (Cred, error) { return Cred{}, ErrUnsupported }
+
+// WriteFile always fails off Linux.
+func (*Root) WriteFile(string, []byte, Cred) error { return ErrUnsupported }
+
+// CreateFile always fails off Linux.
+func (*Root) CreateFile(string, Cred) error { return ErrUnsupported }
+
+// Mkdir always fails off Linux.
+func (*Root) Mkdir(string, Cred) error { return ErrUnsupported }
+
+// Rename always fails off Linux.
+func (*Root) Rename(string, string, Cred) error { return ErrUnsupported }
+
+// Remove always fails off Linux.
+func (*Root) Remove(string, Cred) error { return ErrUnsupported }

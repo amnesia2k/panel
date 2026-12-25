@@ -5,8 +5,9 @@ export function FilesGuide() {
   return (
     <HelpGuide title="Need help? Browsing an app's files">
       <p>
-        Look through an app's folder and read its files, without SSH. Nothing is changed: the panel only reads. Editing files and
-        Git (commit, push, pull) come later.
+        Look through an app's folder and read its files, without SSH. Browsing changes nothing. To change a file, use{" "}
+        <strong>Edit this file</strong> or <strong>Open the editor</strong>: it saves as the folder's owner and keeps a backup (its
+        own guide explains). Git commit and push come later.
       </p>
       <GuideHeading>What to know</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">

@@ -145,7 +145,8 @@ catalog shows it (and `site`) as `needs-input` instead of judging it.
 
 ### Files
 
-Browsing an app's folder, read-only (Phase 5). Only folders the Apps page
+Browsing an app's folder (Phase 5) and editing it in the code editor
+(Phase 6). Only folders the Apps page
 shows can be opened: every folder in `/var/www` and `/srv`, and folders that
 apps run from. Every lookup stays inside the folder (the helper opens paths
 with `openat2(RESOLVE_BENEATH)`, so a link or `..` can't lead out). `path` is
@@ -155,7 +156,13 @@ is refused (400).
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/files` | admin | `dir`, `path` | `{ dir, path, owner, entries: [{ name, kind: dir \| file \| link \| other, size, modified, secret }], truncated }`. Folders first; at most 5,000 entries. `secret` marks files that usually hold passwords or keys (`.env`, `.env.*` except templates, `*.pem`, `*.key`, Git's config, ...). 403 for a folder the panel doesn't show |
-| GET | `/api/v1/files/content` | admin; a `secret` file also needs the password within 5 min (1006) | `dir`, `path` | `{ path, folder, size, binary, truncated, content }`. At most the first 1 MB; `binary` (a NUL byte in the first 8,000) leaves `content` empty. `folder` is true for a link to a folder (list it instead). 403 for a link leading outside the folder |
+| GET | `/api/v1/files/content` | admin; a `secret` file also needs the password within 5 min (1006) | `dir`, `path` | `{ path, folder, size, binary, truncated, content, sha256? }`. At most the first 1 MB; `binary` (a NUL byte in the first 8,000) leaves `content` empty. `folder` is true for a link to a folder (list it instead). `sha256` is set only for a whole UTF-8 text file: the version a save goes over. 403 for a link leading outside the folder |
+| PUT | `/api/v1/files/content` | admin + CSRF; a `secret` file also needs the password within 5 min (1006) | `{ dir, path, fileContent, baseSha256 }` (at most 1 MB of text; the body limit is 3 MB on this route only) | `{ sha256, backup? }`. Written as the folder's owner, never root (403 for a folder root owns, or a file the owner may not write). 409 when the file changed since `baseSha256` (`missing` creates a new file). A file the owner owns outright is replaced atomically with its mode kept; a link, or a file with another owner or other hard links, is rewritten in place. The previous version goes to `/var/lib/panel/file-backups/<folder>/<file>/` (the last 10, root only). Nothing inside `.git` |
+| POST | `/api/v1/files` | admin + CSRF | `{ dir, path, kind: file \| dir }` | `{ path, sha256? }`. An empty file (0644) or folder (0755), as the folder's owner. 409 when something is already there |
+| POST | `/api/v1/files/rename` | admin + CSRF | `{ dir, from, to }` | `{ path }`. Inside the folder only, never over an existing name (409) |
+| DELETE | `/api/v1/files?dir=&path=` | admin + CSRF + password within 5 min (1006) | | `{ deleted, backup? }`. A file or link (a file is backed up first, as for saves; over 10 MB is refused), or an empty folder (409 when it isn't empty) |
+| GET | `/api/v1/files/git?dir=` | admin | | `{ repo, branch, changes: [{ path, status: modified \| added \| deleted \| renamed \| untracked \| conflicted }], truncated, note? }`. `git status` run as the folder's owner (never root, with optional locks off), paths relative to `dir`, at most 2,000. `note` says why git wasn't asked (a folder root owns) |
+| GET | `/api/v1/files/git/head?dir=&path=` | admin; a `secret` file also needs the password (1006) | | `{ exists, content }`: the file as it is in the last commit, for "Changes since commit". `exists` is false for a file not committed yet |
 
 ### Services
 

@@ -1,8 +1,10 @@
-// Package files implements files.list and files.read: browsing an app's
-// folder read-only from the Apps page. Only folders the Apps page shows can
-// be opened, every read stays inside the folder (package beneath), and a
-// file that likely holds secrets needs the password again. Writing comes
-// later.
+// Package files implements the file browser and editor: files.list and
+// files.read to browse an app's folder, and files.write, create, rename and
+// delete to change it (edit.go), plus what git says about it (git.go). Only
+// folders the Apps page shows can be opened, every path stays inside the
+// folder (package beneath), changes are made as the folder's owner and
+// never as root, and a file that likely holds secrets needs the password
+// again.
 package files
 
 import (
@@ -12,23 +14,37 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"panel/helper/internal/audit"
 	"panel/helper/internal/beneath"
 	"panel/helper/internal/protocol"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
 )
 
-// Service reads app folders.
+// Service reads and edits app folders.
 type Service struct {
 	Probe recipes.Prober
 	Now   func() time.Time
+	// StateDir holds the backups: <StateDir>/file-backups.
+	StateDir string
+	// Audit records which file each change touched (never its content).
+	Audit func(audit.Event)
+	// Git runs git as a folder's owner; nil means git isn't asked.
+	Git GitRunner
 }
 
 // Register adds the files.* methods.
 func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodFilesList, s.List)
 	rpc.Register(srv, protocol.MethodFilesRead, s.Read)
+	rpc.Register(srv, protocol.MethodFilesWrite, s.Write)
+	rpc.Register(srv, protocol.MethodFilesCreate, s.Create)
+	rpc.Register(srv, protocol.MethodFilesRename, s.Rename)
+	rpc.Register(srv, protocol.MethodFilesDelete, s.Delete)
+	rpc.Register(srv, protocol.MethodFilesGit, s.GitStatus)
+	rpc.Register(srv, protocol.MethodFilesGitHead, s.GitHead)
 }
 
 func (s *Service) now() time.Time {
@@ -105,6 +121,12 @@ func (s *Service) Read(ctx context.Context, c rpc.Caller, p protocol.FilesReadPa
 		return out, nil
 	}
 	out.Content = strings.ToValidUTF8(string(data), "\uFFFD")
+	// Only a whole, valid text file can be saved back: the editor would
+	// otherwise write the cut or the replacement characters to disk.
+	if !out.Truncated && utf8.Valid(data) {
+		sum := digest(data)
+		out.Sha256 = &sum
+	}
 	return out, nil
 }
 
@@ -139,6 +161,14 @@ func readError(err error) error {
 		return rpc.Errorf(protocol.RpcErrorCodeBadRequest, "That isn't a regular file, so it can't be shown.")
 	case errors.Is(err, beneath.ErrUnsupported):
 		return rpc.Errorf(protocol.RpcErrorCodeConflict, "Browsing files needs Linux 5.6 or newer.")
+	case errors.Is(err, beneath.ErrExists):
+		return rpc.Errorf(protocol.RpcErrorCodeConflict, "Something by that name is already there.")
+	case errors.Is(err, beneath.ErrNotEmpty):
+		return rpc.Errorf(protocol.RpcErrorCodeConflict, "That folder isn't empty. Delete what's inside it first.")
+	case errors.Is(err, beneath.ErrDenied):
+		return rpc.Errorf(protocol.RpcErrorCodeForbidden, "The folder's owner isn't allowed to change that (check its owner and permissions with ls -l).")
+	case errors.Is(err, beneath.ErrRoot):
+		return rpc.Errorf(protocol.RpcErrorCodeForbidden, "This folder belongs to root, and the panel never edits as root. Give it to the account the app runs as (sudo chown -R <user>: <folder>) to edit it here.")
 	}
 	return rpc.Errorf(protocol.RpcErrorCodeInternal, "Couldn't read it: %v", err)
 }

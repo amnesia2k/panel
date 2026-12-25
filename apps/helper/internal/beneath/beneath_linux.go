@@ -207,6 +207,8 @@ func explain(err error) error {
 		return ErrNotFolder
 	case syscall.ENOSYS:
 		return ErrUnsupported
+	case syscall.EACCES, syscall.EPERM:
+		return ErrDenied
 	}
 	return err
 }

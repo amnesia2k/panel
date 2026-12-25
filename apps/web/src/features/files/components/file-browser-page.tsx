@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, SquarePen } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { linkButton } from "@/components/ui/link-styles";
 import { ErrorState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { useFolder } from "../files-hooks";
@@ -17,7 +18,7 @@ interface FileBrowserPageProps {
   file?: string;
 }
 
-/** Browse an app's folder and read its files, read-only. Admins only. */
+/** Browse an app's folder and read its files. Editing opens the code editor. Admins only. */
 export function FileBrowserPage({ dir, path, file }: FileBrowserPageProps) {
   const session = useSession();
   const owner = useFolder(dir, "").data?.owner;
@@ -31,8 +32,16 @@ export function FileBrowserPage({ dir, path, file }: FileBrowserPageProps) {
           </Link>
         }
         title={<span className="break-all font-mono text-xl md:text-2xl">{dir || "Files"}</span>}
-        description={owner ? `Owned by ${owner}. Read-only: nothing here changes the files.` : "Read-only: nothing here changes the files."}
+        description={owner ? `Owned by ${owner}. Browsing changes nothing; Edit opens the code editor.` : "Browsing changes nothing; Edit opens the code editor."}
         help={<FilesGuide />}
+        actions={
+          dir && isAdmin ? (
+            <Link to="/files/edit" search={{ dir, file }} className={linkButton}>
+              <SquarePen aria-hidden className="h-4 w-4" />
+              {file !== undefined ? "Edit this file" : "Open the editor"}
+            </Link>
+          ) : undefined
+        }
       />
       {!dir ? <ErrorState message="No folder was chosen. Open one from the Apps page." /> : null}
       {dir && session.data && !isAdmin ? <ErrorState message="Only admins can browse files: code can hold secrets." /> : null}

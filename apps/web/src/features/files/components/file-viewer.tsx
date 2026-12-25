@@ -11,7 +11,7 @@ import { useFileContent } from "../files-hooks";
 import { formatBytes } from "../format";
 import { readWrap, saveWrap } from "../wrap-preference";
 
-/** One file's text, read-only. */
+/** One file's text, read-only here; "Edit this file" above opens the editor. */
 export function FileViewer({ dir, file }: { dir: string; file: string }) {
   const content = useFileContent(dir, file);
   const [asking, setAsking] = useState(false);

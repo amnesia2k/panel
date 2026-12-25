@@ -1,5 +1,6 @@
-// Package beneath reads files inside one folder and never outside it, for
-// browsing an app's folder as root. Every lookup goes through openat2 with
+// Package beneath reads and writes files inside one folder and never
+// outside it, for browsing an app's folder as root and editing it as the
+// folder's owner. Every lookup goes through openat2 with
 // RESOLVE_BENEATH, so a link or ".." planted in the folder (by whoever owns
 // it) can't lead root to /etc/shadow or another account's files: the
 // kernel refuses any path that would leave the folder, at every step.
@@ -37,6 +38,10 @@ var (
 	ErrNotFile     = errors.New("not a regular file")
 	ErrIsFolder    = errors.New("a folder, not a file")
 	ErrUnsupported = errors.New("browsing files needs Linux 5.6 or newer")
+	ErrExists      = errors.New("something by that name is already there")
+	ErrNotEmpty    = errors.New("the folder isn't empty")
+	ErrRoot        = errors.New("the panel never writes as root")
+	ErrDenied      = errors.New("the owner may not change that")
 )
 
 // maxPathLen is Linux's PATH_MAX.
