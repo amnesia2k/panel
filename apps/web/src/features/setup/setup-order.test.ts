@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RecipeSummary } from "./setup-contracts";
-import { nextRecipe, recommendedProgress, sectionRecipes } from "./setup-order";
+import { backForGroup, nextRecipe, recommendedProgress, sectionRecipes } from "./setup-order";
 
 function recipe(id: string, group: string, state: RecipeSummary["state"] = "todo"): RecipeSummary {
   return { id, group, state, title: id, description: "" };
@@ -44,5 +44,15 @@ describe("recommendedProgress", () => {
   it("counts recommended steps only", () => {
     const list = [recipe("firewall", "security", "done"), recipe("fail2ban", "security"), recipe("redis", "software", "done")];
     expect(recommendedProgress(list)).toEqual({ done: 1, total: 2 });
+  });
+});
+
+describe("backForGroup", () => {
+  it("sends a job back to the page its recipe lives on", () => {
+    expect(backForGroup("tools")).toEqual({ to: "/tools", label: "Tools" });
+    expect(backForGroup("sites").to).toBe("/sites");
+    expect(backForGroup("apps").to).toBe("/apps");
+    expect(backForGroup("base")).toEqual({ to: "/setup", label: "Server setup" });
+    expect(backForGroup(undefined).to).toBe("/setup");
   });
 });

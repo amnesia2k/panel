@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Tool } from "./tools-contracts";
-import { canInstall, canRemove, hasUpdate, shortVersion, toolStateLabel } from "./tools-format";
+import { byteLength, canInstall, canRemove, hasUpdate, homePath, newConfigPath, shortVersion, toolStateLabel } from "./tools-format";
 
 const tool = (over: Partial<Tool>): Tool => ({
   id: "git",
@@ -17,6 +17,7 @@ const tool = (over: Partial<Tool>): Tool => ({
   path: "/usr/bin/git",
   settings: "git-config",
   release: "",
+  config: true,
   ...over,
 });
 
@@ -40,5 +41,25 @@ describe("tools format", () => {
     expect(canRemove(tool({ source: "snap" }))).toBe(false);
     expect(canInstall(tool({}))).toBe(false);
     expect(canInstall(tool({ installed: false, source: "none" }))).toBe(true);
+  });
+});
+
+describe("newConfigPath", () => {
+  const exts = [".lua", ".vim"];
+  it("puts a new file inside the tool's folder", () => {
+    expect(newConfigPath(".config/nvim", "lua/plugins/telescope.lua", exts)).toEqual({ path: ".config/nvim/lua/plugins/telescope.lua" });
+    expect(newConfigPath(".config/nvim", " /after.vim ", exts)).toEqual({ path: ".config/nvim/after.vim" });
+  });
+  it("refuses names the helper would refuse", () => {
+    for (const bad of ["", "../x.lua", "lua//x.lua", "-x.lua", "a b.lua", "x.sh", "lua/./x.lua"]) {
+      expect(newConfigPath(".config/nvim", bad, exts).error).toBeDefined();
+    }
+  });
+});
+
+describe("byteLength and homePath", () => {
+  it("counts bytes, not characters", () => {
+    expect(byteLength("é")).toBe(2);
+    expect(homePath(".vimrc")).toBe("~/.vimrc");
   });
 });

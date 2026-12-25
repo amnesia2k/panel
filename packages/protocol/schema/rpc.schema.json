@@ -2998,7 +2998,7 @@
     "ToolInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "package", "command", "purpose", "about", "examples", "installed", "source", "version", "candidate", "path", "settings", "release"],
+      "required": ["id", "name", "package", "command", "purpose", "about", "examples", "installed", "source", "version", "candidate", "path", "settings", "release", "config"],
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" },
@@ -3017,7 +3017,65 @@
         "candidate": { "type": "string", "description": "The version apt would install now; empty when the package lists don't have it." },
         "path": { "type": "string", "description": "Where the command is; empty when it isn't on PATH." },
         "settings": { "type": "string", "description": "The recipe that sets this tool up for an account (git-config); empty when it has none." },
-        "release": { "type": "string", "description": "The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none." }
+        "release": { "type": "string", "description": "The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none." },
+        "config": { "type": "boolean", "description": "The tool reads config files in an account's home that tools.configGet and tools.configSet can open." }
+      }
+    },
+    "ToolsConfigGetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "user"],
+      "properties": {
+        "tool": { "type": "string" },
+        "user": { "type": "string", "description": "The account whose config this is; never root or a system account." },
+        "path": { "type": "string", "description": "The file, relative to the account's home; empty for the tool's main config file." }
+      }
+    },
+    "ToolConfigFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "exists"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative to the account's home: .vimrc, .config/nvim/init.lua." },
+        "exists": { "type": "boolean" }
+      }
+    },
+    "ToolsConfigGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user", "home", "path", "files", "exists", "content", "sha256", "folder", "extensions"],
+      "properties": {
+        "user": { "type": "string" },
+        "home": { "type": "string" },
+        "path": { "type": "string", "description": "The file opened, relative to home." },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/ToolConfigFile" }, "description": "The tool's config files: its usual ones, and those already in its config folder." },
+        "exists": { "type": "boolean" },
+        "content": { "type": "string", "description": "Empty when the file doesn't exist yet." },
+        "sha256": { "type": "string", "description": "Of content as read; tools.configSet refuses to save over a file that changed since." },
+        "folder": { "type": "string", "description": "A config folder new files may be added to (.config/nvim), relative to home; empty when the tool has none." },
+        "extensions": { "type": "array", "items": { "type": "string" }, "description": "What a new file in folder may end in (.lua, .vim)." }
+      }
+    },
+    "ToolsConfigSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool", "user", "path", "content", "baseSha256"],
+      "properties": {
+        "tool": { "type": "string" },
+        "user": { "type": "string" },
+        "path": { "type": "string" },
+        "content": { "type": "string" },
+        "baseSha256": { "type": "string", "description": "tools.configGet's sha256 for the version that was edited." }
+      }
+    },
+    "ToolsConfigSetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["saved", "sha256"],
+      "properties": {
+        "saved": { "type": "boolean" },
+        "sha256": { "type": "string" },
+        "backup": { "type": "string", "description": "Where the previous version was kept, root-only; empty when the file is new." }
       }
     }
   }

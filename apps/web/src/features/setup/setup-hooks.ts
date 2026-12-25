@@ -37,8 +37,8 @@ export function useRecipes() {
   return useQuery(recipesQueryOptions());
 }
 
-export function useRecipe(id: string) {
-  return useQuery(recipeQueryOptions(id));
+export function useRecipe(id: string, enabled = true) {
+  return useQuery({ ...recipeQueryOptions(id), enabled: enabled && id !== "" });
 }
 
 /** Admin only; viewers get a 403 and the page hides the list. */

@@ -226,9 +226,20 @@ every other change, so they are previewed, journaled and undoable: `tool`
 another package), `git-config`, `tmux-config`, `vim-config` and `nvim-config` (`{ user, ... }`,
 root refused), and `neovim-release` (the official release in `/opt/nvim`).
 
+A tool's config files (`~/.vimrc`, `~/.tmux.conf`, `~/.gitconfig`,
+`~/.curlrc`, `~/.wgetrc`, `~/.config/htop/htoprc`, and `init.lua` plus any
+`.lua`/`.vim` file under `~/.config/nvim`) are read and written by the
+helper as the account itself, never as root, so a link into a dotfiles
+folder stays a link and the file keeps its owner and mode. Saving keeps the
+previous version root-only in `/var/lib/panel/tool-config-backups/` (the
+last 10 per file) and is refused (409) when the file changed since it was
+opened.
+
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| release \| manual \| snap \| none, version, candidate, path, settings, release }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
+| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| release \| manual \| snap \| none, version, candidate, path, settings, release, config }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
+| GET | `/api/v1/tools/config?tool=&user=&path=` | admin | | `{ user, home, path, files: [{ path, exists }], exists, content, sha256, folder, extensions }`. `path` is relative to home, empty for the tool's main file; `sha256` is `missing` for a file that doesn't exist yet. Root and system accounts are refused; files over 256 KB or not text aren't opened |
+| PUT | `/api/v1/tools/config` | admin + CSRF + password within 5 min (1006) | `{ tool, user, path, configFile, baseSha256 }` | `{ saved, sha256, backup? }`. 409 when the file changed since `baseSha256`; only the tool's own files, or a new `.lua`/`.vim` file inside its folder |
 
 ### Updates
 

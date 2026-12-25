@@ -63,3 +63,33 @@ export function canInstallRelease(tool: Tool): boolean {
 export function countInstalled(tools: readonly Tool[]): number {
   return tools.filter((tool) => tool.installed).length;
 }
+
+/** The helper's limit for one config file (MaxConfigBytes). */
+export const MAX_CONFIG_BYTES = 256 * 1024;
+
+export function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+/** ~/.vimrc: a config path as the account would write it. */
+export function homePath(path: string): string {
+  return `~/${path}`;
+}
+
+/** One folder or file name the helper accepts (segmentPattern in config.go). */
+const SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9_.+-]{0,99}$/;
+
+/**
+ * A new file typed as a path inside the tool's config folder ("lua/plugins/telescope.lua"),
+ * as a path from home, or why it can't be. Only the extensions the tool reads.
+ */
+export function newConfigPath(folder: string, typed: string, extensions: readonly string[]): { path?: string; error?: string } {
+  const name = typed.trim().replace(/^\/+/, "");
+  if (!name) return { error: "Type a file name." };
+  const parts = name.split("/");
+  if (parts.some((part) => part === ".." || part === "." || !SEGMENT.test(part))) {
+    return { error: "Use letters, digits, dots, dashes and underscores, with / between folders." };
+  }
+  if (!extensions.some((ext) => name.endsWith(ext))) return { error: `The name must end in ${extensions.join(" or ")}.` };
+  return { path: `${folder}/${name}` };
+}

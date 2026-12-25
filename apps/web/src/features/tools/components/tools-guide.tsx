@@ -37,3 +37,31 @@ export function ToolGuide({ tool }: { tool: Tool }) {
     </HelpGuide>
   );
 }
+
+/** What the config editor does, per tool where it matters. */
+export function ToolConfigGuide({ tool }: { tool: Tool }) {
+  return (
+    <HelpGuide title={`Need help? ${tool.name} config files`}>
+      <p>
+        These are the files {tool.name} reads from an account&apos;s home folder. Edit one and save: the panel writes it as that
+        account, keeps its permissions, and keeps the previous version as a backup on the server (the last 10, readable by root
+        only). A file kept as a link to a dotfiles folder stays a link.
+      </p>
+      <p>
+        If the file changed since you opened it (over SSH, or in another tab), saving is refused rather than overwriting it. Open
+        the current version and make your change again.
+      </p>
+      {tool.id === "htop" ? <Note>htop rewrites this file when it quits. Close every running htop before you save, or it puts its own settings back.</Note> : null}
+      {tool.id === "tmux" ? <Command text="tmux source-file ~/.tmux.conf" label="Load the new settings in a running tmux" /> : null}
+      {tool.id === "git" ? <Command text="git config --global --list" label="Check what git reads now" /> : null}
+      {tool.id === "neovim" ? (
+        <Note>
+          Neovim reads <code>~/.config/nvim/init.lua</code> first; starter configs such as LazyVim load the rest from{" "}
+          <code>lua/config</code> and <code>lua/plugins</code>. Restart nvim to see a change.
+        </Note>
+      ) : null}
+      <GuideHeading>Put a backup back over SSH</GuideHeading>
+      <Command text="sudo ls /var/lib/panel/tool-config-backups/<account>/" label="The backups, newest last" />
+    </HelpGuide>
+  );
+}

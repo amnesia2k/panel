@@ -71,3 +71,23 @@ export function recommendedProgress(recipes: readonly RecipeSummary[]): { done: 
   const recommended = all.filter((item) => item.need === "recommended");
   return { done: recommended.filter((item) => item.recipe.state === "done").length, total: recommended.length };
 }
+
+/** Where a page about one recipe (its job, its form) goes back to. */
+export interface BackLink {
+  to: "/setup" | "/sites" | "/apps" | "/tools";
+  label: string;
+}
+
+const PAGE_BACK: Record<string, BackLink> = {
+  sites: { to: "/sites", label: "Sites" },
+  apps: { to: "/apps", label: "Apps" },
+  tools: { to: "/tools", label: "Tools" },
+};
+
+/**
+ * A recipe's own page: a tool's job goes back to Tools, a site's to Sites,
+ * everything else (or a recipe not loaded yet) to Server setup.
+ */
+export function backForGroup(group: string | undefined): BackLink {
+  return (group && PAGE_BACK[group]) || { to: "/setup", label: "Server setup" };
+}

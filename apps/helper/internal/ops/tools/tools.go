@@ -73,6 +73,7 @@ func (s *Service) describe(t Tool, pkg Package, candidate string) protocol.ToolI
 		Purpose: t.Purpose, About: t.About, Examples: make([]protocol.ToolExample, 0, len(t.Examples)),
 		Source: protocol.ToolInfoSourceNone, Candidate: candidate,
 		Path: findCommand(s.Root, t.Command), Settings: t.Settings, Release: t.Release,
+		Config: len(t.ConfigFiles) > 0,
 	}
 	for _, e := range t.Examples {
 		info.Examples = append(info.Examples, protocol.ToolExample{Command: e.Command, What: e.What})

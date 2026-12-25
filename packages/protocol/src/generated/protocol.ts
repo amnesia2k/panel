@@ -1389,6 +1389,80 @@ export interface ToolInfo {
    * The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none.
    */
   release: string;
+  /**
+   * The tool reads config files in an account's home that tools.configGet and tools.configSet can open.
+   */
+  config: boolean;
+}
+
+export interface ToolsConfigGetParams {
+  tool: string;
+  /**
+   * The account whose config this is; never root or a system account.
+   */
+  user: string;
+  /**
+   * The file, relative to the account's home; empty for the tool's main config file.
+   */
+  path?: string;
+}
+
+export interface ToolConfigFile {
+  /**
+   * Relative to the account's home: .vimrc, .config/nvim/init.lua.
+   */
+  path: string;
+  exists: boolean;
+}
+
+export interface ToolsConfigGetResult {
+  user: string;
+  home: string;
+  /**
+   * The file opened, relative to home.
+   */
+  path: string;
+  /**
+   * The tool's config files: its usual ones, and those already in its config folder.
+   */
+  files: ToolConfigFile[];
+  exists: boolean;
+  /**
+   * Empty when the file doesn't exist yet.
+   */
+  content: string;
+  /**
+   * Of content as read; tools.configSet refuses to save over a file that changed since.
+   */
+  sha256: string;
+  /**
+   * A config folder new files may be added to (.config/nvim), relative to home; empty when the tool has none.
+   */
+  folder: string;
+  /**
+   * What a new file in folder may end in (.lua, .vim).
+   */
+  extensions: string[];
+}
+
+export interface ToolsConfigSetParams {
+  tool: string;
+  user: string;
+  path: string;
+  content: string;
+  /**
+   * tools.configGet's sha256 for the version that was edited.
+   */
+  baseSha256: string;
+}
+
+export interface ToolsConfigSetResult {
+  saved: boolean;
+  sha256: string;
+  /**
+   * Where the previous version was kept, root-only; empty when the file is new.
+   */
+  backup?: string;
 }
 
 export type Role = "public" | "viewer" | "admin";
@@ -1445,6 +1519,8 @@ export interface RpcMethods {
   "firewall.ruleAdd": { params: FirewallRuleAddParams; result: FirewallRulesChangeResult };
   "firewall.ruleDelete": { params: FirewallRuleDeleteParams; result: FirewallRulesChangeResult };
   "tools.list": { params: ToolsListParams; result: ToolsListResult };
+  "tools.configGet": { params: ToolsConfigGetParams; result: ToolsConfigGetResult };
+  "tools.configSet": { params: ToolsConfigSetParams; result: ToolsConfigSetResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1501,4 +1577,6 @@ export const METHODS = {
   "firewall.ruleAdd": { role: "admin", destructive: true, setup: false },
   "firewall.ruleDelete": { role: "admin", destructive: true, setup: false },
   "tools.list": { role: "viewer", destructive: false, setup: false },
+  "tools.configGet": { role: "admin", destructive: false, setup: false },
+  "tools.configSet": { role: "admin", destructive: true, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

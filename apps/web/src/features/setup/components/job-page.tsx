@@ -6,7 +6,8 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession } from "@/features/auth/auth-hooks";
 import { formatDateTime, formatDuration } from "../setup-format";
-import { useJobOutput } from "../setup-hooks";
+import { useJobOutput, useRecipe } from "../setup-hooks";
+import { backForGroup } from "../setup-order";
 import { JOB_STATE_LABELS } from "../setup-labels";
 import { JobOutput } from "./job-output";
 import { JobSteps } from "./job-steps";
@@ -21,6 +22,9 @@ const UNDO_FAILED =
 export function JobPage({ jobId }: { jobId: string }) {
   const { job, lines, error } = useJobOutput(jobId);
   const session = useSession();
+  // Back to where the job's recipe lives: a tool's job goes back to Tools.
+  const recipe = useRecipe(job?.recipeId ?? "", job !== undefined);
+  const back = backForGroup(job ? recipe.data?.recipe.group : undefined);
   // Only a finished, successful job that isn't itself an undo; the helper
   // checks the rest (newest for its recipe, nothing changed since).
   const canUndo =
@@ -32,9 +36,9 @@ export function JobPage({ jobId }: { jobId: string }) {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Link to="/setup" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={back.to} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft aria-hidden className="h-4 w-4" />
-        Server setup
+        {back.label}
       </Link>
       {!job && !error ? <LoadingState label="Loading the job…" /> : null}
       {error ? <ErrorState message={error.message} /> : null}
