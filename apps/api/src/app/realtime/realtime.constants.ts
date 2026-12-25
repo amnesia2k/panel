@@ -5,8 +5,12 @@ export const LIVE_SOCKET_PATH = '/api/v1/live';
 export const LIVE_TOPICS = ['metrics.live'] as const;
 export type LiveTopic = (typeof LIVE_TOPICS)[number];
 
-/** Client messages are tiny ({"type":"subscribe","topic":"…"}); anything bigger is abuse. */
-export const LIVE_MAX_MESSAGE_BYTES = 1024;
+/**
+ * Client messages are small: a subscribe, or a stream's filters (a log
+ * file path is at most 4096 bytes, a journal cursor 1024). Anything bigger
+ * is abuse.
+ */
+export const LIVE_MAX_MESSAGE_BYTES = 8 * 1024;
 
 /**
  * At most this many client messages per window. A real dashboard sends one
@@ -44,3 +48,28 @@ export const LIVE_CLOSE = {
   /** The session ended (logout, idle, expiry): go to the login page. */
   sessionEnded: 4001,
 } as const;
+
+/**
+ * Streams a client may open over its socket (ENDPOINTS.md › Live socket ›
+ * Streams). Each replaces a page's polling while the socket is up.
+ */
+export const LIVE_STREAM_KINDS = [
+  'journal',
+  'logFile',
+  'containerLogs',
+  'containerStats',
+  'job',
+] as const;
+export type LiveStreamKind = (typeof LIVE_STREAM_KINDS)[number];
+
+/** A client-chosen stream id: short, so it can't carry anything else. */
+export const LIVE_STREAM_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+/**
+ * Open streams per account, across all its tabs and sessions. Each one is
+ * a helper call every 1-5 seconds; a page needs one or two, so this only
+ * stops a runaway client from keeping the helper busy.
+ */
+export const LIVE_MAX_STREAMS_PER_USER = 8;
+/** Bounds the helper's load if many accounts stream at once. */
+export const LIVE_MAX_STREAMS = 100;

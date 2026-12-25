@@ -6,5 +6,7 @@ import { LogsService } from './services/logs.service';
 @Module({
   controllers: [LogsController],
   providers: [LogsService],
+  // The live socket's streams read through it too.
+  exports: [LogsService],
 })
 export class LogsModule {}

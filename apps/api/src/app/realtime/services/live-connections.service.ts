@@ -5,6 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { WebSocket } from 'ws';
+import type { Role } from '../../../common/auth/request-session';
 import { SessionsService } from '../../auth/services/sessions.service';
 import type { MetricSnapshot } from '../../monitoring/domain/metric-snapshot';
 import { MetricsSamplerService } from '../../monitoring/services/metrics-sampler.service';
@@ -12,6 +13,7 @@ import {
   parseClientMessage,
   type ServerMessage,
 } from '../domain/live-messages';
+import { LiveStreamsService, type StreamOwner } from './live-streams.service';
 import {
   LIVE_CLOSE,
   LIVE_HOUSEKEEPING_INTERVAL_MS,
@@ -38,7 +40,7 @@ export type LiveSocket = Pick<
 /** WebSocket.OPEN, without importing the runtime class into tests. */
 const OPEN = 1;
 
-interface LiveClient {
+interface LiveClient extends StreamOwner {
   socket: LiveSocket;
   sessionIdHash: string;
   topics: Set<LiveTopic>;
@@ -51,12 +53,17 @@ interface LiveClient {
 /** Who is on the other end of a new socket (already authenticated). */
 export interface LiveIdentity {
   sessionIdHash: string;
+  username: string;
+  role: Role;
+  /** For the streams' helper calls; never sent to the browser. */
+  helperTicket: string;
 }
 
 /**
- * Every open live socket: subscriptions, limits, heartbeats and session
- * checks. Push-only: clients subscribe to topics and receive events; all
- * changes still go through REST (ARCHITECTURE.md › Realtime).
+ * Every open live socket: subscriptions, streams, limits, heartbeats and
+ * session checks. Push-only: clients subscribe to topics or open read-only
+ * streams (LiveStreamsService) and receive data; all changes still go
+ * through REST (ARCHITECTURE.md › Realtime).
  *
  * The sampler is subscribed to only while at least one socket wants
  * metrics, which is what switches it to its 2-second rate.
@@ -73,6 +80,7 @@ export class LiveConnectionsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly sessions: SessionsService,
     private readonly sampler: MetricsSamplerService,
+    private readonly streams: LiveStreamsService,
   ) {}
 
   onModuleInit(): void {
@@ -107,10 +115,15 @@ export class LiveConnectionsService implements OnModuleInit, OnModuleDestroy {
     const client: LiveClient = {
       socket,
       sessionIdHash: identity.sessionIdHash,
+      username: identity.username,
+      role: identity.role,
+      helperTicket: identity.helperTicket,
       topics: new Set(),
       isAlive: true,
       windowStartedAt: this.now(),
       messagesInWindow: 0,
+      isBackedUp: () => socket.bufferedAmount > LIVE_MAX_BUFFERED_BYTES,
+      send: (message) => this.send(client, message),
     };
     this.clients.add(client);
     socket.on('message', (data, isBinary) =>
@@ -163,6 +176,14 @@ export class LiveConnectionsService implements OnModuleInit, OnModuleDestroy {
       this.send(client, { type: 'error', message: 'Unknown message.' });
       return;
     }
+    if (message.type === 'streamOpen') {
+      void this.streams.open(client, message.id, message.kind, message.params);
+      return;
+    }
+    if (message.type === 'streamClose') {
+      this.streams.close(client, message.id);
+      return;
+    }
     if (message.type === 'unsubscribe') {
       client.topics.delete(message.topic);
       this.updateMetricsSubscription();
@@ -188,6 +209,7 @@ export class LiveConnectionsService implements OnModuleInit, OnModuleDestroy {
 
   private remove(client: LiveClient): void {
     if (!this.clients.delete(client)) return;
+    this.streams.closeAll(client);
     this.updateMetricsSubscription();
   }
 

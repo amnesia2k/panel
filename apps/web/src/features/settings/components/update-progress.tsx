@@ -1,9 +1,14 @@
-import { InlineError } from "@/components/ui/inline-error";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { useMemo } from "react";
+import { LogView } from "@/components/logs/log-view";
+import { InlineError } from "@/components/ui/inline-error";
+import { parseLogText } from "@/lib/logs/parse-log-line";
 import type { UpdateRun } from "../updates-contracts";
 
 /** The last update from the browser: running, done, or failed and rolled back. */
 export function UpdateProgress({ run, version }: { run: UpdateRun; version: string }) {
+  const log = run.log;
+  const logLines = useMemo(() => parseLogText(log ?? "", "plain"), [log]);
   const started = new Date(run.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   if (run.running) {
     return (
@@ -36,7 +41,9 @@ export function UpdateProgress({ run, version }: { run: UpdateRun; version: stri
       {run.log ? (
         <details>
           <summary className="cursor-pointer text-muted-foreground">The installer's log</summary>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-surface p-3 font-mono text-xs">{run.log}</pre>
+          <div className="mt-2">
+            <LogView lines={logLines} downloadName={`panel-update-${run.to}.log`} heightClass="max-h-80" aria-label="The installer's log" />
+          </div>
         </details>
       ) : null}
     </div>

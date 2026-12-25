@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveStream } from "@/lib/live/use-live-stream";
 import { controlContainer, getContainerLogs, getDockerOverview, getDockerStats, removeImage } from "./docker-api";
-import type { ContainerAction } from "./docker-contracts";
+import { dockerLogsSchema, dockerStatsSchema, type ContainerAction } from "./docker-contracts";
 import { dockerKeys } from "./docker-keys";
 
 /** Containers start and stop without the panel (restart policies, compose). */
@@ -19,22 +20,47 @@ export function useDocker() {
   return useQuery(dockerQueryOptions());
 }
 
+/** How often a followed container's logs are re-read when the live socket is down. */
+const LOGS_FOLLOW_MS = 3_000;
+
+/** Pushed over the live socket every 5 s; polled at the same rate while it is down. */
 export function useDockerStats(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const stream = useLiveStream({
+    kind: "containerStats",
+    enabled,
+    resetKey: "",
+    params: () => ({}),
+    schema: dockerStatsSchema,
+    onData: ({ stats }) => queryClient.setQueryData(dockerKeys.stats(), stats),
+  });
   return useQuery({
     queryKey: dockerKeys.stats(),
     queryFn: ({ signal }) => getDockerStats(signal),
-    refetchInterval: STATS_REFRESH_MS,
+    refetchInterval: stream.live ? false : STATS_REFRESH_MS,
     enabled,
   });
 }
 
-export function useContainerLogs(id: string, lines: number) {
-  return useQuery({
+/** A container's newest output; while followed, pushed whenever it changes (or re-read every 3 s without the socket). */
+export function useContainerLogs(id: string, lines: number, follow = false) {
+  const queryClient = useQueryClient();
+  const stream = useLiveStream({
+    kind: "containerLogs",
+    enabled: follow,
+    resetKey: `${id}\n${lines}`,
+    params: () => ({ id, lines }),
+    schema: dockerLogsSchema,
+    onData: ({ text }) => queryClient.setQueryData(dockerKeys.logs(id, lines), text),
+  });
+  const query = useQuery({
     queryKey: dockerKeys.logs(id, lines),
     queryFn: ({ signal }) => getContainerLogs(id, lines, signal),
+    refetchInterval: follow && !stream.live ? LOGS_FOLLOW_MS : false,
     // Logs can hold secrets: never kept once the drawer closes.
     gcTime: 0,
   });
+  return Object.assign(query, { streaming: stream.live });
 }
 
 export function useControlContainer(id: string) {

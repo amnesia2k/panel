@@ -1,26 +1,22 @@
-import { useEffect, useRef } from "react";
+import { useMemo } from "react";
+import { LogView } from "@/components/logs/log-view";
+import { parseLogLine } from "@/lib/logs/parse-log-line";
 import type { JobLine } from "../setup-contracts";
-
-/** Distance from the bottom (px) that still counts as "following" the output. */
-const FOLLOW_SLACK_PX = 24;
 
 interface JobOutputProps {
   lines: JobLine[];
   running: boolean;
+  /** For the downloaded file's name. */
+  jobId?: string;
 }
 
 /**
- * The commands' own output, like a terminal. Stays scrolled to the newest
- * line unless the reader scrolled up to look at something.
+ * The commands' own output, like a terminal (apt's and npm's colours
+ * included). Stays at the newest line while the job runs, unless the
+ * reader scrolled up to look at something.
  */
-export function JobOutput({ lines, running }: JobOutputProps) {
-  const box = useRef<HTMLPreElement>(null);
-  const following = useRef(true);
-
-  useEffect(() => {
-    const element = box.current;
-    if (element && following.current) element.scrollTop = element.scrollHeight;
-  }, [lines]);
+export function JobOutput({ lines, running, jobId }: JobOutputProps) {
+  const logLines = useMemo(() => lines.map((l) => parseLogLine(l.text, l.seq, "plain")), [lines]);
 
   if (lines.length === 0) {
     return (
@@ -31,21 +27,12 @@ export function JobOutput({ lines, running }: JobOutputProps) {
   }
 
   return (
-    <pre
-      ref={box}
-      tabIndex={0}
+    <LogView
+      lines={logLines}
+      downloadName={jobId ? `job-${jobId}.log` : "job.log"}
+      following={running}
+      heightClass="max-h-[28rem]"
       aria-label="Command output"
-      onScroll={(event) => {
-        const element = event.currentTarget;
-        following.current = element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOW_SLACK_PX;
-      }}
-      className="max-h-[28rem] overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-5"
-    >
-      {lines.map((line) => (
-        <div key={line.seq} className="whitespace-pre-wrap break-words">
-          {line.text}
-        </div>
-      ))}
-    </pre>
+    />
   );
 }

@@ -16,6 +16,7 @@ import {
   LiveConnectionsService,
   type LiveSocket,
 } from './live-connections.service';
+import type { LiveStreamsService } from './live-streams.service';
 
 /** Enough of a ws socket to drive the service. */
 class FakeSocket extends EventEmitter {
@@ -82,20 +83,32 @@ function setup() {
     isActive: (idHash: string) => active.has(idHash),
   } as unknown as SessionsService;
   const sampler = new FakeSampler();
+  const streams = {
+    open: jest.fn(() => Promise.resolve()),
+    close: jest.fn(),
+    closeAll: jest.fn(),
+  };
   const service = new LiveConnectionsService(
     sessions,
     sampler as unknown as MetricsSamplerService,
+    streams as unknown as LiveStreamsService,
   );
   let now = 0;
   service.now = () => now;
   const connect = (sessionIdHash = 'session-a') => {
     const socket = new FakeSocket();
-    service.accept(socket.asLive(), { sessionIdHash });
+    service.accept(socket.asLive(), {
+      sessionIdHash,
+      username: 'ada',
+      role: 'admin',
+      helperTicket: 'ticket',
+    });
     return socket;
   };
   return {
     active,
     sampler,
+    streams,
     service,
     connect,
     advance: (ms: number) => (now += ms),
@@ -114,12 +127,62 @@ describe('parseClientMessage', () => {
     ['an unknown type', '{"type":"publish","topic":"metrics.live"}'],
     ['an extra field', '{"type":"subscribe","topic":"metrics.live","x":1}'],
     ['a missing field', '{"type":"subscribe"}'],
+    [
+      'an unknown stream kind',
+      '{"type":"streamOpen","id":"a","kind":"shell","params":{}}',
+    ],
+    [
+      'a stream id with odd characters',
+      '{"type":"streamOpen","id":"a b","kind":"journal","params":{}}',
+    ],
+    [
+      'nested stream params',
+      '{"type":"streamOpen","id":"a","kind":"journal","params":{"unit":{"x":1}}}',
+    ],
+    ['a stream close with extras', '{"type":"streamClose","id":"a","x":1}'],
   ])('rejects %s', (_label, text) => {
     expect(parseClientMessage(text)).toBeUndefined();
   });
 });
 
+describe('stream messages', () => {
+  it('parses a stream open and close', () => {
+    const open = {
+      type: 'streamOpen',
+      id: 'journal-1',
+      kind: 'journal',
+      params: { unit: 'nginx', lines: 300 },
+    };
+    expect(parseClientMessage(JSON.stringify(open))).toEqual(open);
+    expect(
+      parseClientMessage('{"type":"streamClose","id":"journal-1"}'),
+    ).toEqual({ type: 'streamClose', id: 'journal-1' });
+  });
+});
+
 describe('LiveConnectionsService', () => {
+  it('hands stream messages to the streams service and closes them with the socket', () => {
+    const { streams, connect } = setup();
+    const socket = connect();
+    socket.receive({
+      type: 'streamOpen',
+      id: 's1',
+      kind: 'containerStats',
+      params: {},
+    });
+    expect(streams.open).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'ada', role: 'admin' }),
+      's1',
+      'containerStats',
+      {},
+    );
+    socket.receive({ type: 'streamClose', id: 's1' });
+    expect(streams.close).toHaveBeenCalledTimes(1);
+    socket.emit('close');
+    expect(streams.closeAll).toHaveBeenCalledTimes(1);
+  });
+
+
   it('starts the fast sampler only while someone wants metrics', () => {
     const { sampler, connect } = setup();
     const socket = connect();

@@ -394,12 +394,36 @@ go through REST.
   `Origin` equal to the panel's host (else 403, code 1008; browsers always
   send it). The IP allowlist applies as on every request. The socket does
   not extend the session: it closes when the session ends.
-- **Client → server** (text, at most 1 KiB, at most 20 per 10 s):
-  `{ "type": "subscribe" | "unsubscribe", "topic": "metrics.live" }`.
-  Anything else is answered with `{ "type": "error", "message" }`.
+- **Client → server** (text, at most 8 KiB, at most 20 per 10 s):
+  `{ "type": "subscribe" | "unsubscribe", "topic": "metrics.live" }`, or a
+  stream's open and close (below). Anything else is answered with
+  `{ "type": "error", "message" }`.
 - **Server → client:** `{ "type": "event", "topic": "metrics.live", "data": <snapshot> }`
   every 2 s, plus the latest snapshot right after subscribing. The snapshot
   has the same shape as `GET /metrics/current`.
+- **Streams** replace a page's polling while the socket is up (the page
+  polls again when it drops). Open with
+  `{ "type": "streamOpen", "id": "<1-40 of A-Z a-z 0-9 _ ->", "kind", "params" }`,
+  close with `{ "type": "streamClose", "id" }`. `params` are flat and are
+  checked with the same rules as the REST route's query:
+
+  | kind | params (as the REST query) | min role | read every | sends |
+  |---|---|---|---|---|
+  | `journal` | `GET /logs/journal`'s, with `after` = the last cursor | admin | 2 s | `{ entries, cursor }`, only when there are new lines |
+  | `logFile` | `path`, `lines` (`GET /logs/file`) | admin | 3 s | the file's answer, only when it changed |
+  | `containerLogs` | `id`, `lines` (`GET /docker/containers/:id/logs`) | admin | 3 s | `{ text }`, only when it changed |
+  | `containerStats` | none | viewer | 5 s | `{ stats }` |
+  | `job` | `id`, `after` (`GET /jobs/:id`) | admin | 1 s | `{ job, lines, next }`: the first answer, then new lines; ends when the job does |
+
+  Server → client: `{ "type": "stream", "id", "data" }`;
+  `{ "type": "streamError", "id", "message" }` when one read fails (it keeps
+  trying); `{ "type": "streamEnd", "id", "reason", "code"? }` when it stops
+  for good (`code` 403 not allowed, 400 bad params, 404 gone, 429 too many
+  streams; no code when a job finished). Each read goes through the helper
+  with the session's ticket, as the REST route does. **Backpressure:** while
+  the client has more than 1 MiB unread, nothing is read and no cursor moves,
+  so nothing is lost. At most 8 streams per account (across its tabs) and
+  100 in all.
 - **Close codes:** `4001` session ended (go to login) · `1001` panel
   restarting (reconnect) · `1013` too many sockets (8 per session, 100 in
   all; reconnect later) · `1008` bad behaviour (flooding).

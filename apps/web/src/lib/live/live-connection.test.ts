@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { liveSocketUrl, reconnectDelay } from "./live-socket";
+import { liveSocketUrl, reconnectDelay } from "./live-connection";
 
 // The API client reads <base href> when it loads, and these tests have no DOM.
 vi.mock("@/lib/api/clients", () => ({ notifySessionExpired: vi.fn() }));

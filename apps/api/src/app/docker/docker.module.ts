@@ -6,5 +6,7 @@ import { DockerService } from './services/docker.service';
 @Module({
   controllers: [DockerController],
   providers: [DockerService],
+  // The live socket's streams read through it too.
+  exports: [DockerService],
 })
 export class DockerModule {}

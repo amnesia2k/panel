@@ -1,4 +1,8 @@
+import { levelFromPriority, type LogLine, parseLogLine } from "@/lib/logs/parse-log-line";
 import type { JournalEntry } from "./logs-contracts";
+
+// Shared with every log view; kept importable from here for the Logs page.
+export { downloadText, entryTime, searchMatcher } from "@/lib/logs/log-format";
 
 /** The most journal lines kept on the page while following. */
 export const MAX_KEPT_ENTRIES = 5000;
@@ -34,21 +38,6 @@ export function priorityName(priority: number): string {
   return ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"][priority] ?? "info";
 }
 
-/**
- * A search as a regular expression when it is one, otherwise as plain
- * text; case is ignored either way. Undefined for an empty search.
- */
-export function searchMatcher(search: string): ((text: string) => boolean) | undefined {
-  const trimmed = search.trim();
-  if (!trimmed) return undefined;
-  try {
-    const re = new RegExp(trimmed, "i");
-    return (text) => re.test(text);
-  } catch {
-    const needle = trimmed.toLowerCase();
-    return (text) => text.toLowerCase().includes(needle);
-  }
-}
 
 /** New lines appended, keeping the newest MAX_KEPT_ENTRIES. */
 export function appendEntries(kept: readonly JournalEntry[], more: readonly JournalEntry[]): JournalEntry[] {
@@ -56,25 +45,26 @@ export function appendEntries(kept: readonly JournalEntry[], more: readonly Jour
   return all.length > MAX_KEPT_ENTRIES ? all.slice(all.length - MAX_KEPT_ENTRIES) : all;
 }
 
-/** "14:03:22", with the date when it isn't today (in the browser's time zone). */
-export function entryTime(iso: string, now = new Date()): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${time}`;
-}
 
 /** The lines as journalctl would print them, for copying and downloading. */
 export function journalText(entries: readonly JournalEntry[]): string {
   return entries.map((e) => `${e.time} ${e.unit}[${priorityName(e.priority)}]: ${e.message}`).join("\n") + (entries.length ? "\n" : "");
 }
 
-/** Saves text as a file through the browser. */
-export function downloadText(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+
+/**
+ * A journal entry as a log view line. journald's priority gives the level,
+ * except that apps writing to stdout land at "info" whatever they said, so
+ * there the message's own words (ERROR, a JSON level) decide.
+ */
+export function journalLine(entry: JournalEntry, n: number): LogLine {
+  const parsed = parseLogLine(entry.message, n, "plain");
+  const time = new Date(entry.time);
+  return {
+    ...parsed,
+    text: `${entry.time} ${entry.unit}[${priorityName(entry.priority)}]: ${parsed.message}`,
+    ...(Number.isNaN(time.getTime()) ? {} : { time }),
+    source: entry.unit,
+    level: entry.priority <= 5 ? levelFromPriority(entry.priority) : (parsed.level ?? levelFromPriority(entry.priority)),
+  };
 }
