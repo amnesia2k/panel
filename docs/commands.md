@@ -38,7 +38,7 @@ as `panelctl update`). You never need to uninstall to upgrade.
 | `sudo panelctl doctor` | Health checks, with a hint for each failure (services, socket, certificate expiry, claim) |
 | `sudo panelctl reset-token` | New claim token; the next login must use it (re-opens first login) |
 | `sudo panelctl allow-root on` / `off` | Let root log in to the panel, or stop it. Logs everyone out; recorded in the audit log |
-| `sudo panelctl update` | Upgrade to the newest signed release. Backs up the database first and rolls back by itself if the new version doesn't come up. Takes `--version V`, `--yes`, `--dry-run` |
+| `sudo panelctl update` | Upgrade to the newest signed release. Backs up the database first and rolls back by itself if the new version doesn't come up. Takes `--version V`, `--yes`, `--dry-run`. The same update runs from the browser under Settings → Updates (admins, password asked again) |
 | `sudo panelctl repair` | Restore the panel's files and services from the installed release. Takes `--yes` |
 | `sudo panelctl uninstall` | Remove exactly what the installer added. `--keep-data` keeps the config, database and certificate; `--yes` skips the question |
 
@@ -83,6 +83,9 @@ ssh -L 8443:127.0.0.1:8443 <user>@<server-ip>
 | `[auth] allow_root` | Root may always log in (`panelctl allow-root` sets it). Off: only in setup mode |
 | `[auth] admin_groups` | Groups whose members are admins |
 | `[access] ip_allowlist` | Only these IPs/CIDRs reach the panel at all, e.g. `["203.0.113.7", "10.0.0.0/8"]` |
+| `[server] trust_proxy` | Only when the panel sits behind a proxy such as Nginx: which proxy addresses to trust for the client's IP. Never set it otherwise |
+| `[updates] check` | Ask GitHub once a day whether a newer release exists (default `true`). Set `false` on servers that mustn't call out; updating by hand still works |
+| `[updates] latest_url`, `release_url`, `release_pubkey` | Another release server instead of GitHub (a mirror, or the update test). All three or none; `https://` only |
 
 ## Logs and troubleshooting
 
@@ -101,7 +104,8 @@ sudo cat /var/lib/panel/journal.jsonl             # every setup recipe applied: 
 | "Root can't log in to the panel" | Log in as a sudo user, or `sudo panelctl allow-root on` |
 | Lost the claim token | `sudo panelctl reset-token` |
 | Charts say "Reconnecting" | Something between you and the server blocks WebSockets; numbers still update every 10 s |
-| An upgrade failed | It rolled back by itself; see `journalctl -u panel-api -u panel-helper` |
+| An upgrade failed | It rolled back by itself; Settings → Updates shows why, or see `journalctl -u panel-api -u panel-helper` |
+| A deploy or recipe failed | Its job page shows each step's output; the full log is in `/var/lib/panel/job-logs/` |
 | Files or services damaged | `sudo panelctl repair` |
 
 ## Where things live
@@ -111,8 +115,14 @@ sudo cat /var/lib/panel/journal.jsonl             # every setup recipe applied: 
 | `/opt/panel/releases/<version>` | Installed releases (`/opt/panel/current` points at the running one; the previous one is kept for rollback) |
 | `/etc/panel/config.toml` | Configuration |
 | `/etc/panel/tls/` | The panel's certificate and key |
-| `/var/lib/panel/` | Database, claim token, audit log, change journal (`journal.jsonl`), install manifest, upgrade backups |
+| `/var/lib/panel/` | Claim token, audit log, change journal (`journal.jsonl`), install manifest, upgrade backups (`backups/`) |
+| `/var/lib/panel/api/` | The API's SQLite database (login sessions, metrics history) |
 | `/var/lib/panel/job-backups/<job>/` | Copies of files a setup recipe replaced, one folder per job (kept across updates) |
+| `/var/lib/panel/job-logs/` | The full output of every job (recipes, deploys), kept across restarts |
+| `/var/lib/panel/env-backups/` | Previous versions of apps' `.env` files (root-only) |
+| `/var/lib/panel/tool-config-backups/` | Previous versions of tool config files saved from the panel (last 10 each, root-only) |
+| `/var/lib/panel/apps/` | Each app's webhook secret (root-only) |
+| `/var/lib/panel/updates/` | Releases downloaded by the browser's Update button |
 | `/usr/local/bin/panelctl` | This CLI |
 
 ## Development and releases
@@ -126,5 +136,6 @@ sudo cat /var/lib/panel/journal.jsonl             # every setup recipe applied: 
 | `docker compose -f dev/compose.yaml up --build` | Full stack with the real helper (dev accounts: `alice` admin, `bob` viewer) |
 | `sh dev/smoke-auth.sh` | Login flow check against the dev container |
 | `bun installer/release/build.mjs <version> [amd64\|arm64]` | Build a release tarball locally |
-| `sh installer/test/run-install-test.sh <tarball>` | Install test against a tarball |
+| `sh installer/test/run-install-test.sh <tarball>` | Install test against a tarball (zero disruption) |
+| `sh installer/test/run-{setup,apps,sites,docker-switch,update}-test.sh <tarball>` | Recipes, app deploys, HTTPS sites, the Docker switch and browser updates in a systemd container (`BASE=ubuntu:24.04` picks the image). CI runs all of them; locally run the ones your change touches |
 | `git tag vX.Y.Z && git push origin vX.Y.Z` | Publish a release: CI builds, tests, signs and publishes it (`vX.Y.Z-rc.1` makes a pre-release) |
