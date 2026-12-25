@@ -25,7 +25,7 @@ export function AlertsPage() {
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader title="Alerts" description="A message when something goes wrong on this server, and again when it's fixed." help={<AlertsGuide />} />
       {alerts.isPending ? <LoadingState /> : null}
       {alerts.isError ? <ErrorState message={alerts.error.message} /> : null}

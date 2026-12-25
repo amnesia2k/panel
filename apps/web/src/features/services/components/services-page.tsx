@@ -41,7 +41,7 @@ export function ServicesPage() {
   const shown = filterServices(units, query, filter);
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         title="Services"
         description="The programs systemd keeps running on this server, and whether they are up."

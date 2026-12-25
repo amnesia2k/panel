@@ -15,7 +15,7 @@ export function SetupOverview() {
   const next = recipes.data && !session.data?.setupOnly ? nextRecipe(recipes.data) : undefined;
   const progress = recipes.data ? recommendedProgress(recipes.data) : undefined;
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-8">
+    <div className="mx-auto flex max-w-7xl flex-col gap-8">
       <PageHeader
         title="Server setup"
         description="Each step checks this server first and shows exactly what it would change before anything runs. Steps already done are left alone."

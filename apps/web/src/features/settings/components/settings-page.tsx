@@ -25,7 +25,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab }) {
   const tabs = visibleSettingsTabs(isAdmin, setupOnly);
   const active = activeSettingsTab(tab, tabs);
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader title="Settings" description="Your account and terminal, who can reach the panel, the audit log, and updates." />
       {/* Scrolls sideways on a phone instead of wrapping into a second row. */}
       <nav aria-label="Settings sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">

@@ -63,7 +63,7 @@ export function NewAppPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <Link to="/apps" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft aria-hidden className="h-4 w-4" />
         Apps

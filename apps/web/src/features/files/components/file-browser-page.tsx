@@ -24,7 +24,7 @@ export function FileBrowserPage({ dir, path, file }: FileBrowserPageProps) {
   const owner = useFolder(dir, "").data?.owner;
   const isAdmin = session.data?.role === "admin";
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         eyebrow={
           <Link to="/apps" className="text-muted-foreground hover:underline">

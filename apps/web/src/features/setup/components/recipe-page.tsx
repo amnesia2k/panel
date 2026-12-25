@@ -48,7 +48,7 @@ export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
   const recipe = useRecipe(recipeId);
   const back = options.back ?? backForGroup(recipe.data?.recipe.group);
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <BackLinkView back={back} />
       {recipe.isPending ? <LoadingState /> : null}
       {recipe.isError ? <ErrorState message={recipe.error.message} /> : null}

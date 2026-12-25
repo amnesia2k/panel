@@ -16,7 +16,7 @@ export function DashboardOverview() {
   const live = useLiveMetrics();
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader title="Dashboard" description="Your server's health at a glance." />
 
       <RebootNotice />

@@ -166,7 +166,7 @@ export function FindApp({ name, children }: { name: string; children: (app: AppE
   const app = apps.data.find((a) => a.settings.name === name);
   if (!app) {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <BackToApps />
         <ErrorState message={`The panel has no app called ${name}. It may have been deleted.`} />
       </div>

@@ -27,7 +27,7 @@ export function FirewallPage() {
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader title="Firewall" description="Which ports the internet can reach on this server (UFW)." help={<FirewallGuide />} />
       {firewall.isPending ? <LoadingState /> : null}
       {firewall.isError ? <ErrorState message={firewall.error.message} /> : null}

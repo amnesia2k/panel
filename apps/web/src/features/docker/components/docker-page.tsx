@@ -25,7 +25,7 @@ export function DockerPage() {
   const version = docker.data?.version;
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         title="Docker"
         description={version ? `Containers, images and volumes. Docker ${version}.` : "Containers, images and volumes."}
