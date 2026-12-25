@@ -241,6 +241,13 @@ update` runs) in a transient systemd unit, so it outlives the restart of
 check and rollback included. Its record, log and exit code stay in
 `/var/lib/panel/updates/` (the last 10).
 
+For testing only, `[updates]` also takes `latest_url` (where the check asks
+instead of GitHub), `release_url` and `release_pubkey` (where the installer
+downloads releases and the public key it verifies them with). All three or
+none, https only; the installer also requires `config.toml` and the key file
+to be writable by root alone, and warns whenever they are used. The update
+container test (`installer/test/run-update-test.sh`) uses them.
+
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/updates` | session | | `{ current, checkEnabled, checkedAt, latest: { version, notes, url, publishedAt } \| null, error, available }`. A failed check sets `error` and never reads as up to date |

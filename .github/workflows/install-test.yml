@@ -186,3 +186,19 @@ jobs:
         env:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-sites-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Updating from the browser: the built release is published by a local
+  # HTTPS release server signed with a test key (config keys release_url,
+  # release_pubkey, latest_url), updated to through the API, then a broken
+  # release is applied and must roll back.
+  update:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Update and rollback test
+        run: sh installer/test/run-update-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"

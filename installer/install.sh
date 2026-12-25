@@ -27,7 +27,7 @@ umask 022
 
 # Ed25519 public key (PEM) that signs SHA256SUMS of every release. The
 # private half lives only in the repository's GitHub Actions secrets.
-readonly RELEASE_PUBKEY_PEM="-----BEGIN PUBLIC KEY-----
+readonly DEFAULT_RELEASE_PUBKEY_PEM="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEACYsgcIcqEU1KiXFJ3BtMY0RmkG/dFudyuP9HIQeeXa8=
 -----END PUBLIC KEY-----"
 # GitHub Releases of the project: <base>/download/v<version>/<file> and
@@ -66,6 +66,7 @@ PORT=""
 BASE_PATH=""
 VERSION=""
 RELEASE_URL="$DEFAULT_RELEASE_URL"
+RELEASE_PUBKEY_PEM="$DEFAULT_RELEASE_PUBKEY_PEM"
 TARBALL=""
 TARBALL_SHA256=""
 REPAIR=0
@@ -569,6 +570,13 @@ ip_allowlist = []
 # Ask GitHub once a day whether a newer release exists (Settings → Updates).
 # false for servers that mustn't call out; sudo panelctl update still works.
 check = true
+# Another release server, instead of GitHub (a mirror, or the update test).
+# All three together: where the newest release is announced (GitHub's
+# "latest release" JSON), where releases are downloaded from (GitHub
+# Releases layout), and the public key their SHA256SUMS is signed with.
+# latest_url = "https://releases.example.com/latest.json"
+# release_url = "https://releases.example.com/panel/releases"
+# release_pubkey = "/etc/panel/release.pub"
 
 [web]
 static_dir = "$OPT_DIR/current/web"
@@ -703,6 +711,36 @@ DB_BACKUP=""
 # reader as panelctl; the installer writes one key per line).
 config_value() {
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$ETC_DIR/config.toml" | head -n 1
+}
+
+# root_only_writable FILE: owned by root, and neither group nor others can
+# write it.
+root_only_writable() {
+  local mode
+  [ "$(stat -c '%u' "$1")" = 0 ] || return 1
+  mode=$(stat -c '%a' "$1")
+  [ $((8#$mode & 8#022)) -eq 0 ]
+}
+
+# load_release_source: release_url and release_pubkey under [updates] send
+# upgrades to another release server, checked with another signing key: the
+# update test's local server, or a mirror. Taken only from a config that
+# only root can change, and a key file the same; whoever can write those can
+# already replace this script, so it opens no new way in. --release-url on
+# the command line still wins.
+load_release_source() {
+  local url key
+  url=$(config_value release_url)
+  key=$(config_value release_pubkey)
+  [ -n "$url$key" ] || return 0
+  [ -n "$url" ] && [ -n "$key" ] || die "[updates] in $ETC_DIR/config.toml needs both release_url and release_pubkey, or neither"
+  [[ "$url" == https://* ]] || die "[updates] release_url must start with https://"
+  root_only_writable "$ETC_DIR/config.toml" || die "$ETC_DIR/config.toml can be changed by someone other than root; not trusting its release source"
+  [[ "$key" == /* ]] && [ -f "$key" ] && root_only_writable "$key" \
+    || die "[updates] release_pubkey must be a file only root can change: $key"
+  [ "$RELEASE_URL" != "$DEFAULT_RELEASE_URL" ] || RELEASE_URL="$url"
+  RELEASE_PUBKEY_PEM=$(cat "$key")
+  warn "Releases come from $RELEASE_URL, checked with the key in $key ([updates] in $ETC_DIR/config.toml)"
 }
 
 in_manifest() { grep -qxF -- "$1"$'\t'"$2" "$MANIFEST"; }
@@ -878,6 +916,7 @@ existing_install() {
   [ -f "$ETC_DIR/config.toml" ] || die "$ETC_DIR/config.toml is missing; can't repair or upgrade. Remove with: sudo panelctl uninstall"
   PORT=$(config_value port)
   BASE_PATH=$(config_value base_path)
+  load_release_source
   ok "Panel $INSTALLED_VERSION is installed (port $PORT)"
   check_tools
   # Upgrades and repairs are judged by the health check, which needs curl.

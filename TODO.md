@@ -286,8 +286,8 @@ Updating shouldn't need SSH: the panel exists to cut that out. It uses what is a
 - [x] While it updates the page says so and reconnects by itself, then shows "Updated to x.y.z" or "The update failed and was rolled back to x.y.z" with the log
   - The update logs everyone out, so the result shows after logging in again (Settings keeps the last update's result and log)
 - [x] Guide: what an update changes and what it never touches, how rollback works, and the `panelctl update` / `panelctl repair` commands for when the panel itself won't open
-- [ ] Test: in CI, update a container from the previous release to the new tarball through the API, and a broken release that is rolled back (not written yet: the helper's update service and the API are unit-tested only)
-  - Blocked on a decision: the updater only accepts releases from GitHub over HTTPS signed with the key in `install.sh`, so a container test needs a test-only release source and key in the update path
+- [x] Test: in CI, update a container from the release under test to a repacked copy through the API, and a broken release that is rolled back (`installer/test/run-update-test.sh`, job `update`)
+  - A local HTTPS release server with a test signing key, set through the test-only `[updates]` keys `latest_url`, `release_url`, `release_pubkey` (all or none, https, root-only-writable files)
 
 ### Tools, one screen each (Server setup › Essential tools)
 
