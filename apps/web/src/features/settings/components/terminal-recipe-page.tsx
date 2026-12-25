@@ -18,7 +18,7 @@ export function TerminalRecipePage({ recipeId }: { recipeId: string }) {
     <RecipePage
       recipeId={recipeId}
       options={{
-        back: { to: "/settings", label: "Settings" },
+        back: { to: "/settings", label: "Settings", settingsTab: "terminal" },
         start: terminalStart(recipeId, session.data?.user, recipe.data.lastInputs),
         preview: recipeId === "terminal-profile" ? (values) => <PromptPreview values={values} /> : undefined,
       }}

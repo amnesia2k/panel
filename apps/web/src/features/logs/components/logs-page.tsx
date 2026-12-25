@@ -13,7 +13,7 @@ const TAB_LABEL: Record<LogTab, string> = { journal: "Journal", files: "Files", 
 /** Logs: the journal, log files and scheduled jobs, one tab each. */
 export function LogsPage({ tab, file, unit }: { tab: LogTab; file?: string; unit?: string }) {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader title="Logs" description="What the server and its services have been saying, and what runs on a schedule." help={<LogsGuide />} />
       <nav aria-label="Log views" className="flex gap-1 border-b border-border">
         {LOG_TABS.map((t) => (

@@ -10,7 +10,6 @@ import { formatBytes } from "@/features/monitoring/monitoring-format";
 import type { ContainerAction, DockerContainer } from "../docker-contracts";
 import { containerStateLabel, containerTone, firstPublicPort, formatPort } from "../docker-format";
 import { useControlContainer } from "../docker-hooks";
-import { ContainerLogsDialog } from "./container-logs-dialog";
 import type { ContainerUsage } from "./use-container-stats";
 
 const LABEL: Record<ContainerAction, string> = { start: "Start", stop: "Stop", restart: "Restart", remove: "Remove" };
@@ -56,7 +55,6 @@ function ContainerActions({ container, running, port }: { container: DockerConta
   const [error, setError] = useState<string>();
   const [asking, setAsking] = useState<ContainerAction>();
   const [busy, setBusy] = useState<ContainerAction>();
-  const [showLogs, setShowLogs] = useState(false);
   const password = useWithPassword(setError);
   const name = container.service ?? container.name;
 
@@ -72,10 +70,10 @@ function ContainerActions({ container, running, port }: { container: DockerConta
   return (
     <div className="flex shrink-0 flex-col gap-2 lg:items-end">
       <div className="flex flex-wrap gap-1.5">
-        <Button variant="ghost" size="sm" onClick={() => setShowLogs(true)}>
+        <Link to="/docker/containers/$id" params={{ id: container.id }} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm hover:bg-muted">
           <ScrollText aria-hidden className="h-3.5 w-3.5" />
           Logs
-        </Button>
+        </Link>
         {port ? (
           <Link to="/sites/new" search={{ port }} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm hover:bg-muted" title="Put it behind a domain with HTTPS">
             <Globe aria-hidden className="h-3.5 w-3.5" />
@@ -113,7 +111,6 @@ function ContainerActions({ container, running, port }: { container: DockerConta
           {container.project ? `, so running docker compose up in ${container.workingDir ?? "its folder"} brings it back` : ""}.
         </ConfirmDialog>
       ) : null}
-      {showLogs ? <ContainerLogsDialog id={container.id} name={name} onClose={() => setShowLogs(false)} /> : null}
       <ReauthDialog
         open={password.asking}
         action={`remove ${name}`}

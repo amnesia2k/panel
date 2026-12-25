@@ -34,6 +34,7 @@ import { Route as AppToolsToolIdRouteImport } from './routes/_app/tools/$toolId'
 import { Route as AppAppsNameIndexRouteImport } from './routes/_app/apps/$name/index'
 import { Route as AppAppsNameDeleteRouteImport } from './routes/_app/apps/$name/delete'
 import { Route as AppAppsNameDeployRouteImport } from './routes/_app/apps/$name/deploy'
+import { Route as AppDockerContainersIdRouteImport } from './routes/_app/docker_/containers.$id'
 import { Route as AppSettingsTerminalRecipeIdRouteImport } from './routes/_app/settings_/terminal/$recipeId'
 import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/$jobId'
 import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
@@ -170,6 +171,11 @@ const AppAppsNameDeployRoute = AppAppsNameDeployRouteImport.update({
   path: '/apps/$name/deploy',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDockerContainersIdRoute = AppDockerContainersIdRouteImport.update({
+  id: '/docker_/containers/$id',
+  path: '/docker/containers/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsTerminalRecipeIdRoute =
   AppSettingsTerminalRecipeIdRouteImport.update({
     id: '/settings_/terminal/$recipeId',
@@ -255,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/tools/': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/docker/containers/$id': typeof AppDockerContainersIdRoute
   '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
@@ -292,6 +299,7 @@ export interface FileRoutesByTo {
   '/tools': typeof AppToolsIndexRoute
   '/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/docker/containers/$id': typeof AppDockerContainersIdRoute
   '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
@@ -332,6 +340,7 @@ export interface FileRoutesById {
   '/_app/tools/': typeof AppToolsIndexRoute
   '/_app/apps/$name/delete': typeof AppAppsNameDeleteRoute
   '/_app/apps/$name/deploy': typeof AppAppsNameDeployRoute
+  '/_app/docker_/containers/$id': typeof AppDockerContainersIdRoute
   '/_app/settings_/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
@@ -371,6 +380,7 @@ export interface FileRouteTypes {
     | '/tools/'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/docker/containers/$id'
     | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
@@ -408,6 +418,7 @@ export interface FileRouteTypes {
     | '/tools'
     | '/apps/$name/delete'
     | '/apps/$name/deploy'
+    | '/docker/containers/$id'
     | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
@@ -447,6 +458,7 @@ export interface FileRouteTypes {
     | '/_app/tools/'
     | '/_app/apps/$name/delete'
     | '/_app/apps/$name/deploy'
+    | '/_app/docker_/containers/$id'
     | '/_app/settings_/terminal/$recipeId'
     | '/_app/setup/jobs/$jobId'
     | '/_app/setup/recipes/$recipeId'
@@ -645,6 +657,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppsNameDeployRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/docker_/containers/$id': {
+      id: '/_app/docker_/containers/$id'
+      path: '/docker/containers/$id'
+      fullPath: '/docker/containers/$id'
+      preLoaderRoute: typeof AppDockerContainersIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings_/terminal/$recipeId': {
       id: '/_app/settings_/terminal/$recipeId'
       path: '/settings/terminal/$recipeId'
@@ -753,6 +772,7 @@ interface AppRouteChildren {
   AppToolsIndexRoute: typeof AppToolsIndexRoute
   AppAppsNameDeleteRoute: typeof AppAppsNameDeleteRoute
   AppAppsNameDeployRoute: typeof AppAppsNameDeployRoute
+  AppDockerContainersIdRoute: typeof AppDockerContainersIdRoute
   AppSettingsTerminalRecipeIdRoute: typeof AppSettingsTerminalRecipeIdRoute
   AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
   AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
@@ -789,6 +809,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppToolsIndexRoute: AppToolsIndexRoute,
   AppAppsNameDeleteRoute: AppAppsNameDeleteRoute,
   AppAppsNameDeployRoute: AppAppsNameDeployRoute,
+  AppDockerContainersIdRoute: AppDockerContainersIdRoute,
   AppSettingsTerminalRecipeIdRoute: AppSettingsTerminalRecipeIdRoute,
   AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
   AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,

@@ -27,7 +27,7 @@ export function AppLogs({ name }: { name: string }) {
             lines={logLines}
             downloadName={`${name}.log`}
             emptyText="No output yet."
-            heightClass="max-h-[28rem]"
+            heightClass="max-h-[70vh]"
             summary={`Last ${logLines.length} lines`}
             aria-label={`Logs of ${name}`}
             toolbar={

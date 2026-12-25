@@ -25,7 +25,7 @@ export function AppDetailPage({ name }: { name: string }) {
   return (
     <FindApp name={name}>
       {(app) => (
-        <div className="mx-auto flex max-w-4xl flex-col gap-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6">
           <PageHeader
             eyebrow={<BackToApps />}
             title={

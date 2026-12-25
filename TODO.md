@@ -322,6 +322,7 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [x] Never call daemon config, plugin, or `privileged`/`create` endpoints in v1
 - [x] Hide the Docker section cleanly when Docker is not installed (and offer the Docker recipe)
 - [x] UI: containers table with live CPU and memory, a log drawer, compose-project grouping (from the `com.docker.compose.project` label), "Create site for this container" shortcut
+  - The logs open on the container's own page (`/docker/containers/<id>`) rather than a dialog, so the log gets the full width
 
 ### Re-auth flow (S)
 - [x] API middleware: destructive ops require `lastAuthAt` within 5 minutes, otherwise a 401 `reauth_required` and a password modal in the UI (shared with provisioning)
@@ -369,6 +370,8 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - Settings › Panel address (`panel-domain`, the `panel.domain` step): DNS checked first, Nginx forwards only the base path to the panel's own HTTPS port (404 elsewhere, nothing but the challenge over plain HTTP), Let's Encrypt through the shared webroot, a liveness check at the end. `trust_proxy`'s default already trusts the loopback hop, so nothing in the config changes. The panel's own address and port keep working; deleting the site or undoing the job puts things back. Closing the direct port is left to the IP allowlist
 
 ### Settings: your account and your terminal
+Settings is split into tabs (`?tab=account|terminal|accounts|access|audit|updates`); the update badge opens Updates, and a terminal or panel-address job goes back to its own tab.
+
 Everything you'd otherwise do over SSH to make the server feel like yours. Each change is a recipe (previewed, undoable where it can be), done for the logged-in account unless an admin picks another, and never for root without a warning.
 
 - [x] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)

@@ -50,8 +50,8 @@ describe("recommendedProgress", () => {
 describe("backForGroup", () => {
   it("sends a job back to the page its recipe lives on", () => {
     expect(backForGroup("tools")).toEqual({ to: "/tools", label: "Tools" });
-    expect(backForGroup("terminal")).toEqual({ to: "/settings", label: "Settings" });
-    expect(backForGroup("panel")).toEqual({ to: "/settings", label: "Settings" });
+    expect(backForGroup("terminal")).toEqual({ to: "/settings", label: "Settings", settingsTab: "terminal" });
+    expect(backForGroup("panel")).toEqual({ to: "/settings", label: "Settings", settingsTab: "access" });
     expect(backForGroup("sites").to).toBe("/sites");
     expect(backForGroup("apps").to).toBe("/apps");
     expect(backForGroup("base")).toEqual({ to: "/setup", label: "Server setup" });

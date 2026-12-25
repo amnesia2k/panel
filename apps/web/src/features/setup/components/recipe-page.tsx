@@ -1,6 +1,6 @@
 import { InlineError } from "@/components/ui/inline-error";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { BackLinkView } from "./back-link";
+import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -49,10 +49,7 @@ export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
   const back = options.back ?? backForGroup(recipe.data?.recipe.group);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <Link to={back.to} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden className="h-4 w-4" />
-        {back.label}
-      </Link>
+      <BackLinkView back={back} />
       {recipe.isPending ? <LoadingState /> : null}
       {recipe.isError ? <ErrorState message={recipe.error.message} /> : null}
       {/* Keyed so a different recipe starts with a fresh form. */}

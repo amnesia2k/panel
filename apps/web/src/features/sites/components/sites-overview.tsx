@@ -115,7 +115,7 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
       {isAdmin ? (
         <div className="flex flex-wrap gap-2">
           {s.upstream === "panel" ? (
-            <Link to="/settings" className={linkButton}>
+            <Link to="/settings" search={{ tab: "access" }} className={linkButton}>
               Settings
             </Link>
           ) : (
