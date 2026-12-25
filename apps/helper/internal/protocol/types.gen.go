@@ -1644,6 +1644,7 @@ const RecipeStepKindGuardAdminUser RecipeStepKind = "guard.admin-user"
 const RecipeStepKindGuardDockerIdle RecipeStepKind = "guard.docker-idle"
 const RecipeStepKindGuardSshKeyLogin RecipeStepKind = "guard.ssh-key-login"
 const RecipeStepKindHostnameSet RecipeStepKind = "hostname.set"
+const RecipeStepKindHtopConfig RecipeStepKind = "htop.config"
 const RecipeStepKindHttpCheck RecipeStepKind = "http.check"
 const RecipeStepKindMariadbDatabase RecipeStepKind = "mariadb.database"
 const RecipeStepKindMotdParts RecipeStepKind = "motd.parts"
@@ -1654,6 +1655,7 @@ const RecipeStepKindNginxSiteRenew RecipeStepKind = "nginx.site-renew"
 const RecipeStepKindNginxTest RecipeStepKind = "nginx.test"
 const RecipeStepKindNodeInstall RecipeStepKind = "node.install"
 const RecipeStepKindNvmInstall RecipeStepKind = "nvm.install"
+const RecipeStepKindPanelDomain RecipeStepKind = "panel.domain"
 const RecipeStepKindPm2Install RecipeStepKind = "pm2.install"
 const RecipeStepKindPostgresDatabase RecipeStepKind = "postgres.database"
 const RecipeStepKindServiceEnable RecipeStepKind = "service.enable"
@@ -1924,6 +1926,9 @@ type SiteSettings struct {
 	// The login that protects the site (basic auth); absent for a public site.
 	AuthUser *string `json:"authUser,omitempty"`
 
+	// The panel's base path, on the panel's own site.
+	BasePath *string `json:"basePath,omitempty"`
+
 	// gzip for text answers.
 	Compress bool `json:"compress"`
 
@@ -1945,7 +1950,8 @@ type SiteSettings struct {
 	// Staging corresponds to the JSON schema field "staging".
 	Staging *bool `json:"staging,omitempty"`
 
-	// Upstream corresponds to the JSON schema field "upstream".
+	// panel: the panel itself (Settings › Panel address), its base path forwarded to
+	// its own port.
 	Upstream SiteSettingsUpstream `json:"upstream"`
 
 	// Websocket corresponds to the JSON schema field "websocket".
@@ -1959,6 +1965,7 @@ type SiteSettingsUpstream string
 
 const SiteSettingsUpstreamAddress SiteSettingsUpstream = "address"
 const SiteSettingsUpstreamFolder SiteSettingsUpstream = "folder"
+const SiteSettingsUpstreamPanel SiteSettingsUpstream = "panel"
 const SiteSettingsUpstreamPort SiteSettingsUpstream = "port"
 
 type SitesListResult struct {

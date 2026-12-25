@@ -82,9 +82,10 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	m.packages["git"] = true // git-config sets git's settings
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
-		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" {
+		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" || r.ID == "htop-config" || r.ID == "panel-domain" {
 			// They need an app or a site first (app_test.go, site_test.go),
-			// or a repository to read (terminal_test.go).
+			// a repository to read (terminal_test.go), an htoprc htop wrote
+			// (htop_test.go), or a domain pointing here (panel_domain_test.go).
 			continue
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})

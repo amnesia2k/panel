@@ -18,6 +18,10 @@ var DefaultAdminGroups = []string{"sudo", "admin", "wheel"}
 
 var groupName = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 
+// basePath matches the API's rule for server.base_path. It lands in an
+// Nginx location, so nothing but this shape may get there.
+var basePath = regexp.MustCompile(`^/[a-z0-9-]{1,64}$`)
+
 // Auth is the [auth] table.
 type Auth struct {
 	// AllowRoot lets root log in after the panel is claimed. Off by default:
@@ -32,6 +36,9 @@ const DefaultPort = 8443
 // Server is the part of the API's [server] table the helper needs.
 type Server struct {
 	Port int `toml:"port"`
+	// BasePath is the panel's random path (/p-7f3a9c), so a domain for the
+	// panel (Settings › Panel address) forwards that path and nothing else.
+	BasePath string `toml:"base_path"`
 }
 
 // Config is what the helper reads.
@@ -52,6 +59,9 @@ func Load(path string) (Config, error) {
 	}
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
 		return Config{}, fmt.Errorf("server.port: %d is not a port", cfg.Server.Port)
+	}
+	if cfg.Server.BasePath != "" && !basePath.MatchString(cfg.Server.BasePath) {
+		return Config{}, fmt.Errorf("server.base_path: %q must look like /p-7f3a9c", cfg.Server.BasePath)
 	}
 	if len(cfg.Auth.AdminGroups) == 0 {
 		return Config{}, errors.New("auth.admin_groups must list at least one group")

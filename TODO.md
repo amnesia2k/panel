@@ -300,7 +300,8 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - [x] tmux: a starter `~/.tmux.conf` (mouse, scrollback, status bar) from a form (`tmux-config`, the new `user.file` step)
   - [x] vim: a starter `~/.vimrc` (indent width, line numbers) (`vim-config`)
   - [x] neovim: a starter config, kickstart.nvim or LazyVim (`nvim-config`, the `nvim.starter` step clones it as the account at a pinned commit; an existing `~/.config/nvim` moves to `~/.config/nvim.before-panel`). Both need Neovim 0.10+, and Ubuntu 24.04 ships 0.9.5, so the Neovim card also installs the official release (`neovim-release`: 0.13.0 into `/opt/nvim`, sha256 built in, linked as `/usr/local/bin/nvim` ahead of apt's)
-  - [ ] htop: which meters and columns it shows, as a form. Not yet: htop rewrites `~/.config/htop/htoprc` itself on exit, in a format that changes between versions (the config editor below opens it as text)
+  - [x] htop: which meters and columns it shows, as a form (`htop-config`, the `htop.config` step)
+    - htop rewrites `~/.config/htop/htoprc` itself on quit, in a format that changed between versions, so only known keys change (tree view, program path, base name, threads, colours, refresh rate, and header and column presets), in the form the file already uses; every other line stays. Blocked until htop has written the file once; refused at apply when htop rewrote it after the preview. Written as the account
 - [x] "Open config file" on a tool's screen: a read-write editor for the files the tool reads (vim, tmux, git, curl, wget, htop, and every `.lua`/`.vim` file in `~/.config/nvim`, with new ones addable there). Read and saved by the helper as the account (`tools.configGet`/`tools.configSet`), backed up root-only (last 10), refused when the file changed since it was opened. Admins pick the account; root refused
   - Whether vim or neovim is the default editor is the "Default editor" item under Settings › your terminal
 - [x] The screen is built from the helper's description of each tool (`internal/ops/tools/catalog.go`: package, command, examples, settings recipe), so adding a tool means adding its entry and its package to the two recipes' options (a test checks they match)
@@ -362,7 +363,8 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 - [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
   - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)
-- [ ] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
+- [x] Optional: serve the panel itself on a domain with HTTPS (uses the Sites engine)
+  - Settings › Panel address (`panel-domain`, the `panel.domain` step): DNS checked first, Nginx forwards only the base path to the panel's own HTTPS port (404 elsewhere, nothing but the challenge over plain HTTP), Let's Encrypt through the shared webroot, a liveness check at the end. `trust_proxy`'s default already trusts the loopback hop, so nothing in the config changes. The panel's own address and port keep working; deleting the site or undoing the job puts things back. Closing the direct port is left to the IP allowlist
 
 ### Settings: your account and your terminal
 Everything you'd otherwise do over SSH to make the server feel like yours. Each change is a recipe (previewed, undoable where it can be), done for the logged-in account unless an admin picks another, and never for root without a warning.

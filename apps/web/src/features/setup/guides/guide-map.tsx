@@ -4,8 +4,10 @@ import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHar
 import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
+import { PanelDomainGuide } from "./panel-guides";
 import {
   GitConfigGuide,
+  HtopConfigGuide,
   NeovimReleaseGuide,
   NvimConfigGuide,
   TmuxConfigGuide,
@@ -71,6 +73,8 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "terminal-profile": TerminalProfileGuide,
   "login-message": LoginMessageGuide,
   dotfiles: DotfilesGuide,
+  "htop-config": HtopConfigGuide,
+  "panel-domain": PanelDomainGuide,
 };
 
 /** The recipe ids that have a guide, for the catalog test. */

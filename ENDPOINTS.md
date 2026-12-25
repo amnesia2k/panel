@@ -145,7 +145,7 @@ this list is read from the server, not a database.
 
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser? }`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
+| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder \| panel, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser?, basePath? }`; `panel` is the panel's own site from Settings › Panel address, with its `basePath`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
 
 ### Apps
 
@@ -264,8 +264,17 @@ it live with `dpkg-query` and `apt-cache policy`. Installing, removing and
 per-account settings are recipes, applied through the Recipes routes like
 every other change, so they are previewed, journaled and undoable: `tool`
 (`{ tool }`), `tool-remove` (`{ tool }`, blocked when apt would also remove
-another package), `git-config`, `tmux-config`, `vim-config` and `nvim-config` (`{ user, ... }`,
+another package), `git-config`, `tmux-config`, `vim-config`, `nvim-config` and `htop-config` (`{ user, ... }`,
 root refused), and `neovim-release` (the official release in `/opt/nvim`).
+
+`htop-config` (`{ user, tree_view, show_program_path, highlight_base_name,
+hide_userland_threads, hide_kernel_threads, color_scheme, delay, meters,
+columns }`, each `keep` by default) changes only those keys in the account's
+existing `~/.config/htop/htoprc`, in the form the file already uses (htop 2's
+`left_meters` or htop 3's `column_meters_0` and `screen:Main`), keeping every
+other line. It is blocked until htop has written the file once, written as
+the account through any link, and refused at apply time when htop rewrote
+the file after the preview.
 
 A tool's config files (`~/.vimrc`, `~/.tmux.conf`, `~/.gitconfig`,
 `~/.curlrc`, `~/.wgetrc`, `~/.config/htop/htoprc`, and `init.lua` plus any
@@ -299,6 +308,22 @@ for the logged-in account unless an admin picks another; root is refused.
 
 Panel's lines in a shell file sit between `# >>> panel: <name> >>>` and
 `# <<< panel: <name> <<<`; nothing outside them is rewritten.
+
+### Panel address
+
+Settings › Panel address (Phase 6, admins). No routes of its own: the
+`panel-domain` recipe (`{ domain, staging }`, group `panel`) plans the
+panel's own site through the Sites engine, after the same DNS, port and
+certificate checks as any site. Nginx forwards only `<base>/` to the
+panel's HTTPS listener on `127.0.0.1:<port>` (self-signed, so
+`proxy_ssl_verify off` on that loopback hop) with the WebSocket headers;
+every other path answers 404, and nothing but the ACME challenge is served
+over plain HTTP. `X-Forwarded-For` is set to the client's address, which the
+API reads through `server.trust_proxy`'s default (loopback trusted). The
+panel keeps listening on its own address and port; the job's last step asks
+`https://<domain><base>/api/v1/liveness` for 200. One domain at a time;
+deleting the site (Sites › Delete, or undoing the job) leaves the panel as
+it was.
 
 ### Updates
 

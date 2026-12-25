@@ -122,6 +122,12 @@ func (pl *planner) site(Step) error {
 	if err != nil {
 		return err
 	}
+	return pl.planSite(s)
+}
+
+// planSite plans a site from its settings, whichever form they came from
+// (the site recipe, or Settings › Panel address).
+func (pl *planner) planSite(s SiteSettings) error {
 	installed, err := pl.packages()
 	if err != nil {
 		return err
@@ -662,7 +668,14 @@ func (pl *planner) siteCheck(s SiteSettings) {
 		scheme = "https"
 	}
 	url := scheme + "://" + s.Domain + "/"
-	pl.change(Change{Kind: StepHTTPCheck, URL: url, ConnectTo: "127.0.0.1", Insecure: s.Staging,
+	expect := 0
+	if s.Upstream == UpstreamPanel {
+		// / is 404 by design; the panel's liveness answers 200 only when
+		// the API itself is behind the path.
+		url = scheme + "://" + s.Domain + s.BasePath + "/api/v1/liveness"
+		expect = 200
+	}
+	pl.change(Change{Kind: StepHTTPCheck, URL: url, ConnectTo: "127.0.0.1", Insecure: s.Staging, Expect: expect,
 		Summary: "Check that " + url + " answers through Nginx, with a valid certificate; if not, undo everything above"})
 }
 
