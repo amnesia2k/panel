@@ -49,7 +49,7 @@ export const currentMetricsSchema = z.object({
   snapshot: metricSnapshotSchema.nullable(),
 });
 
-export const HISTORY_RANGES = ["1h", "6h", "24h"] as const;
+export const HISTORY_RANGES = ["1h", "6h", "24h", "7d", "30d"] as const;
 export type HistoryRange = (typeof HISTORY_RANGES)[number];
 
 const column = z.array(z.number().nullable());

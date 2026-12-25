@@ -67,6 +67,7 @@ const (
 	MethodTotpEnrollConfirm     = "totp.enrollConfirm"
 	MethodTotpDisable           = "totp.disable"
 	MethodTotpReset             = "totp.reset"
+	MethodAlertsFacts           = "alerts.facts"
 )
 
 // Role is the minimum role needed to call a method.
@@ -151,4 +152,5 @@ var Methods = map[string]MethodMeta{
 	MethodTotpEnrollConfirm:     {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTotpDisable:           {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTotpReset:             {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAlertsFacts:           {Role: RolePublic, Destructive: false, Setup: false},
 }

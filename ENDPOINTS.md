@@ -100,7 +100,7 @@ helper.
 | Method | Path | Auth | Query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/metrics/current` | session | | `{ available, snapshot }`: `available` is false when `/proc` can't be read (not Linux); `snapshot` is null for ~2 s after start. Snapshot: `{ at, intervalSeconds, cpu: { percent, iowaitPercent, stealPercent, cores[] }, memory: { totalBytes, availableBytes, usedBytes, swapTotalBytes, swapUsedBytes }, load: { one, five, fifteen }, uptimeSeconds, network: { rxBytesPerSecond, txBytesPerSecond, interfaces[] }, diskIo: { readBytesPerSecond, writeBytesPerSecond }, filesystems[] }` |
-| GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h` (default `1h`) | `{ range, resolutionSeconds: 60, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing |
+| GET | `/api/v1/metrics/history` | session | `range=1h\|6h\|24h\|7d\|30d` (default `1h`) | `{ range, resolutionSeconds, timestamps[], series: { cpu, memory_used, swap_used, load_1, net_rx, net_tx, disk_read, disk_write } }`: columns aligned with `timestamps` (ms), `null` where missing. Up to `24h` the minute points (`resolutionSeconds: 60`, kept 24 h); `7d` reads 5-minute averages (300, kept 7 days) and `30d` hourly ones (3600, kept 30 days), rolled up every 10 minutes |
 | GET | `/api/v1/processes` | session | `sort=cpu\|memory` (default `cpu`), `limit=1..50` (default 15) | `{ processes: [{ pid, name, user, state, cpuPercent, memoryBytes, memoryPercent, command }], total, restricted }`: `cpuPercent` is per core like top (one busy core = 100); `restricted` means `/proc` has `hidepid` and the list is partial |
 | GET | `/api/v1/system/info` | session | | `{ hostname, os, kernel, arch, virtualization, rebootRequired, rebootPackages, cpuModel, cpuCount, memoryTotalBytes, bootedAt, addresses: [{ address, family, isPublic }] }`. `rebootRequired` is true after an upgrade that needs a restart (`/run/reboot-required`); `rebootPackages` names the packages that asked. Without the helper, `virtualization` is `"unknown"` and `rebootRequired` false |
 | POST | `/api/v1/system/reboot` | admin + CSRF + password within 5 min (1006); not a setup-mode session | `{}` | 202 `{ delaySeconds }`: the server restarts that many seconds later. 409 with systemd's reason if the restart can't be scheduled |
@@ -299,6 +299,41 @@ container test (`installer/test/run-update-test.sh`) uses them.
 | POST | `/api/v1/updates/check` | admin + CSRF | | The same, after asking GitHub now |
 | POST | `/api/v1/updates/apply` | admin + CSRF + password within 5 min (1006) | `{ version }` | 202 `{ id }`. Only the release the last check found (409 otherwise); 409 while a setup job or another update runs |
 | GET | `/api/v1/updates/status` | admin | | `{ version, last?: { id, from, to, startedAt, running, exitCode?, log } }`. `version` is what runs now; `exitCode` 0 means updated, anything else failed and was rolled back. Expect failed requests while the update restarts the panel (everyone is logged out) |
+
+### Alerts
+
+Alert rules checked once a minute inside the API (Phase 6). A rule that finds
+a problem sends one message to every channel that is on, and one more when
+it clears; what is alerting is kept in SQLite, so a restart sends nothing
+twice. Kinds: `disk` (`threshold` %, optional `target` mount), `cpu`
+(`threshold` %, `durationMinutes`), `unit_failed`, `container_exited` (a
+non-zero exit code, or dead), `site_down` (the panel's enabled sites,
+requested by their address; two failed checks in a row or an answer of 500+),
+and `certificate` (under 14 days left, or certbot's renewal unit failed).
+`target` names one unit, container or domain; empty watches them all.
+Failed units, stopped containers and the sites come from the helper's
+`alerts.facts`, a public method (the checker has no session) that returns
+only those facts; a source it couldn't read leaves its rules' alerts as they
+were instead of resolving them.
+
+Channels: `email` (SMTP through nodemailer: `host`, `port`, `security`
+`tls|starttls|none`, `username`, `from`, `to[]` up to 5), `telegram`
+(`chatId`) and `webhook` (a JSON POST with `text`, `content`, `state`,
+`title`, `message`, `server`, `at`). `secret` is the SMTP password, the bot
+token or the webhook URL: never returned (only `secretSet`, and a webhook's
+host as `hint`), never logged, removed from delivery errors; left out on an
+update, the stored one is kept.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/alerts` | viewer | | `{ rules: [{ id, kind, name, threshold, durationMinutes, target, enabled, createdAt }], channels: [{ id, kind, name, enabled, settings, secretSet, hint }], firing: [{ ruleId, subject, since, message }], events: [{ id, ruleId, ruleName, subject, state: firing \| resolved \| test, message, at, delivered, errors }] }` (the newest 50 events; 500 are kept) |
+| POST | `/api/v1/alerts/rules` | admin + CSRF | `{ kind, name, threshold?, durationMinutes?, target?, enabled }` | The rule. A CPU rule needs both numbers; disk defaults to 90%. Up to 50 rules |
+| PUT | `/api/v1/alerts/rules/:id` | admin + CSRF | the same | The rule. Its current alerts are dropped (no "resolved" is sent) |
+| DELETE | `/api/v1/alerts/rules/:id` | admin + CSRF | | `null` |
+| POST | `/api/v1/alerts/channels` | admin + CSRF | `{ kind, name, enabled, host?, port?, security?, username?, from?, to?, chatId?, secret? }` | The channel, without its secret. Up to 10 |
+| PUT | `/api/v1/alerts/channels/:id` | admin + CSRF | the same; `kind` can't change | The channel |
+| DELETE | `/api/v1/alerts/channels/:id` | admin + CSRF | | `null` |
+| POST | `/api/v1/alerts/channels/:id/test` | admin + CSRF | | `{ sent: true }`, or 503 (4001) with why it failed |
 
 ### Live socket
 

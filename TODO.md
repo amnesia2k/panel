@@ -354,8 +354,11 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - Settings › Sessions: yours (admins: everyone's), end one or all your others; ending drops the helper ticket too (`auth.revoke`)
 - [x] Audit log viewer
   - Settings › Audit log (admins): filter by action prefix, account and result, 50 a page, newest 8 MB of `/var/lib/panel/audit.log` (`audit.list`)
-- [ ] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
-- [ ] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
+- [x] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
+  - `metric_rollups` (migration 3) holds the 5-minute and hourly averages, each averaged from the tier below every 10 minutes (`MetricsRollupService`); the first run after a start catches up over everything the tier below still holds. The dashboard's range buttons gained 7 d and 30 d
+- [x] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
+  - Checked once a minute in the API (`AlertCheckerService`); one message when a problem starts and one when it clears, the state kept in SQLite (migration 4) so a restart sends nothing twice. Failed units, stopped containers and sites come from the helper's public `alerts.facts`; a source that can't be read leaves its alerts as they were. A site is down after two failed checks in a row. Email through nodemailer (pure JavaScript), Telegram's Bot API, or a JSON webhook; secrets never returned or logged. Alerts page in the sidebar with a guide, "Send test" per channel, and the last 50 alerts sent
+  - Every rule goes to every channel that is on; per-rule channels and quiet hours can come later if one channel per server proves too blunt
 - [x] `panelctl update` (and `panelctl repair`): verify signature, install into a new release directory, back up the database, swap the symlink, health check, automatic rollback (release and database). Pulled forward into Phase 1
 - [x] Release pipeline (`.github/workflows/release.yml`, pulled forward into Phase 1): tarballs per architecture, SHA256SUMS signed with Ed25519, install test on the shipped tarball, GitHub Release with `install.sh`. No domain: `releases/latest/download/install.sh`
   - [x] Make the repository public, or downloads need a GitHub login (done; v0.1.0 downloads without a login)

@@ -441,6 +441,13 @@
       "role": "admin",
       "destructive": true,
       "setup": false
+    },
+    "alerts.facts": {
+      "params": "AlertsFactsParams",
+      "result": "AlertsFactsResult",
+      "role": "public",
+      "destructive": false,
+      "setup": false
     }
   }
 }

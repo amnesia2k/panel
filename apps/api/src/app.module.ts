@@ -13,6 +13,7 @@ import { UpdatesModule } from './app/updates/updates.module';
 import { SitesModule } from './app/sites/sites.module';
 import { ToolsModule } from './app/tools/tools.module';
 import { AccessModule } from './app/access/access.module';
+import { AlertsModule } from './app/alerts/alerts.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -44,6 +45,7 @@ export class AppModule {
         ToolsModule,
         UpdatesModule,
         AccessModule,
+        AlertsModule,
       ],
       controllers: [AppController],
       providers: [AppService],

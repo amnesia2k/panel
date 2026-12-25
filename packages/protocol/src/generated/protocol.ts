@@ -1608,6 +1608,60 @@ export interface TotpResetParams {
   user: string;
 }
 
+export interface AlertsFactsParams {}
+
+/**
+ * What the alert checker needs from root. A public method: the API checks on a timer with no logged-in session, so this returns only problem facts, never settings or secrets. Each part has its own ok flag: one failing source never hides the others, and a part that couldn't be read is skipped rather than read as healthy.
+ */
+export interface AlertsFactsResult {
+  units: AlertsFactsUnits;
+  containers: AlertsFactsContainers;
+  sites: AlertsFactsSites;
+}
+
+export interface AlertsFactsUnits {
+  ok: boolean;
+  /**
+   * Units systemd reports as failed.
+   */
+  failed: string[];
+}
+
+export interface AlertsFactsContainers {
+  ok: boolean;
+  /**
+   * False when Docker isn't installed or running.
+   */
+  available: boolean;
+  stopped: AlertsStoppedContainer[];
+}
+
+export interface AlertsStoppedContainer {
+  name: string;
+  /**
+   * exited or dead.
+   */
+  state: string;
+  /**
+   * From Docker's status; -1 when it gives none.
+   */
+  exitCode: number;
+}
+
+export interface AlertsFactsSites {
+  ok: boolean;
+  sites: AlertsSite[];
+}
+
+export interface AlertsSite {
+  /**
+   * An enabled site the panel manages.
+   */
+  domain: string;
+  https: boolean;
+  certificateExpiresAt?: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1674,6 +1728,7 @@ export interface RpcMethods {
   "totp.enrollConfirm": { params: TotpEnrollConfirmParams; result: TotpEnrollConfirmResult };
   "totp.disable": { params: TotpDisableParams; result: TotpDisableResult };
   "totp.reset": { params: TotpResetParams; result: TotpDisableResult };
+  "alerts.facts": { params: AlertsFactsParams; result: AlertsFactsResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1742,4 +1797,5 @@ export const METHODS = {
   "totp.enrollConfirm": { role: "viewer", destructive: false, setup: false },
   "totp.disable": { role: "viewer", destructive: false, setup: false },
   "totp.reset": { role: "admin", destructive: true, setup: false },
+  "alerts.facts": { role: "public", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;
