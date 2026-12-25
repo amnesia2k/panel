@@ -62,5 +62,8 @@ func settings(s recipes.SiteSettings) *protocol.SiteSettings {
 	if s.Staging {
 		out.Staging = &s.Staging
 	}
+	if s.BasePath != "" {
+		out.BasePath = &s.BasePath
+	}
 	return out
 }

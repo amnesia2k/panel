@@ -209,8 +209,10 @@
           "enum": [
             "port",
             "address",
-            "folder"
-          ]
+            "folder",
+            "panel"
+          ],
+          "description": "panel: the panel itself (Settings › Panel address), its base path forwarded to its own port."
         },
         "port": {
           "type": "integer"
@@ -247,6 +249,10 @@
         "authUser": {
           "type": "string",
           "description": "The login that protects the site (basic auth); absent for a public site."
+        },
+        "basePath": {
+          "type": "string",
+          "description": "The panel's base path, on the panel's own site."
         }
       }
     },
@@ -680,7 +686,9 @@
         "zsh.setup",
         "shell.profile",
         "motd.parts",
-        "dotfiles.import"
+        "dotfiles.import",
+        "htop.config",
+        "panel.domain"
       ]
     },
     "RecipeSummary": {

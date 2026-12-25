@@ -143,6 +143,7 @@ func run() error {
 	authService.Register(srv)
 	recipeService, err := recipe.New(recipes.SystemProber{
 		PanelPortNumber: cfg.Server.Port,
+		PanelBase:       cfg.Server.BasePath,
 		AdminGroups:     cfg.Auth.AdminGroups,
 	})
 	if err != nil {
