@@ -16,7 +16,13 @@ export function LogsGuide() {
         <li>
           <strong>Scheduled</strong>: what runs on its own: systemd timers (updates, certificate renewal) and cron jobs.
         </li>
-        <li>The search box takes plain text or a regular expression, like <code>error|failed</code>.</li>
+        <li>The search box takes plain text or a regular expression, like <code>error|failed</code>; matches are marked.</li>
+        <li>
+          Each line shows its time in your time zone, a level (<strong>ERR</strong> red, <strong>WARN</strong> amber), where it
+          came from, and the message. Nginx visits show the status (5xx red, 4xx amber), the request and the client. A{" "}
+          <strong>›</strong> before a line opens its JSON. <strong>Wrap</strong> and <strong>Numbers</strong> change the layout;
+          a time in grey with no zone is the server&apos;s own clock.
+        </li>
       </ul>
       <GuideHeading>The same over SSH</GuideHeading>
       <Command text="journalctl -u nginx -p err --since -1h" />

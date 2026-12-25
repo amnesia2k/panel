@@ -331,8 +331,10 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
   - Follow polls with journald's cursor every 2 s (`after`), instead of a stream; since is a set of ranges (15 min to 7 days, this boot)
 - [x] Helper (H): `logs.file(path, follow)` limited to an allowlist (`/var/log/**`, Nginx log paths from detected config, PM2 log directory), with symlinks resolved and checked against the allowlist
   - Opened beneath the allowed folder with openat2, newest 2 MB; follow re-reads every 3 s
-- [ ] Stream multiplexing over the WebSocket, with backpressure and a per-user maximum number of concurrent streams
-  - Not built, and not needed yet: the journal, log files, container stats and job output poll every 2 to 3 seconds with a cursor, which costs little on one server. Revisit if polling shows up in the API's load
+- [x] Stream multiplexing over the WebSocket, with backpressure and a per-user maximum number of concurrent streams
+  - Streams on the existing live socket (`LiveStreamsService`, ENDPOINTS.md › Live socket › Streams): the journal, a log file, a container's logs and stats, and a job's output. The helper answers request by request, so the API reads it on a timer with the session's ticket and pushes only what is new; nothing is read for a client more than 1 MiB behind, and cursors don't move, so nothing is lost. 8 streams per account, 100 in all. Each page keeps its polling as the fallback while the socket is down (`useLiveStream`)
+- [x] Every log in the panel shown the same way (`components/logs/log-view.tsx`): the journal, log files and site logs, a service's log, an app's logs, a container's logs, a job's output and the update log
+  - Aligned columns (time in the browser's time zone, level badge, source, message), colours by level, Nginx access lines read into status (coloured by class), method, path, size and client, Nginx error levels, terminal colour codes shown as colours (never as HTML), JSON lines that open pretty-printed, search with matches marked, wrap and line numbers toggles, "Jump to newest" while following, copy and download. Parsing in `lib/logs/` (tested). Container logs gained Follow
 - [x] Log viewer UI: virtualized list, follow toggle, regex search, severity colors, time range, copy, and download (size-capped)
   - Not virtualized: capped at 5,000 lines instead, which renders fine
 - [x] Per-site access and error logs on each site page

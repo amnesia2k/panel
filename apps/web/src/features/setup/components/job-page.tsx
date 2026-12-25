@@ -81,7 +81,7 @@ export function JobPage({ jobId }: { jobId: string }) {
           <Panel>
             <PanelHeader title="Output" />
             <PanelBody>
-              <JobOutput lines={lines} running={job.state === "running"} />
+              <JobOutput lines={lines} running={job.state === "running"} jobId={job.id} />
             </PanelBody>
           </Panel>
         </>

@@ -170,7 +170,7 @@ function readMessage(line: LogLine, rawMessage: string): void {
 }
 
 function nginxAccess(line: LogLine, m: RegExpMatchArray): void {
-  const [, ip, day, mon, year, clock, zone, method, path, status, bytes, referrer, agent] = m;
+  const [, ip = "", day = "", mon = "", year = "", clock = "", zone = "", method, path, status = "0", bytes = "-", referrer, agent] = m;
   line.time = isoDate(`${year}-${String((MONTHS[mon] ?? 0) + 1).padStart(2, "0")}-${day}T${clock}${zone}`);
   const code = Number(status);
   line.http = {
@@ -188,7 +188,7 @@ function nginxAccess(line: LogLine, m: RegExpMatchArray): void {
 }
 
 function nginxError(line: LogLine, m: RegExpMatchArray): void {
-  const [, year, month, day, clock, level, message] = m;
+  const [, year = "", month = "", day = "", clock = "", level = "", message = ""] = m;
   line.timeText = `${year}-${month}-${day} ${clock}`;
   line.level = LEVEL_NAMES[level.toLowerCase()] ?? "info";
   line.source = "nginx";
@@ -199,11 +199,16 @@ function nginxError(line: LogLine, m: RegExpMatchArray): void {
 function afterTime(line: LogLine, rest: string, syslogShape: boolean): void {
   const sys = syslogShape ? SYSLOG_REST.exec(rest) : null;
   if (sys) {
-    line.source = sys[2];
-    readMessage(line, sys[3]);
+    line.source = at(sys, 2);
+    readMessage(line, at(sys, 3));
     return;
   }
   readMessage(line, rest);
+}
+
+/** A capture group, empty when it didn't take part. */
+function at(m: RegExpMatchArray, i: number): string {
+  return m[i] ?? "";
 }
 
 /** One line taken apart. `n` is its 1-based position. */
@@ -214,7 +219,7 @@ export function parseLogLine(raw: string, n: number, format: LogFormat = "auto")
   const header = TAIL_HEADER.exec(text);
   if (header) {
     line.header = true;
-    line.message = header[1];
+    line.message = at(header, 1);
     return line;
   }
 
@@ -222,15 +227,15 @@ export function parseLogLine(raw: string, n: number, format: LogFormat = "auto")
   if (format === "compose") {
     const m = COMPOSE_PREFIX.exec(stripAnsi(rest));
     if (m) {
-      line.source = m[1];
-      rest = m[2];
+      line.source = at(m, 1);
+      rest = at(m, 2);
     }
   }
   if (format === "docker" || format === "compose") {
     const m = ISO_PREFIX.exec(rest);
     if (m) {
-      line.time = isoDate(m[1]);
-      rest = m[2];
+      line.time = isoDate(at(m, 1));
+      rest = at(m, 2);
     }
     readMessage(line, rest);
     return line;
@@ -253,14 +258,14 @@ export function parseLogLine(raw: string, n: number, format: LogFormat = "auto")
   if (format === "auto") {
     const iso = ISO_PREFIX.exec(rest);
     if (iso) {
-      line.time = isoDate(iso[1]);
-      afterTime(line, iso[2], true);
+      line.time = isoDate(at(iso, 1));
+      afterTime(line, at(iso, 2), true);
       return line;
     }
     const classic = SYSLOG_CLASSIC.exec(text);
     if (classic) {
-      line.timeText = `${classic[1]} ${classic[2].trim()} ${classic[3]}`;
-      afterTime(line, classic[4], true);
+      line.timeText = `${at(classic, 1)} ${at(classic, 2).trim()} ${at(classic, 3)}`;
+      afterTime(line, at(classic, 4), true);
       return line;
     }
   }
@@ -274,4 +279,23 @@ export function parseLogText(text: string, format: LogFormat = "auto"): LogLine[
   const raw = text.split("\n");
   if (raw.at(-1) === "") raw.pop();
   return raw.map((line, i) => parseLogLine(line, i + 1, format));
+}
+
+/**
+ * Compose's output starts each line with "service  | "; PM2's and a
+ * container's don't. Read from the first lines, so a page that shows
+ * either (an app's logs) picks the right one.
+ */
+export function guessAppLogFormat(text: string): LogFormat {
+  const sample = text.split("\n", 20).filter(Boolean);
+  const compose = sample.filter((l) => COMPOSE_PREFIX.test(l)).length;
+  return sample.length > 0 && compose * 2 >= sample.length ? "compose" : "docker";
+}
+
+/** The format a log file is in, from its path: Nginx's access and error logs have their own. */
+export function formatForPath(path: string): LogFormat {
+  const name = path.split("/").pop() ?? "";
+  if (/access\.log(\.\d+)?$/.test(name)) return "nginx-access";
+  if (path.includes("/nginx/") && /error\.log(\.\d+)?$/.test(name)) return "nginx-error";
+  return "auto";
 }

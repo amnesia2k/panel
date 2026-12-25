@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { LogView } from "@/components/logs/log-view";
 import { Button } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatBytes } from "@/features/monitoring/monitoring-format";
+import { parseLogText } from "@/lib/logs/parse-log-line";
 import type { ServiceDetail } from "../services-contracts";
 import { enabledLabel, serviceStateLabel, serviceTone, shortName } from "../services-format";
 import { useService } from "../services-hooks";
@@ -20,6 +22,8 @@ const LINE_OPTIONS = [100, 300, 1000].map((n) => ({ value: String(n), label: Str
 export function ServiceDetailPage({ name }: { name: string }) {
   const [lines, setLines] = useState(100);
   const service = useService(name, lines);
+  const journal = service.data?.journal;
+  const logLines = useMemo(() => parseLogText(journal?.trim() ?? ""), [journal]);
   const back = (
     <Link to="/services" className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
       <ArrowLeft aria-hidden className="h-4 w-4" />
@@ -53,28 +57,31 @@ export function ServiceDetailPage({ name }: { name: string }) {
           </Panel>
           <Panel>
             <PanelHeader title="Log" />
-            <PanelBody className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-sm">
-                <div className="flex items-center gap-2">
-                  Last
-                  <Select
-                    size="sm"
-                    className="w-24"
-                    aria-label="How many log lines"
-                    value={String(lines)}
-                    options={LINE_OPTIONS}
-                    onChange={(choice) => setLines(Number(choice))}
-                  />
-                  lines
-                </div>
-                <Button variant="outline" size="sm" onClick={() => void service.refetch()} isPending={service.isFetching} pendingLabel="Loading…">
-                  <RefreshCw aria-hidden className="h-3.5 w-3.5" />
-                  Refresh
-                </Button>
-              </div>
-              <pre className="max-h-[32rem] overflow-auto rounded-md bg-background px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-                {service.data.journal.trim() || "No log lines yet."}
-              </pre>
+            <PanelBody>
+              <LogView
+                lines={logLines}
+                downloadName={`${shortName(name)}.log`}
+                emptyText="No log lines yet."
+                heightClass="max-h-[32rem]"
+                summary={`Last ${logLines.length} lines`}
+                aria-label={`Log of ${name}`}
+                toolbar={
+                  <>
+                    <Select
+                      size="sm"
+                      className="w-24"
+                      aria-label="How many log lines"
+                      value={String(lines)}
+                      options={LINE_OPTIONS}
+                      onChange={(choice) => setLines(Number(choice))}
+                    />
+                    <Button variant="outline" size="sm" onClick={() => void service.refetch()} isPending={service.isFetching} pendingLabel="Loading…">
+                      <RefreshCw aria-hidden className="h-3.5 w-3.5" />
+                      Refresh
+                    </Button>
+                  </>
+                }
+              />
             </PanelBody>
           </Panel>
         </>

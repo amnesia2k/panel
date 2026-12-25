@@ -80,7 +80,8 @@ export function parseAnsi(line: string): AnsiSegment[] {
   for (const match of text.matchAll(SGR)) {
     push(text.slice(last, match.index));
     last = match.index + match[0].length;
-    const codes = match[1] === "" ? [0] : match[1].split(";").map(Number);
+    const params = match[1] ?? "";
+    const codes = params === "" ? [0] : params.split(";").map(Number);
     for (const code of codes) {
       if (code === 0) {
         tone = undefined;
