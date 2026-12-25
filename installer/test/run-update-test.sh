@@ -114,15 +114,17 @@ wait_healthy() {
   done
   return 1
 }
-# wait_update: the installer the helper started has written its exit code.
+# wait_update ID: that update's installer has written its exit code.
 wait_update() {
   for _ in $(seq 1 "$UPDATE_WAIT_SECONDS"); do
-    code=$(box sh -c 'cat /var/lib/panel/updates/*.exit 2>/dev/null | tail -n 1' || true)
+    code=$(box cat "/var/lib/panel/updates/$1.exit" 2>/dev/null || true)
     [ -n "$code" ] && { echo "$code"; return 0; }
     sleep 1
   done
   echo timeout
 }
+# update_id: the id in an apply answer ("202 {"id": "..."}").
+update_id() { printf '%s' "$1" | sed -n 's/.*"id": "\([^"]*\)".*/\1/p'; }
 check "the API answers with the test CA trusted" wait_healthy
 
 echo "== update through the API"
@@ -131,8 +133,9 @@ publish "$V2"
 CHECK=$(api call admin POST /updates/check '{}')
 check "the check finds $V2" has "$CHECK" '"available": true' "\"version\": \"$V2\""
 APPLY=$(api call admin POST /updates/apply "{\"version\":\"$V2\"}")
+echo "apply: $APPLY"
 check "the update starts (password confirmed)" [ "${APPLY%% *}" = 202 ]
-CODE=$(wait_update)
+CODE=$(wait_update "$(update_id "$APPLY")")
 # On a failure, the installer's own output says why.
 [ "$CODE" = 0 ] || box sh -c 'tail -n 40 /var/lib/panel/updates/*.log
   journalctl -u panel-api -u panel-helper -n 60 --no-pager' || true
@@ -145,14 +148,16 @@ STATUS=$(api get admin /updates/status)
 check "the status shows the update" has "$STATUS" '"exitCode": 0'
 
 echo "== a broken release rolls back"
-box sh -c 'rm -f /var/lib/panel/updates/*.exit'
-V3="$V1.broken"
+# Newer than $V2 by semver: an extra pre-release part sorts after it
+# (".broken" alone would sort before ".next" and never be offered).
+V3="$V2.broken"
 publish "$V3" break
 CHECK=$(api call admin POST /updates/check '{}')
-check "the check finds $V3" has "$CHECK" "\"version\": \"$V3\""
+check "the check finds $V3" has "$CHECK" '"available": true' "\"version\": \"$V3\""
 APPLY=$(api call admin POST /updates/apply "{\"version\":\"$V3\"}")
+echo "apply: $APPLY"
 check "the update starts" [ "${APPLY%% *}" = 202 ]
-CODE=$(wait_update)
+CODE=$(wait_update "$(update_id "$APPLY")")
 check "the installer failed and rolled back (exit $CODE)" sh -c "[ '$CODE' != 0 ] && [ '$CODE' != timeout ]"
 check "the panel answers after the rollback" wait_healthy
 check "it is back on $V2" [ "$(box cat /opt/panel/current/VERSION)" = "$V2" ]
