@@ -7,7 +7,7 @@ import { LiveGateway } from '../app/realtime/gateway/live.gateway';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
 import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
-import { registerIpAllowlist } from './ip-allowlist';
+import { LiveAllowlist, registerIpAllowlist } from './ip-allowlist';
 import type { PanelConfig } from './panel-config.validation';
 import { serveWebApp } from './serve-web-app';
 
@@ -25,7 +25,7 @@ export async function configureApp(
   const isHttps = !config.tls.insecure_http;
 
   // Before anything else, so a blocked IP never reaches a route.
-  registerIpAllowlist(app, config.access.ip_allowlist);
+  registerIpAllowlist(app, app.get(LiveAllowlist));
 
   // Prefix + URI versioning → {base}/api/v1/...
   app.setGlobalPrefix(`${config.server.base_path}/api`);

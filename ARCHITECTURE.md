@@ -204,6 +204,12 @@ record must not block the rest"), idempotent on re-run.
   from the DB on each request, never trusted from the JWT.
 - Money-moving and create-once endpoints require `X-Idempotency-Key`.
 
+> **Panel differs** (AGENTS.md): no JWT. A session cookie maps to a SQLite row
+> holding the helper's ticket; the helper (root) checks passwords with PAM,
+> the TOTP second step and the 5-minute re-auth, and ends tickets on a
+> password change, a two-step reset or Settings › Sessions. See PLAN.md §2.2
+> and §6, and ENDPOINTS.md › "Your account, sessions, access and the audit log".
+
 ## 6. Clients
 
 **Web (Next.js)**: the browser never calls the API origin. A same-origin BFF

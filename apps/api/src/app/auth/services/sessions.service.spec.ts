@@ -1,6 +1,7 @@
 import { SESSION_IDLE_MS, SESSION_TOUCH_INTERVAL_MS } from '../auth.constants';
 import { hashToken } from '../domain/tokens';
-import { SessionsService } from './sessions.service';
+import type { RequestSession } from '../../../common/auth/request-session';
+import { publicSessionId, SessionsService } from './sessions.service';
 import { FakeHelper, memoryRepository, TEST_CONFIG } from './test-fakes';
 
 const T0 = new Date('2026-01-01T12:00:00Z');
@@ -107,6 +108,89 @@ describe('SessionsService', () => {
       secure: true,
       sameSite: 'strict',
       path: '/',
+    });
+  });
+
+  describe('the sessions list', () => {
+    function more(service: SessionsService) {
+      const other = service.create({
+        username: 'alice',
+        role: 'admin',
+        helperTicket: 'ticket-2',
+        remoteIp: '198.51.100.2',
+        userAgent: 'phone',
+        ticketExpiresAt: later(12 * 3_600_000),
+      });
+      const bob = service.create({
+        username: 'bob',
+        role: 'viewer',
+        helperTicket: 'ticket-bob',
+        remoteIp: '198.51.100.3',
+        userAgent: 'laptop',
+        ticketExpiresAt: later(12 * 3_600_000),
+      });
+      return { other, bob };
+    }
+    const asCaller = (s: {
+      idHash: string;
+      username: string;
+      role: 'viewer' | 'admin';
+      helperTicket: string;
+      csrfToken: string;
+      expiresAt: Date;
+    }): RequestSession => ({ ...s });
+
+    it("lists the caller's own sessions, everyone's only for an admin", () => {
+      const { service, created } = setup();
+      const { bob } = more(service);
+      const alice = asCaller(created.session);
+      const mine = service.list(alice, false);
+      expect(mine.map((s) => s.user)).toEqual(['alice', 'alice']);
+      expect(mine.filter((s) => s.current)).toHaveLength(1);
+      expect(service.list(alice, true)).toHaveLength(3);
+      // A viewer asking for everyone still gets only their own.
+      expect(service.list(asCaller(bob.session), true)).toHaveLength(1);
+      expect(mine[0]!.id).toMatch(/^[a-f0-9]{24}$/);
+      expect(JSON.stringify(mine)).not.toContain('ticket');
+    });
+
+    it('revokes one session through the helper', async () => {
+      const { service, helper, created, repo } = setup();
+      const { bob } = more(service);
+      helper.on('auth.revoke', () => ({ revoked: true }));
+      await service.revoke(
+        asCaller(created.session),
+        publicSessionId(bob.session.idHash),
+      );
+      expect(helper.calls.at(-1)).toEqual({
+        method: 'auth.revoke',
+        params: { ticket: 'ticket-bob' },
+        ticket: 'ticket-1',
+      });
+      expect(repo.findByIdHash(bob.session.idHash)).toBeUndefined();
+    });
+
+    it("doesn't let a viewer find another account's session", async () => {
+      const { service, created } = setup();
+      const { bob } = more(service);
+      await expect(
+        service.revoke(
+          asCaller(bob.session),
+          publicSessionId(created.session.idHash),
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('logs out everywhere else, keeping this session', async () => {
+      const { service, helper, created, repo } = setup();
+      const { other, bob } = more(service);
+      helper.on('auth.revoke', () => ({ revoked: true }));
+      await expect(
+        service.revokeOthers(asCaller(created.session)),
+      ).resolves.toBe(1);
+      expect(repo.findByIdHash(other.session.idHash)).toBeUndefined();
+      expect(repo.findByIdHash(created.session.idHash)).toBeDefined();
+      expect(repo.findByIdHash(bob.session.idHash)).toBeDefined();
     });
   });
 });

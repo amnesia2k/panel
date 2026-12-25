@@ -16,6 +16,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
   `X-CSRF-Token: <csrfToken>` (from login or `GET /auth/session`). Any
   state-changing request with a foreign `Origin` is rejected (1008).
 - `access.ip_allowlist`, when set, is checked before routing (403, 1009).
+  Settings › Access changes it at run time (`PUT /access/allowlist`).
 
 | Code | Meaning | Client should |
 |---|---|---|
@@ -27,6 +28,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | 1007 | This account may not log in (root while `allow_root` is off and the server isn't in setup mode) | Show the message |
 | 1008 | CSRF token missing/wrong or cross-site request | Reload the session |
 | 1009 | IP not in the allowlist | Show the message |
+| 1010 | The password was right and the account has two-step login; or the code sent was wrong (the message says which) | Show the code field, send the login again with `totpCode` |
 | 3001 | No such recipe or job (404) | Show the message |
 | 3003 | Conflicts with the server's state: another job is running, the server changed since the plan, nothing is left to do, the recipe is blocked, or a job can't be undone (409) | Show the message and plan again |
 | 9001 | Too many attempts (`details.retryAfterSeconds`) | Wait, then retry |
@@ -39,7 +41,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | GET | `/api/v1/health` | public, no envelope | | `{ status: "ok" \| "degraded", version, helper: { reachable, version?, uptimeSeconds? } }`. `version` comes from the release's `VERSION` file (`PANEL_VERSION` overrides it; `dev` from a checkout) |
 | GET | `/api/v1/liveness` | public, no envelope | | `{ status: "ok" }` |
 | GET | `/api/v1/auth/status` | public | | `{ claimed, setupMode }` |
-| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken? }` | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
+| POST | `/api/v1/auth/login` | public (Origin checked) | `{ username, password, claimToken?, totpCode? }` (`totpCode`: the app's 6 digits or a recovery code; a wrong one counts as a failed login) | `{ user, role, expiresAt, csrfToken, setupOnly }` and sets the session cookie |
 | GET | `/api/v1/auth/session` | session | | `{ user, role, expiresAt, csrfToken, setupOnly, lastAuthAt }` |
 
 **Setup mode.** The installer turns it on when the server has no account
@@ -56,6 +58,38 @@ request gets 401, 1001). Outside setup mode root can't log in unless
 `allow_root` is on.
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
+
+### Your account, sessions, access and the audit log
+
+Settings (Phase 6). Passwords are changed by the helper with `chpasswd`
+(stdin, in a transient unit), for people's accounts only (UID 1000-59999;
+root and service accounts refused), 10-128 characters with no control
+characters; the account's other panel sessions are logged out. Two-step
+login is RFC 6238 (SHA-1, 6 digits, 30 s, one step either side, each code
+once); the secret and the hashes of ten one-time recovery codes are kept by
+the helper in `/var/lib/panel/totp/<user>.json` (root-only).
+`access.ip_allowlist` is rewritten in `/etc/panel/config.toml` by the helper
+(only that key, comments kept, parsed back before the file is replaced), then
+swapped in the API's memory: no restart. A list that leaves out the
+caller's own address is refused, here and in the helper. The audit log is
+the helper's JSON-lines file `/var/lib/panel/audit.log`; one listing reads
+its newest 8 MB.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| POST | `/api/v1/account/password` | session + CSRF | `{ currentPassword, newPassword }` | `{ changed, loggedOut }`. A wrong current password is 400 (2001; not 401, which would read as logged out) and counts against the login backoff |
+| POST | `/api/v1/account/password/reset` | admin + CSRF + password within 5 min (1006) | `{ user, newPassword }` | `{ changed, loggedOut }`. 403 for root or a service account |
+| GET | `/api/v1/account/totp` | session | | `{ enabled, enabledAt?, recoveryCodesLeft }` |
+| POST | `/api/v1/account/totp/enroll` | session + CSRF + password within 5 min (1006) | `{}` | `{ secret, uri }` (the `otpauth://` URI for the QR code). Waits 15 minutes for the first code; 409 when already on |
+| POST | `/api/v1/account/totp/confirm` | session + CSRF | `{ code }` | `{ recoveryCodes }`, shown once. 400 on a wrong code, 409 when the setup expired |
+| POST | `/api/v1/account/totp/disable` | session + CSRF | `{ password, code }` (an app code or a recovery code) | `{ disabled }` |
+| POST | `/api/v1/account/totp/reset` | admin + CSRF + password within 5 min (1006) | `{ user }` | `{ disabled }`; when it was on, that account's sessions are logged out |
+| GET | `/api/v1/account/sessions` | session | `?all=true` (admins: every account's) | `[{ id, user, role, remoteIp, userAgent, createdAt, lastSeenAt, expiresAt, current }]`, newest activity first |
+| DELETE | `/api/v1/account/sessions/:id` | session + CSRF | | `null`. Your own sessions, or anyone's for an admin; 404 when already ended |
+| POST | `/api/v1/account/sessions/revoke-others` | session + CSRF | `{}` | `{ loggedOut }`: your other sessions |
+| GET | `/api/v1/access/allowlist` | admin | | `{ entries, yourIp }` (`yourIp` as the panel sees it, after `trust_proxy`) |
+| PUT | `/api/v1/access/allowlist` | admin + CSRF + password within 5 min (1006) | `{ entries }` (IPs or CIDRs, at most 64; empty lets everyone in) | `{ entries, yourIp }`, normalised (`203.0.113.9/24` becomes `203.0.113.0/24`). 400 on a bad entry or a list without `yourIp` |
+| GET | `/api/v1/access/audit` | admin | `?limit=50&offset=0&action=login&user=alice&ok=false` (all optional; `action` matches the start) | `{ events: [{ time, action, user?, remoteIp?, ok, detail? }], total, truncated }`, newest first. `truncated`: the file is bigger than what was read |
 
 ### Monitoring
 

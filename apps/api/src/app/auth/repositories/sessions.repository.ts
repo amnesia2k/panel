@@ -14,4 +14,8 @@ export interface SessionsRepository {
    * idleBefore. Returns how many.
    */
   deleteExpired(now: Date, idleBefore: Date): number;
+  /** Live sessions (not expired, not idle since before idleBefore), newest first; one user's or everyone's. */
+  listActive(now: Date, idleBefore: Date, username?: string): Session[];
+  /** Ends every session of username except keepIdHash. Returns how many. */
+  deleteByUsername(username: string, keepIdHash?: string): number;
 }

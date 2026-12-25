@@ -37,20 +37,48 @@ export function isAllowed(list: BlockList, ip: string): boolean {
 }
 
 /**
+ * The allowlist in force. Settings › Access changes it while the panel
+ * runs (the helper rewrites the config file, then this swaps), so the
+ * request hook reads it on every request instead of capturing it once.
+ */
+export class LiveAllowlist {
+  private list: BlockList;
+  private current: readonly string[];
+
+  constructor(entries: readonly string[]) {
+    this.list = buildAllowlist(entries);
+    this.current = [...entries];
+  }
+
+  get entries(): readonly string[] {
+    return this.current;
+  }
+
+  /** Throws on an invalid entry, leaving the old list in force. */
+  set(entries: readonly string[]): void {
+    this.list = buildAllowlist(entries);
+    this.current = [...entries];
+  }
+
+  /** Empty list: everyone. */
+  allows(ip: string): boolean {
+    return this.current.length === 0 || isAllowed(this.list, ip);
+  }
+}
+
+/**
  * Rejects requests from outside the allowlist before routing, so a blocked
  * client reaches neither the login form nor the API. Empty list: no check.
  */
 export function registerIpAllowlist(
   app: NestFastifyApplication,
-  entries: readonly string[],
+  allowlist: LiveAllowlist,
 ): void {
-  if (entries.length === 0) return;
-  const list = buildAllowlist(entries);
   app
     .getHttpAdapter()
     .getInstance()
     .addHook('onRequest', (request, reply, done) => {
-      if (isAllowed(list, request.ip)) return done();
+      if (allowlist.allows(request.ip)) return done();
       void reply.code(403).send({
         status: 'error',
         message: 'Access from your IP address is not allowed.',

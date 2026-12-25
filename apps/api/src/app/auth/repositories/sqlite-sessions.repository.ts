@@ -86,6 +86,29 @@ export class SqliteSessionsRepository implements SessionsRepository {
     this.db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(idHash);
   }
 
+  listActive(now: Date, idleBefore: Date, username?: string): Session[] {
+    const rows =
+      username === undefined
+        ? this.db
+            .prepare(
+              'SELECT * FROM sessions WHERE expires_at > ? AND last_seen_at > ? ORDER BY last_seen_at DESC',
+            )
+            .all(now.getTime(), idleBefore.getTime())
+        : this.db
+            .prepare(
+              'SELECT * FROM sessions WHERE expires_at > ? AND last_seen_at > ? AND username = ? ORDER BY last_seen_at DESC',
+            )
+            .all(now.getTime(), idleBefore.getTime(), username);
+    return rows.map(toSession);
+  }
+
+  deleteByUsername(username: string, keepIdHash = ''): number {
+    const result = this.db
+      .prepare('DELETE FROM sessions WHERE username = ? AND id_hash != ?')
+      .run(username, keepIdHash);
+    return Number(result.changes);
+  }
+
   deleteExpired(now: Date, idleBefore: Date): number {
     const result = this.db
       .prepare(

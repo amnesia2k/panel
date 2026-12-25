@@ -346,10 +346,14 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 
 ## Phase 6: Hardening, history, alerts
 
-- [ ] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
-- [ ] IP allowlist management UI (S)
-- [ ] Session management UI: list and revoke active sessions
-- [ ] Audit log viewer
+- [x] TOTP 2FA: enrolment with a QR code, secrets stored by the helper in a root-only file, recovery codes (S)
+  - Settings › Your account. RFC 6238 in the helper's stdlib (`internal/totp`), `/var/lib/panel/totp/<user>.json`; the login sends `totpCode` on a second request (1010 asks for it); codes are single-use; 10 recovery codes kept hashed; turning it off needs the password and a code; an admin can reset someone's (Settings › Other accounts). QR drawn in the browser with `uqr` (MIT, no dependencies)
+- [x] IP allowlist management UI (S)
+  - Settings › Access: the helper rewrites only `ip_allowlist` in `/etc/panel/config.toml` (`access.allowlistSet`, re-auth), refusing a list without the caller's address; the API swaps it live
+- [x] Session management UI: list and revoke active sessions
+  - Settings › Sessions: yours (admins: everyone's), end one or all your others; ending drops the helper ticket too (`auth.revoke`)
+- [x] Audit log viewer
+  - Settings › Audit log (admins): filter by action prefix, account and result, 50 a page, newest 8 MB of `/var/lib/panel/audit.log` (`audit.list`)
 - [x] History downsampling: 24 h at 60 s, 7 d at 5 min, 30 d at 1 h, plus a range picker on the charts
   - `metric_rollups` (migration 3) holds the 5-minute and hourly averages, each averaged from the tier below every 10 minutes (`MetricsRollupService`); the first run after a start catches up over everything the tier below still holds. The dashboard's range buttons gained 7 d and 30 d
 - [x] Alerts: disk > X%, CPU > X% for N minutes, unit failed, container exited, site down, certificate expiring in under 14 days or renewal failed. Delivered by email (SMTP), Telegram, or webhook
@@ -363,7 +367,8 @@ Today Essential tools is one form with a row of checkboxes. Each tool gets its o
 ### Settings: your account and your terminal
 Everything you'd otherwise do over SSH to make the server feel like yours. Each change is a recipe (previewed, undoable where it can be), done for the logged-in account unless an admin picks another, and never for root without a warning.
 
-- [ ] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
+- [x] Change your password (`chpasswd` through the helper's stdin, the current password checked first; other sessions logged out)
+  - Settings › Your account (`account.passwordChange`); admins set a person's password under Other accounts (`account.passwordSet`, re-auth; root and service accounts refused)
 - [x] Change a username (`usermod -l` and the home folder with `-d -m`), refused while the account is logged in or runs processes (PM2, apps), with a preview of what moves: home, group, sudo membership, cron, the panel's app records (`user-rename`)
   - An account that owns apps deployed by Panel is refused instead: their folders, PM2 home and records carry the name. Sudo rules in `/etc/sudoers.d` naming the account are listed for editing by hand
 - [x] Default shell: bash or zsh (`chsh`; zsh installed with apt when it's missing), and fish later (`user-shell`, `usermod --shell`; fish not yet)

@@ -29,6 +29,7 @@ const OPAQUE_FIELDS = new Set([
   'password',
   'authpassword',
   'oldpassword',
+  'currentpassword',
   'newpassword',
   'confirmpassword',
   'pin',

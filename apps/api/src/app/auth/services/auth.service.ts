@@ -81,6 +81,7 @@ export class AuthService {
         password: dto.password,
         remoteIp: meta.remoteIp,
         ...(dto.claimToken ? { claimToken: dto.claimToken } : {}),
+        ...(dto.totpCode ? { totpCode: dto.totpCode } : {}),
       });
     } catch (error: unknown) {
       throw this.loginFailed(error, dto, meta);
@@ -173,6 +174,13 @@ export class AuthService {
         if (dto.claimToken)
           this.throttle.recordFailure(meta.remoteIp, dto.username);
         this.logFailure(dto.username, meta.remoteIp, 'claim token');
+        return toHttpException(error);
+      case 'totp_required':
+        // A wrong code is a guess; a missing one is just the first step.
+        if (dto.totpCode) {
+          this.throttle.recordFailure(meta.remoteIp, dto.username);
+          this.logFailure(dto.username, meta.remoteIp, 'two-step code');
+        }
         return toHttpException(error);
       case 'forbidden':
         this.logFailure(dto.username, meta.remoteIp, 'not allowed');

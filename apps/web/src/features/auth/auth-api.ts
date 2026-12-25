@@ -14,6 +14,8 @@ export interface LoginInput {
   username: string;
   password: string;
   claimToken?: string;
+  /** The authenticator app's code or a recovery code, once two-step login is on. */
+  totpCode?: string;
 }
 
 export function getLoginStatus(signal?: AbortSignal): Promise<LoginStatus> {

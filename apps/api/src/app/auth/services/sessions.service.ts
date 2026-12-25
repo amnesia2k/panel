@@ -1,4 +1,6 @@
 import {
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -6,7 +8,12 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { CookieSerializeOptions } from '@fastify/cookie';
-import type { Role } from '../../../common/auth/request-session';
+import type {
+  RequestSession,
+  Role,
+} from '../../../common/auth/request-session';
+import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
+import { toHttpException } from '../../../common/helper/helper-error.mapper';
 import { HelperRpcError } from '../../../common/helper/helper-rpc.errors';
 import {
   HELPER_RPC,
@@ -28,6 +35,32 @@ import {
   SESSIONS_REPOSITORY,
   type SessionsRepository,
 } from '../repositories/sessions.repository';
+
+/**
+ * Length of a session's public id (hex). The id is a hash of the stored
+ * hash, so the list can name sessions without exposing the value that
+ * looks them up.
+ */
+const PUBLIC_ID_LENGTH = 24;
+
+/** One row of Settings › Sessions. */
+export interface SessionListItem {
+  id: string;
+  user: string;
+  role: Role;
+  remoteIp: string;
+  userAgent: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  /** The session making this request. */
+  current: boolean;
+}
+
+/** The id the sessions list shows for a session. */
+export function publicSessionId(idHash: string): string {
+  return hashToken(idHash).slice(0, PUBLIC_ID_LENGTH);
+}
 
 /** How often expired sessions are swept from the database. */
 const SWEEP_INTERVAL_MS = 10 * 60_000;
@@ -148,6 +181,88 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
   destroy(idHash: string): void {
     this.sessions.delete(idHash);
+  }
+
+  /** Live sessions: the caller's own, or everyone's for an admin who asks. */
+  list(caller: RequestSession, everyone: boolean): SessionListItem[] {
+    const now = this.now();
+    const idleBefore = new Date(now.getTime() - SESSION_IDLE_MS);
+    const user = everyone && caller.role === 'admin' ? undefined : caller.username;
+    return this.sessions.listActive(now, idleBefore, user).map((s) => ({
+      id: publicSessionId(s.idHash),
+      user: s.username,
+      role: s.role,
+      remoteIp: s.remoteIp,
+      userAgent: s.userAgent,
+      createdAt: s.createdAt.toISOString(),
+      lastSeenAt: s.lastSeenAt.toISOString(),
+      expiresAt: s.expiresAt.toISOString(),
+      current: s.idHash === caller.idHash,
+    }));
+  }
+
+  /**
+   * Ends one session by its public id. The helper checks the caller may
+   * (their own, or any for an admin) and drops the ticket, so the session
+   * can't call the helper even before its row is gone.
+   */
+  async revoke(caller: RequestSession, id: string): Promise<void> {
+    const now = this.now();
+    const idleBefore = new Date(now.getTime() - SESSION_IDLE_MS);
+    const user = caller.role === 'admin' ? undefined : caller.username;
+    const target = this.sessions
+      .listActive(now, idleBefore, user)
+      .find((s) => publicSessionId(s.idHash) === id);
+    if (!target) {
+      throw new HttpException(
+        {
+          message: 'That session has already ended.',
+          code: ErrorCodes.RESOURCE_NOT_FOUND,
+        },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    try {
+      await this.helper.call(
+        'auth.revoke',
+        { ticket: target.helperTicket },
+        caller.helperTicket,
+      );
+    } catch (error: unknown) {
+      throw toHttpException(error);
+    }
+    this.sessions.delete(target.idHash);
+  }
+
+  /** Ends every other session of the caller ("Log out everywhere else"). */
+  async revokeOthers(caller: RequestSession): Promise<number> {
+    const now = this.now();
+    const idleBefore = new Date(now.getTime() - SESSION_IDLE_MS);
+    const others = this.sessions
+      .listActive(now, idleBefore, caller.username)
+      .filter((s) => s.idHash !== caller.idHash);
+    for (const s of others) {
+      try {
+        await this.helper.call(
+          'auth.revoke',
+          { ticket: s.helperTicket },
+          caller.helperTicket,
+        );
+      } catch {
+        // The row goes anyway; a ticket nobody holds expires on its own.
+      }
+      this.sessions.delete(s.idHash);
+    }
+    return others.length;
+  }
+
+  /**
+   * Drops the stored sessions of a user after the helper ended their
+   * tickets (password changed, two-step login reset). keepIdHash is the
+   * caller's own session when they changed their own password.
+   */
+  endAllFor(username: string, keepIdHash?: string): number {
+    return this.sessions.deleteByUsername(username, keepIdHash);
   }
 
   private async ticketStillValid(session: Session): Promise<boolean> {

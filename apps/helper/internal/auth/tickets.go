@@ -116,6 +116,22 @@ func (s *Tickets) Revoke(ticket string) {
 	delete(s.byID, sha256.Sum256([]byte(ticket)))
 }
 
+// RevokeUser ends every session of user except the ticket keep (empty
+// keeps none), after a password change. It returns how many it ended.
+func (s *Tickets) RevokeUser(user, keep string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keepID := sha256.Sum256([]byte(keep))
+	n := 0
+	for id, t := range s.byID {
+		if t.User == user && (keep == "" || id != keepID) {
+			delete(s.byID, id)
+			n++
+		}
+	}
+	return n
+}
+
 // RevokeSetupOnly ends every setup-mode session, when setup mode ends. It
 // returns how many there were.
 func (s *Tickets) RevokeSetupOnly() int {
