@@ -9,6 +9,7 @@ export function UpdateBadge() {
   return (
     <Link
       to="/settings"
+      search={{ tab: "updates" }}
       className="inline-flex items-center gap-1.5 rounded-full bg-signal-soft px-2.5 py-1 text-xs font-medium text-signal-strong hover:opacity-90"
       title={`Panel ${overview.data.latest.version} is available`}
     >

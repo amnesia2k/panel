@@ -1,4 +1,5 @@
 import type { RecipeSummary } from "./setup-contracts";
+import type { SettingsTab } from "@/features/settings/settings-tabs";
 import { type RecipeNeed, SETUP_SECTIONS } from "./setup-labels";
 
 /**
@@ -76,14 +77,16 @@ export function recommendedProgress(recipes: readonly RecipeSummary[]): { done: 
 export interface BackLink {
   to: "/setup" | "/sites" | "/apps" | "/tools" | "/settings";
   label: string;
+  /** For Settings: the tab to open. */
+  settingsTab?: SettingsTab;
 }
 
 const PAGE_BACK: Record<string, BackLink> = {
   sites: { to: "/sites", label: "Sites" },
   apps: { to: "/apps", label: "Apps" },
   tools: { to: "/tools", label: "Tools" },
-  terminal: { to: "/settings", label: "Settings" },
-  panel: { to: "/settings", label: "Settings" },
+  terminal: { to: "/settings", label: "Settings", settingsTab: "terminal" },
+  panel: { to: "/settings", label: "Settings", settingsTab: "access" },
 };
 
 /**

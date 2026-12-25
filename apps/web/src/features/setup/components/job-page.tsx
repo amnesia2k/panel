@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/layout/page-header";
+import { BackLinkView } from "./back-link";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -35,11 +35,8 @@ export function JobPage({ jobId }: { jobId: string }) {
     !session.data.setupOnly;
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Link to={back.to} className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden className="h-4 w-4" />
-        {back.label}
-      </Link>
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+      <BackLinkView back={back} />
       {!job && !error ? <LoadingState label="Loading the job…" /> : null}
       {error ? <ErrorState message={error.message} /> : null}
       {job ? (

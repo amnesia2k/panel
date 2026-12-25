@@ -13,5 +13,5 @@ export const Route = createFileRoute("/_app/settings_/panel-address")({
 });
 
 function PanelAddressRoute() {
-  return <RecipePage recipeId={RECIPE} options={{ back: { to: "/settings", label: "Settings" } }} />;
+  return <RecipePage recipeId={RECIPE} options={{ back: { to: "/settings", label: "Settings", settingsTab: "access" } }} />;
 }

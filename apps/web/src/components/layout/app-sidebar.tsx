@@ -104,7 +104,7 @@ function PanelVersion({ version, onNavigate }: { version: string | undefined; on
   const overview = useUpdateOverview();
   if (!version) return <>Panel</>;
   return (
-    <Link to="/settings" onClick={onNavigate} className="hover:text-foreground" title="Settings > Updates">
+    <Link to="/settings" search={{ tab: "updates" }} onClick={onNavigate} className="hover:text-foreground" title="Settings > Updates">
       Panel <span className="font-mono">{formatPanelVersion(version)}</span>
       {overview.data?.available ? <span className="ml-1.5 text-signal-strong">update available</span> : null}
     </Link>

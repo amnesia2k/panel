@@ -32,7 +32,7 @@ export function ServiceDetailPage({ name }: { name: string }) {
   );
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         eyebrow={back}
         title={
@@ -62,7 +62,7 @@ export function ServiceDetailPage({ name }: { name: string }) {
                 lines={logLines}
                 downloadName={`${shortName(name)}.log`}
                 emptyText="No log lines yet."
-                heightClass="max-h-[32rem]"
+                heightClass="max-h-[70vh]"
                 summary={`Last ${logLines.length} lines`}
                 aria-label={`Log of ${name}`}
                 toolbar={
