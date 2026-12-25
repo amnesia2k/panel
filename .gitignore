@@ -15,3 +15,6 @@ dev/data/
 .vscode/*
 !.vscode/extensions.json
 dist-test/
+
+# Claude Code local data (worktrees, local settings): never part of the repo.
+.claude/
