@@ -55,6 +55,8 @@ func (s *Service) crontab(file, user string) []protocol.CronJob {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxCrontabBytes {
 		return nil
 	}
+	// #nosec G304 -- a fixed cron path or a name read from a fixed cron
+	// directory, never a caller's input; Lstat above refused links.
 	content, err := os.ReadFile(s.Root + file)
 	if err != nil {
 		return nil
