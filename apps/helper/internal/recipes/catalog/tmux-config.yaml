@@ -1,0 +1,43 @@
+id: tmux-config
+title: tmux settings
+description: A starter ~/.tmux.conf for one account, with the mouse, a long scrollback and a clear status bar.
+group: tools
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The server account whose ~/.tmux.conf this writes. An existing file is backed up first.
+    type: username
+  - name: mouse
+    label: Mouse
+    help: on lets you click panes and scroll with the wheel.
+    type: choice
+    options: ["on", "off"]
+    default: "on"
+  - name: history
+    label: Scrollback lines
+    type: integer
+    min: 1000
+    max: 200000
+    default: 50000
+  - name: status
+    label: Status bar
+    type: choice
+    options: [bottom, top]
+    default: bottom
+steps:
+  - kind: user.file
+    user: "{{ user }}"
+    path: .tmux.conf
+    mode: "0644"
+    content: |
+      set -g mouse {{ mouse }}
+      set -g history-limit {{ history }}
+      set -g status-position {{ status }}
+      # Windows and panes count from 1, matching the keyboard.
+      set -g base-index 1
+      setw -g pane-base-index 1
+      set -g renumber-windows on
+      # Escape reaches vim at once instead of after half a second.
+      set -sg escape-time 10
+      set -g default-terminal "tmux-256color"

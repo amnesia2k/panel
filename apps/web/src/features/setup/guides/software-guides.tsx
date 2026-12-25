@@ -253,7 +253,7 @@ export function EssentialsGuide() {
           24.04 and Debian 13.
         </li>
       </ul>
-      <Note>Tools already installed are left as they are.</Note>
+      <Note>Tools already installed are left as they are. To see or change one tool at a time, open Tools in the sidebar.</Note>
     </HelpGuide>
   );
 }

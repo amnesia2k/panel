@@ -152,7 +152,10 @@ type StepKind string
 // The step kinds recipes can use. Each is a fixed, validated operation in
 // the helper; adding one is a code change and a review, adding a recipe is not.
 const (
-	StepAptInstall    StepKind = "apt.install"
+	StepAptInstall StepKind = "apt.install"
+	// StepAptRemove removes packages, never taking others with them: the
+	// plan is blocked when apt would also remove something else.
+	StepAptRemove     StepKind = "apt.remove"
 	StepTimezoneSet   StepKind = "timezone.set"
 	StepFileWrite     StepKind = "file.write"
 	StepServiceEnable StepKind = "service.enable"
@@ -438,7 +441,7 @@ func (s Step) validate(inputs map[string]*Input) error {
 	}
 
 	switch s.Kind {
-	case StepAptInstall:
+	case StepAptInstall, StepAptRemove:
 		if len(s.Packages) == 0 {
 			return errors.New("packages is required")
 		}
@@ -450,8 +453,8 @@ func (s Step) validate(inputs map[string]*Input) error {
 		for _, p := range s.Packages {
 			if name, isRef := placeholderOnly(p); isRef {
 				in, ok := inputs[name]
-				if !ok || in.Type != InputChoices {
-					return fmt.Errorf("packages: {{ %s }} must name a choices input", name)
+				if !ok || (in.Type != InputChoices && in.Type != InputChoice) {
+					return fmt.Errorf("packages: {{ %s }} must name a choice or choices input", name)
 				}
 				for _, opt := range in.Options {
 					if !packagePattern.MatchString(opt) {
@@ -557,6 +560,11 @@ func (s Step) validate(inputs map[string]*Input) error {
 // allowedFields lists what each step kind takes.
 var allowedFields = map[StepKind][]string{
 	StepAptInstall:       {"packages", "conflicts"},
+	StepAptRemove:        {"packages"},
+	StepGitConfig:        {"user", "settings"},
+	StepUserFile:         {"user", "path", "content", "mode", "comment"},
+	StepNvimInstall:      {"version"},
+	StepNvimStarter:      {"user", "repo"},
 	StepTimezoneSet:      {"timezone"},
 	StepFileWrite:        {"path", "content", "mode", "comment", "optional", "parents"},
 	StepServiceEnable:    {"unit"},

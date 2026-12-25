@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Command } from "@/components/help/help-guide";
@@ -51,9 +52,9 @@ export function GitAccessStep({ source, token, onToken, onAccess }: GitAccessSte
             </Button>
           </div>
           {failure ? (
-            <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+            <InlineError>
               {failure}
-            </p>
+            </InlineError>
           ) : null}
         </div>
       ) : null}
@@ -177,9 +178,9 @@ function SshKeySetup({ source, deployKey, onKey }: SshKeySetupProps) {
         </Button>
       </div>
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       ) : null}
     </div>
   );

@@ -83,6 +83,7 @@ type Undo struct {
 // not available to recipes.
 const (
 	undoAptRemove      = "apt.remove"
+	undoAptInstall     = "apt.install"
 	undoTimezoneSet    = "timezone.set"
 	undoFileRestore    = "file.restore"
 	undoFileRemove     = "file.remove"
@@ -178,6 +179,21 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		undo := Undo{Kind: undoAptRemove, Packages: c.Packages, Summary: "Remove the packages this job installed"}
 		args := append([]string{}, c.Packages...)
 		return undo, a.Exec.Run(ctx, aptArgs("install", args...), out)
+
+	case StepGitConfig:
+		return a.applyGitConfig(ctx, c, out)
+	case StepUserFile:
+		return a.writeFile(ctx, c, c.Owner, out)
+	case StepNvimInstall:
+		return a.applyNvim(ctx, c, out)
+	case StepNvimStarter:
+		return a.applyNvimStarter(ctx, c, out)
+
+	case StepAptRemove:
+		undo := Undo{Kind: undoAptInstall, Packages: c.Packages, Summary: "Install " + strings.Join(c.Packages, ", ") + " again"}
+		// remove, not purge: config files the person edited stay, so an
+		// undo brings the tool back as it was.
+		return undo, a.Exec.Run(ctx, aptArgs("remove", c.Packages...), out)
 
 	case StepAptUpgrade:
 		undo := Undo{Kind: undoNone, Summary: "Package upgrades can't be undone"}
@@ -419,6 +435,17 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		// No autoremove either: it would also take packages other software
 		// left behind, which this job doesn't own.
 		return a.Exec.Run(ctx, aptArgs("remove", present...), out)
+	case undoGitConfig:
+		return a.revertGitConfig(ctx, u, out)
+	case undoNvimRemove:
+		return a.revertNvim(ctx, u, out)
+	case undoNvimStarter:
+		return a.revertNvimStarter(ctx, u, out)
+	case undoAptInstall:
+		if err := a.updateLists(ctx, out); err != nil {
+			return err
+		}
+		return a.Exec.Run(ctx, aptArgs("install", u.Packages...), out)
 	case undoTimezoneSet:
 		return a.Exec.Run(ctx, []string{timedatectl, "set-timezone", u.Timezone}, out)
 	case undoFileRestore:

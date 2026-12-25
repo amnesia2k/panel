@@ -172,9 +172,9 @@ export function Select({
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
         className={cn(
-          "flex w-full items-center gap-2 rounded-md border border-border bg-surface text-left text-sm transition-colors",
-          "hover:border-muted-foreground/50 aria-expanded:border-signal-strong aria-invalid:border-danger",
-          "disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border",
+          "flex w-full items-center gap-2 rounded-md border border-input bg-surface text-left text-sm transition-colors",
+          "hover:border-muted-foreground aria-expanded:border-signal-strong aria-invalid:border-danger",
+          "disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-input",
           TRIGGER_SIZE[size],
         )}
       >

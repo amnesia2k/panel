@@ -53,7 +53,9 @@ type Change struct {
 	NewUser     bool
 	NewDatabase bool
 
-	Target string // file.symlink
+	Target string // file.symlink; nvim.install: the link to make; nvim.starter: which starter
+	// Backup (nvim.starter) is where an existing config is moved first.
+	Backup string
 	// Settings (sysctl.set) to apply and FromSettings, their values before.
 	Settings     map[string]string
 	FromSettings map[string]string
@@ -182,6 +184,16 @@ func (pl *planner) step(s Step) error {
 	switch s.Kind {
 	case StepAptInstall:
 		return pl.apt(s)
+	case StepAptRemove:
+		return pl.aptRemove(s)
+	case StepGitConfig:
+		return pl.gitConfig(s)
+	case StepUserFile:
+		return pl.userFile(s)
+	case StepNvimInstall:
+		return pl.nvimInstall(s)
+	case StepNvimStarter:
+		return pl.nvimStarter(s)
 	case StepTimezoneSet:
 		return pl.timezone(s)
 	case StepFileWrite:
@@ -307,7 +319,12 @@ func expandPackages(s Step, values Values) []string {
 	var out []string
 	for _, p := range s.Packages {
 		if name, ok := placeholderOnly(p); ok {
-			out = append(out, values[name].([]string)...)
+			switch v := values[name].(type) {
+			case []string:
+				out = append(out, v...)
+			case string:
+				out = append(out, v)
+			}
 			continue
 		}
 		out = append(out, p)
@@ -435,4 +452,39 @@ func FileContent(recipeID string, s Step, body string) string {
 
 func modeString(m fs.FileMode) string {
 	return fmt.Sprintf("%04o", uint32(m.Perm()))
+}
+
+// aptRemove plans removing packages that are installed. apt also removes
+// whatever depends on a removed package; when that is anything more than
+// what the step names, the plan is blocked, since those belong to other
+// software (Ubuntu's ubuntu-server depends on curl, git and tmux).
+func (pl *planner) aptRemove(s Step) error {
+	installed, err := pl.packages()
+	if err != nil {
+		return err
+	}
+	var present []string
+	for _, p := range expandPackages(s, pl.values) {
+		switch {
+		case slices.Contains(present, p):
+		case installed[p]:
+			present = append(present, p)
+		default:
+			pl.unchanged(p + " isn't installed")
+		}
+	}
+	if len(present) == 0 {
+		return nil
+	}
+	removes, err := pl.probe.SimulateRemove(pl.ctx, present)
+	if err != nil {
+		return err
+	}
+	if extra := slices.DeleteFunc(slices.Clone(removes), func(p string) bool { return slices.Contains(present, p) }); len(extra) > 0 {
+		return &BlockedError{Reason: fmt.Sprintf("Removing %s would also remove %s, which other software on this server needs, so it stays installed.",
+			strings.Join(present, ", "), strings.Join(extra, ", "))}
+	}
+	pl.change(Change{Kind: StepAptRemove, Packages: present,
+		Summary: "Remove " + strings.Join(present, ", ") + " (settings files you edited stay)"})
+	return nil
 }

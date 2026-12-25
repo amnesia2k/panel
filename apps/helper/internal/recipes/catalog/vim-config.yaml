@@ -1,0 +1,36 @@
+id: vim-config
+title: Vim starter settings
+description: A starter ~/.vimrc for one account, with line numbers, syntax colours and spaces for indenting.
+group: tools
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The server account whose ~/.vimrc this writes. An existing file is backed up first.
+    type: username
+  - name: indent
+    label: Indent width
+    type: choice
+    options: ["2", "4", "8"]
+    default: "4"
+  - name: numbers
+    label: Line numbers
+    type: choice
+    options: [absolute, relative, none]
+    default: absolute
+steps:
+  - kind: user.file
+    user: "{{ user }}"
+    path: .vimrc
+    mode: "0644"
+    comment: '"'
+    content: |
+      set nocompatible
+      syntax on
+      filetype plugin indent on
+      set expandtab shiftwidth={{ indent }} tabstop={{ indent }} softtabstop={{ indent }}
+      let s:numbers = '{{ numbers }}'
+      if s:numbers ==# 'absolute' | set number | elseif s:numbers ==# 'relative' | set number relativenumber | endif
+      set incsearch hlsearch ignorecase smartcase
+      set mouse=a
+      set backspace=indent,eol,start

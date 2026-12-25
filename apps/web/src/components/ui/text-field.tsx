@@ -24,7 +24,7 @@ export function TextField({ label, error, hint, className, ...props }: TextField
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         className={cn(
-          "h-10 rounded-md border border-border bg-surface px-3 text-sm aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60",
+          "h-10 rounded-md border border-input bg-surface px-3 text-sm aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60",
           className,
         )}
         {...props}

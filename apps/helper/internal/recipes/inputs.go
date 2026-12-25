@@ -74,6 +74,12 @@ const (
 	// InputHostnames is a list of domain names, separated by spaces or
 	// commas, kept as one space-separated string. Empty means none.
 	InputHostnames InputType = "hostnames"
+	// InputPerson is a person's name as git shows it on commits: letters
+	// (any script), spaces, dots, apostrophes and dashes. Empty means not
+	// given (keep the current one).
+	InputPerson InputType = "person"
+	// InputEmail is an email address. Empty means not given.
+	InputEmail InputType = "email"
 	// InputLogin is a login name for a password-protected site (Nginx
 	// basic auth). Empty means no login.
 	InputLogin InputType = "login"
@@ -81,7 +87,7 @@ const (
 
 // optionalWhenEmpty are the types whose empty value means "not given"
 // rather than "missing": they never have defaults.
-var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, InputCommand, InputSecret, InputHostnames, InputLogin}
+var optionalWhenEmpty = []InputType{InputPassword, InputSSHKey, InputAddress, InputCommand, InputSecret, InputHostnames, InputLogin, InputPerson, InputEmail}
 
 // EmptyMeansNotGiven reports whether an empty value is allowed and means
 // "not given" (a password or key), so a form without one is still complete.
@@ -118,6 +124,12 @@ var (
 	// Basic-auth login names: no ':' (the htpasswd separator), nothing a
 	// browser's login box would mangle.
 	loginPattern = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,31}$`)
+	// personPattern: a letter first, then letters, marks, spaces and . ' -,
+	// so nothing in a name can break git's config syntax or a terminal.
+	personPattern = regexp.MustCompile(`^\pL[\pL\pM .'-]{0,99}$`)
+	// emailPattern is deliberately plain: a local part without quotes or
+	// spaces, @, and a domain with a dot.
+	emailPattern = regexp.MustCompile(`^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63}$`)
 )
 
 // maxHostnames is how many extra domains one site may have; certbot and
@@ -331,6 +343,26 @@ func (in *Input) Coerce(raw any) (any, error) {
 			return nil, err
 		}
 		return ParseHostnames(s)
+	case InputPerson:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		s = strings.TrimSpace(s)
+		if s != "" && !personPattern.MatchString(s) {
+			return nil, errors.New("use letters, spaces, dots, apostrophes and dashes, up to 100 characters")
+		}
+		return s, nil
+	case InputEmail:
+		s, err := asString(raw)
+		if err != nil {
+			return nil, err
+		}
+		s = strings.TrimSpace(s)
+		if s != "" && (len(s) > maxEmailLength || !emailPattern.MatchString(s)) {
+			return nil, errors.New("must be an email address like ada@example.com")
+		}
+		return s, nil
 	case InputLogin:
 		s, err := asString(raw)
 		if err != nil || s == "" {

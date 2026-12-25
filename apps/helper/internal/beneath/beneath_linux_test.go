@@ -37,6 +37,12 @@ func TestStaysInsideTheFolder(t *testing.T) {
 	if data, size, err := root.Read("inside", 1<<20); err != nil || string(data) != "console.log(1)\n" || size != 15 {
 		t.Fatalf("inside link: %q %d %v", data, size, err)
 	}
+	if data, size, err := root.ReadTail("src/main.ts", 5); err != nil || string(data) != "g(1)\n" || size != 15 {
+		t.Fatalf("tail: %q %d %v", data, size, err)
+	}
+	if _, _, err := root.ReadTail("escape", 5); !errors.Is(err, ErrOutside) {
+		t.Fatalf("tail through a link out: %v", err)
+	}
 	if data, _, err := root.Read("src/main.ts", 4); err != nil || string(data) != "cons" {
 		t.Fatalf("capped read: %q %v", data, err)
 	}

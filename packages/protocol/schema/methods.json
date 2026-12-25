@@ -245,6 +245,118 @@
       "role": "public",
       "destructive": false,
       "setup": false
+    },
+    "services.list": {
+      "params": "ServicesListParams",
+      "result": "ServicesListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "services.get": {
+      "params": "ServicesGetParams",
+      "result": "ServicesGetResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "services.control": {
+      "params": "ServicesControlParams",
+      "result": "ServicesControlResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.overview": {
+      "params": "DockerOverviewParams",
+      "result": "DockerOverviewResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.stats": {
+      "params": "DockerStatsParams",
+      "result": "DockerStatsResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.logs": {
+      "params": "DockerLogsParams",
+      "result": "DockerLogsResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.control": {
+      "params": "DockerControlParams",
+      "result": "DockerControlResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "docker.imageRemove": {
+      "params": "DockerImageRemoveParams",
+      "result": "DockerImageRemoveResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "logs.journal": {
+      "params": "LogsJournalParams",
+      "result": "LogsJournalResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "logs.files": {
+      "params": "LogsFilesParams",
+      "result": "LogsFilesResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "logs.file": {
+      "params": "LogsFileParams",
+      "result": "LogsFileResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "system.schedules": {
+      "params": "SystemSchedulesParams",
+      "result": "SystemSchedulesResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "firewall.rules": {
+      "params": "FirewallRulesParams",
+      "result": "FirewallRulesResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "firewall.ruleAdd": {
+      "params": "FirewallRuleAddParams",
+      "result": "FirewallRulesChangeResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "firewall.ruleDelete": {
+      "params": "FirewallRuleDeleteParams",
+      "result": "FirewallRulesChangeResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "tools.list": {
+      "params": "ToolsListParams",
+      "result": "ToolsListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }

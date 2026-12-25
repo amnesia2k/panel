@@ -3,9 +3,9 @@ import { type RecipeNeed, SETUP_SECTIONS } from "./setup-labels";
 
 /**
  * Groups whose recipes have their own page and run once per thing (one per
- * domain, one per app), so they aren't steps of the setup checklist.
+ * domain, one per app, one per tool), so they aren't steps of the setup checklist.
  */
-const PAGE_GROUPS: readonly string[] = ["sites", "apps"];
+const PAGE_GROUPS: readonly string[] = ["sites", "apps", "tools"];
 
 export interface SectionRecipe {
   recipe: RecipeSummary;

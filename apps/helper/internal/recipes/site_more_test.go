@@ -192,3 +192,18 @@ func TestReadCertificateFollowsCertbotsLink(t *testing.T) {
 		t.Fatal("a link out of archive/ must be refused")
 	}
 }
+
+func TestVhostWritesTheSitesOwnLogs(t *testing.T) {
+	vhost, err := RenderVhost("site", SiteSettings{Domain: "app.example.com", Upstream: UpstreamPort, Port: 3000, HTTPS: true, MaxUploadMB: 10, Enabled: true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Once in the port-80 server (it redirects, so no body) is fine either way;
+	// the HTTPS server that serves the site must have both.
+	https := vhost[strings.LastIndex(vhost, "listen 443"):]
+	for _, want := range []string{"access_log /var/log/nginx/app.example.com.access.log;", "error_log /var/log/nginx/app.example.com.error.log;"} {
+		if !strings.Contains(https, want) {
+			t.Errorf("missing %q in\n%s", want, https)
+		}
+	}
+}

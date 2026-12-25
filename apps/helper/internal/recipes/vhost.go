@@ -163,6 +163,9 @@ func writeTLS(b *strings.Builder, live string) {
 // the static folder.
 func writeBody(b *strings.Builder, s SiteSettings) {
 	fmt.Fprintf(b, "    client_max_body_size %dm;\n\n", s.MaxUploadMB)
+	// Its own log files, so the site's page can show its visits and errors
+	// (logrotate's nginx rule already rotates /var/log/nginx/*.log).
+	fmt.Fprintf(b, "    access_log %s;\n    error_log %s;\n\n", SiteAccessLog(s.Domain), SiteErrorLog(s.Domain))
 	if s.AuthUser != "" {
 		fmt.Fprintf(b, "    auth_basic \"%s\";\n    auth_basic_user_file %s;\n\n", s.Domain, s.AuthFile())
 	}
@@ -211,3 +214,9 @@ const siteMaps = `map $http_upgrade $panel_connection_upgrade {
     ''      close;
 }
 `
+
+// SiteAccessLog and SiteErrorLog are where a site's Nginx logs go.
+func SiteAccessLog(domain string) string { return "/var/log/nginx/" + domain + ".access.log" }
+
+// SiteErrorLog is the site's Nginx error log.
+func SiteErrorLog(domain string) string { return "/var/log/nginx/" + domain + ".error.log" }

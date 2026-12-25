@@ -5,8 +5,13 @@ import { RealtimeModule } from './app/realtime/realtime.module';
 import { SetupModule } from './app/setup/setup.module';
 import { AppsModule } from './app/apps/apps.module';
 import { FilesModule } from './app/files/files.module';
+import { ServicesModule } from './app/services/services.module';
+import { DockerModule } from './app/docker/docker.module';
+import { LogsModule } from './app/logs/logs.module';
+import { FirewallModule } from './app/firewall/firewall.module';
 import { UpdatesModule } from './app/updates/updates.module';
 import { SitesModule } from './app/sites/sites.module';
+import { ToolsModule } from './app/tools/tools.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -31,6 +36,11 @@ export class AppModule {
         SitesModule,
         AppsModule,
         FilesModule,
+        ServicesModule,
+        DockerModule,
+        LogsModule,
+        FirewallModule,
+        ToolsModule,
         UpdatesModule,
       ],
       controllers: [AppController],

@@ -114,6 +114,21 @@ check "the firewall is off again" sh -c "docker exec $NAME ufw status | grep -q 
 check "undo fail2ban" [ "$(api undo admin "$FAIL2BAN" | cut -d' ' -f1)" = succeeded ]
 check "fail2ban is removed" sh -c "! docker exec $NAME dpkg-query -W -f '\${Status}' fail2ban 2>/dev/null | grep -q 'install ok installed'"
 
+echo "== one tool at a time"
+applied admin tool '{"tool":"tree"}' >/dev/null
+check "tree is installed" box test -x /usr/bin/tree
+check "Tools says tree came from apt" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /tools | python3 -c \"import json,sys; t={x['id']: x for x in json.load(sys.stdin)['tools']}; sys.exit(t['tree']['source'] != 'apt')\""
+TREE_REMOVED=$(applied admin tool-remove '{"tool":"tree"}')
+check "tree is removed" sh -c "! docker exec $NAME test -e /usr/bin/tree"
+check "undo the removal" [ "$(api undo admin "$TREE_REMOVED" | cut -d' ' -f1)" = succeeded ]
+check "tree is back" box test -x /usr/bin/tree
+GIT_SET=$(applied admin git-config '{"user":"admin1","name":"Admin One","email":"admin1@example.com"}')
+check "git knows admin1's email" [ "$(box runuser -u admin1 -- git config --global user.email)" = admin1@example.com ]
+check "undo the git settings" [ "$(api undo admin "$GIT_SET" | cut -d' ' -f1)" = succeeded ]
+check "admin1's git email is unset again" sh -c "! docker exec $NAME runuser -u admin1 -- git config --global user.email"
+applied admin tmux-config '{"user":"admin1"}' >/dev/null
+check "admin1 owns ~/.tmux.conf" [ "$(box stat -c '%U' /home/admin1/.tmux.conf)" = admin1 ]
+
 echo "== software, databases, SSH port"
 # After the firewall undo, so the new SSH port's rule isn't drift there.
 applied admin node '{"user":"admin1"}' >/dev/null

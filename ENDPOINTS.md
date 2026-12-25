@@ -157,6 +157,79 @@ is refused (400).
 | GET | `/api/v1/files` | admin | `dir`, `path` | `{ dir, path, owner, entries: [{ name, kind: dir \| file \| link \| other, size, modified, secret }], truncated }`. Folders first; at most 5,000 entries. `secret` marks files that usually hold passwords or keys (`.env`, `.env.*` except templates, `*.pem`, `*.key`, Git's config, ...). 403 for a folder the panel doesn't show |
 | GET | `/api/v1/files/content` | admin; a `secret` file also needs the password within 5 min (1006) | `dir`, `path` | `{ path, folder, size, binary, truncated, content }`. At most the first 1 MB; `binary` (a NUL byte in the first 8,000) leaves `content` empty. `folder` is true for a link to a folder (list it instead). 403 for a link leading outside the folder |
 
+### Services
+
+The server's systemd services (Phase 5). Each unit carries a `guard`:
+`none`, `confirm` (SSH, D-Bus, networking, `systemd-*`, `getty@*`, `user@*`:
+stop, restart, reload and disable need the password within 5 min (1006)
+and `confirm` set to the name without `.service`, else 400) or `locked`
+(`panel-*`: every action is 403; the panel restarts from Settings or
+`panelctl`). Every action is written to the helper's audit log.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/services` | viewer | | `{ units: [{ name, description, load, active, sub, enabled, guard }] }`, sorted by name. Loaded units plus installed ones nothing has loaded (`load: not-loaded`); template units (`name@.service`) are left out. `enabled` is the unit file state (`enabled`, `disabled`, `static`, `masked`, ...) |
+| GET | `/api/v1/services/:name` | admin | `lines` (10 to 1000, default 100) | `{ unit, mainPid?, memoryBytes?, since?, fragmentPath?, journal }`: `journal` is the newest lines of `journalctl -u`, at most 256 KB. 404 for a unit that doesn't exist |
+| POST | `/api/v1/services/:name/control` | admin; see `guard` | `{ action: start \| stop \| restart \| reload \| enable \| disable, confirm? }` | `{ unit }`: its state after the action. 409 with systemd's message when the action fails |
+
+### Docker
+
+Docker through the Engine API on `/run/docker.sock` (Phase 5). The helper's
+client only knows reads, container start/stop/restart/remove and image
+remove: nothing that creates a container, changes the daemon or runs
+anything privileged. Every change is written to the helper's audit log.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/docker` | viewer | | `{ available, installed?, version?, message?, containers: [{ id, name, image, state, status, created, ports: [{ private, public?, ip?, type }], project?, service?, workingDir? }], images: [{ id, tags, size, created, containers }], volumes: [{ name, driver, mountpoint, project? }], networks: [{ id, name, driver, scope, project? }] }`. `available: false` (lists empty, `message` says why) when Docker isn't installed or isn't running; `installed` tells the two apart. `project`/`service`/`workingDir` come from Compose's labels |
+| GET | `/api/v1/docker/stats` | viewer | | `{ stats: [{ id, cpuTotal, systemTotal, onlineCpus, memoryUsed, memoryLimit }] }`: one sample per running container. CPU use is the change in `cpuTotal` over the change in `systemTotal` between two samples (the page keeps the previous one); `memoryUsed` leaves out the page cache, like `docker stats` |
+| GET | `/api/v1/docker/containers/:id/logs` | admin | `lines` (1 to 5000, default 300) | `{ text }`: stdout and stderr with Docker's timestamps |
+| POST | `/api/v1/docker/containers/:id/control` | admin; `remove` needs the password within 5 min (1006) | `{ action: start \| stop \| restart \| remove }` | `null`. Stop gives the container 10 seconds. Remove keeps volumes and is refused (409) for a running container |
+| DELETE | `/api/v1/docker/images/:id` | admin, password within 5 min (1006) | | `null`. Refused (409) while a container uses the image |
+
+### Logs
+
+The journal, log files and scheduled jobs (Phase 5), admin only: logs and
+crontabs can hold secrets. Files open only beneath `/var/log`,
+`/root/.pm2/logs` and `/home/<user>/.pm2/logs`, with `openat2(RESOLVE_BENEATH)`,
+so a link can't lead elsewhere (403).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/logs/journal` | admin | `lines` (1 to 5000, default 300), `unit?`, `priority?` (0 to 7: that level and worse), `since?` (`15m`, `1h`, `6h`, `24h`, `7d`, `boot`), `after?` (a cursor) | `{ entries: [{ time, unit, priority, message }], cursor? }`, oldest first. Pass `cursor` back as `after` to get only newer lines (following); with nothing new the same cursor comes back |
+| GET | `/api/v1/logs/files` | admin | | `{ files: [{ path, size, modified, group: system \| nginx \| pm2 \| other }] }`, newest change first, at most 2,000. Compressed rotations and binary login records are left out |
+| GET | `/api/v1/logs/file` | admin | `path`, `lines` (1 to 5000, default 300) | `{ path, size, text, truncated? }`: the newest lines, read from at most the last 2 MB. 404 for a missing file |
+| GET | `/api/v1/logs/schedules` | admin | | `{ timers: [{ unit, activates, next?, last? }], cron: [{ source, user, schedule, command }] }` from `systemctl list-timers`, `/etc/crontab`, `/etc/cron.d` and `/var/spool/cron/crontabs` |
+
+Each site's Nginx logs go to `/var/log/nginx/<domain>.access.log` and
+`.error.log` (sites saved before v0.6 use the shared files until applied again).
+
+### Firewall
+
+UFW's rules (Phase 5). The helper refuses (409) deleting the last rule that
+lets SSH in (per IP version) and denying an SSH port. Changes are audited.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/firewall/rules` | viewer | | `{ installed, active, rules: [{ number, to, action, from, v6, ssh? }], sshPorts }` from `ufw status numbered`; `ssh` marks rules that let SSH in |
+| POST | `/api/v1/firewall/rules` | admin, password within 5 min (1006) | `{ action: allow \| deny \| limit, port, proto: tcp \| udp \| any, from? }` (`from`: an address or CIDR) | `{ rules }` after the change |
+| DELETE | `/api/v1/firewall/rules/:number` | admin, password within 5 min (1006) | | `{ rules }` after the change; 404 for a number that no longer exists |
+
+### Tools
+
+The command-line tools Panel offers, one card each (Phase 5). The helper
+describes each tool (package, command, examples, settings recipe) and detects
+it live with `dpkg-query` and `apt-cache policy`. Installing, removing and
+per-account settings are recipes, applied through the Recipes routes like
+every other change, so they are previewed, journaled and undoable: `tool`
+(`{ tool }`), `tool-remove` (`{ tool }`, blocked when apt would also remove
+another package), `git-config`, `tmux-config`, `vim-config` and `nvim-config` (`{ user, ... }`,
+root refused), and `neovim-release` (the official release in `/opt/nvim`).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| release \| manual \| snap \| none, version, candidate, path, settings, release }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
+
 ### Updates
 
 Updating the panel from Settings → Updates (Phase 5). The API asks GitHub for
@@ -167,6 +240,13 @@ update` runs) in a transient systemd unit, so it outlives the restart of
 `panel-api` and `panel-helper`: signature check, database backup, health
 check and rollback included. Its record, log and exit code stay in
 `/var/lib/panel/updates/` (the last 10).
+
+For testing only, `[updates]` also takes `latest_url` (where the check asks
+instead of GitHub), `release_url` and `release_pubkey` (where the installer
+downloads releases and the public key it verifies them with). All three or
+none, https only; the installer also requires `config.toml` and the key file
+to be writable by root alone, and warns whenever they are used. The update
+container test (`installer/test/run-update-test.sh`) uses them.
 
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|

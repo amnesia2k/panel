@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -224,9 +225,9 @@ function BranchStep({ source, token, access, onFound }: BranchStepProps) {
       </div>
       {access.branches.length === 0 ? <p className="text-sm text-danger">The repository has no branches yet: push some code first.</p> : null}
       {error ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {error}
-        </p>
+        </InlineError>
       ) : null}
     </div>
   );

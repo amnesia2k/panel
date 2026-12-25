@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { PANEL_CONFIG } from '../../../config/panel-config.module';
+import type { PanelConfig } from '../../../config/panel-config.validation';
 import { z } from 'zod';
 import {
   LATEST_RELEASE_API,
@@ -22,8 +24,13 @@ const releaseSchema = z.object({
  */
 @Injectable()
 export class GithubReleaseSource implements ReleaseSource {
+  constructor(@Inject(PANEL_CONFIG) private readonly config: PanelConfig) {}
+
   async latest(): Promise<PanelRelease> {
-    const response = await fetch(LATEST_RELEASE_API, {
+    // [updates] latest_url points at a mirror or the update test's server,
+    // which serve the same JSON.
+    const url = this.config.updates.latest_url ?? LATEST_RELEASE_API;
+    const response = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'panel-update-check',
@@ -31,7 +38,7 @@ export class GithubReleaseSource implements ReleaseSource {
       signal: AbortSignal.timeout(RELEASE_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
-      throw new Error(`GitHub answered ${response.status}`);
+      throw new Error(`The release server answered ${response.status}`);
     }
     const release = releaseSchema.parse(await response.json());
     const version = release.tag_name.replace(/^v/, '');

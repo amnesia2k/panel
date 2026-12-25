@@ -31,6 +31,12 @@ const serverSchema = z
   })
   .strict();
 
+/** An https:// address: release checks never go over plain HTTP. */
+const httpsUrl = z
+  .string()
+  .url()
+  .refine((v) => v.startsWith('https://'), 'must start with https://');
+
 const panelConfigSchema = z
   .object({
     server: serverSchema,
@@ -94,8 +100,30 @@ const panelConfigSchema = z
          * servers that mustn't call out; updating by hand still works.
          */
         check: z.boolean().default(true),
+        /**
+         * Another release server instead of GitHub (a mirror, or the update
+         * test): where the newest release is announced, in GitHub's "latest
+         * release" JSON. The installer reads release_url and release_pubkey
+         * from the same section; the API only checks they come together.
+         */
+        latest_url: httpsUrl.optional(),
+        release_url: httpsUrl.optional(),
+        release_pubkey: z.string().startsWith('/').optional(),
       })
       .strict()
+      .refine(
+        (u) =>
+          [u.latest_url, u.release_url, u.release_pubkey].every(
+            (v) => v === undefined,
+          ) ||
+          [u.latest_url, u.release_url, u.release_pubkey].every(
+            (v) => v !== undefined,
+          ),
+        {
+          message:
+            'latest_url, release_url and release_pubkey go together: set all three or none',
+        },
+      )
       .default({ check: true }),
     web: z
       .object({

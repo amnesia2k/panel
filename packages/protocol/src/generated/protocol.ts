@@ -260,7 +260,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one.
  */
 export type RecipeInputType =
   | "hostname"
@@ -281,7 +281,9 @@ export type RecipeInputType =
   | "command"
   | "secret"
   | "hostnames"
-  | "login";
+  | "login"
+  | "person"
+  | "email";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -985,6 +987,410 @@ export interface AppsWebhookResult {
   jobId?: string;
 }
 
+export interface ServiceUnit {
+  /**
+   * The unit, like nginx.service.
+   */
+  name: string;
+  description: string;
+  /**
+   * loaded, not-found, masked, or not-loaded for an installed unit nothing has started.
+   */
+  load: string;
+  /**
+   * active, inactive, failed, activating, deactivating, reloading.
+   */
+  active: string;
+  /**
+   * running, exited, dead, failed...
+   */
+  sub: string;
+  /**
+   * The unit file's state: enabled, disabled, static, masked, indirect, generated, alias, or empty.
+   */
+  enabled: string;
+  /**
+   * none: any admin may control it. confirm: stopping, restarting, reloading or disabling it needs the password within 5 minutes and the name typed (SSH, D-Bus, systemd's own). locked: the panel runs on it, so it is controlled from Settings or panelctl only.
+   */
+  guard: "none" | "confirm" | "locked";
+}
+
+export interface ServicesListParams {}
+
+export interface ServicesListResult {
+  units: ServiceUnit[];
+}
+
+export interface ServicesGetParams {
+  name: string;
+  /**
+   * Journal lines to return; 100 by default.
+   */
+  lines?: number;
+}
+
+export interface ServicesGetResult {
+  unit: ServiceUnit;
+  mainPid?: number;
+  memoryBytes?: number;
+  /**
+   * When it last entered its current active state, as systemd prints it.
+   */
+  since?: string;
+  /**
+   * The unit file.
+   */
+  fragmentPath?: string;
+  /**
+   * The newest journal lines for the unit.
+   */
+  journal: string;
+}
+
+export interface ServicesControlParams {
+  name: string;
+  action: "start" | "stop" | "restart" | "reload" | "enable" | "disable";
+  /**
+   * The unit's name without .service, typed, for a confirm-guarded unit.
+   */
+  confirm?: string;
+}
+
+export interface ServicesControlResult {
+  unit: ServiceUnit;
+}
+
+export interface DockerPort {
+  private: number;
+  public?: number;
+  ip?: string;
+  type: string;
+}
+
+export interface DockerContainer {
+  id: string;
+  name: string;
+  image: string;
+  /**
+   * running, exited, created, paused, restarting, removing or dead.
+   */
+  state: string;
+  /**
+   * Docker's own words, like "Up 3 hours" or "Exited (0) 2 days ago".
+   */
+  status: string;
+  /**
+   * Unix seconds.
+   */
+  created: number;
+  ports: DockerPort[];
+  /**
+   * The Compose project, from its label.
+   */
+  project?: string;
+  /**
+   * The Compose service, from its label.
+   */
+  service?: string;
+  /**
+   * The Compose project's folder, from its label.
+   */
+  workingDir?: string;
+}
+
+export interface DockerImage {
+  id: string;
+  tags: string[];
+  size: number;
+  created: number;
+  /**
+   * Containers using it, stopped ones too; -1 when unknown.
+   */
+  containers: number;
+}
+
+export interface DockerVolume {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  project?: string;
+}
+
+export interface DockerNetwork {
+  id: string;
+  name: string;
+  driver: string;
+  scope: string;
+  project?: string;
+}
+
+export interface DockerOverviewParams {}
+
+export interface DockerOverviewResult {
+  /**
+   * False when Docker isn't installed or isn't running; the lists are then empty.
+   */
+  available: boolean;
+  /**
+   * Whether the docker binary is on the server, to tell "not installed" from "not running".
+   */
+  installed?: boolean;
+  version?: string;
+  /**
+   * Why it isn't available, when it isn't.
+   */
+  message?: string;
+  containers: DockerContainer[];
+  images: DockerImage[];
+  volumes: DockerVolume[];
+  networks: DockerNetwork[];
+}
+
+export interface DockerStatsParams {}
+
+export interface DockerStat {
+  id: string;
+  /**
+   * The container's CPU time so far, in nanoseconds.
+   */
+  cpuTotal: number;
+  /**
+   * The host's CPU time so far, in nanoseconds; CPU use is the change in cpuTotal over the change in this, times onlineCpus.
+   */
+  systemTotal: number;
+  onlineCpus: number;
+  /**
+   * Bytes, without the page cache (what docker stats shows).
+   */
+  memoryUsed: number;
+  memoryLimit: number;
+}
+
+export interface DockerStatsResult {
+  stats: DockerStat[];
+}
+
+export interface DockerLogsParams {
+  id: string;
+  lines: number;
+}
+
+export interface DockerLogsResult {
+  text: string;
+}
+
+export interface DockerControlParams {
+  id: string;
+  /**
+   * remove needs the password within 5 minutes, and refuses a running container.
+   */
+  action: "start" | "stop" | "restart" | "remove";
+}
+
+export interface DockerControlResult {}
+
+export interface DockerImageRemoveParams {
+  id: string;
+}
+
+export interface DockerImageRemoveResult {}
+
+export interface LogsJournalParams {
+  /**
+   * Only this unit's lines (nginx or nginx.service).
+   */
+  unit?: string;
+  /**
+   * Only this severity and worse: 3 is errors, 4 warnings, 6 info.
+   */
+  priority?: number;
+  since?: "15m" | "1h" | "6h" | "24h" | "7d" | "boot";
+  lines: number;
+  /**
+   * A cursor from an earlier answer: only newer lines, for following.
+   */
+  after?: string;
+}
+
+export interface JournalEntry {
+  /**
+   * RFC 3339, UTC.
+   */
+  time: string;
+  /**
+   * The systemd unit, or the program's name when it has none.
+   */
+  unit: string;
+  /**
+   * 0 emergency to 7 debug.
+   */
+  priority: number;
+  message: string;
+}
+
+export interface LogsJournalResult {
+  entries: JournalEntry[];
+  /**
+   * Pass as after to get only what came next.
+   */
+  cursor?: string;
+}
+
+export interface LogsFilesParams {}
+
+export interface LogFile {
+  path: string;
+  size: number;
+  /**
+   * RFC 3339.
+   */
+  modified: string;
+  group: "system" | "nginx" | "pm2" | "other";
+}
+
+export interface LogsFilesResult {
+  files: LogFile[];
+}
+
+export interface LogsFileParams {
+  path: string;
+  lines: number;
+}
+
+export interface LogsFileResult {
+  path: string;
+  size: number;
+  text: string;
+  /**
+   * The file is bigger than what was read (the newest 2 MB).
+   */
+  truncated?: boolean;
+}
+
+export interface SystemSchedulesParams {}
+
+export interface SystemTimer {
+  unit: string;
+  /**
+   * The service it starts.
+   */
+  activates: string;
+  /**
+   * RFC 3339; absent when it won't run again.
+   */
+  next?: string;
+  /**
+   * RFC 3339; absent when it never ran.
+   */
+  last?: string;
+}
+
+export interface CronJob {
+  /**
+   * The file it is in.
+   */
+  source: string;
+  user: string;
+  /**
+   * The five time fields, or @daily and the like.
+   */
+  schedule: string;
+  command: string;
+}
+
+export interface SystemSchedulesResult {
+  timers: SystemTimer[];
+  cron: CronJob[];
+}
+
+export interface FirewallRulesParams {}
+
+export interface FirewallRule {
+  number: number;
+  to: string;
+  /**
+   * ALLOW IN, DENY IN, LIMIT IN, REJECT IN, or with OUT.
+   */
+  action: string;
+  from: string;
+  v6: boolean;
+  /**
+   * It lets SSH in; deleting the last such rule is refused.
+   */
+  ssh?: boolean;
+}
+
+export interface FirewallRulesResult {
+  installed: boolean;
+  active: boolean;
+  rules: FirewallRule[];
+  sshPorts: number[];
+}
+
+export interface FirewallRuleAddParams {
+  action: "allow" | "deny" | "limit";
+  port: number;
+  proto: "tcp" | "udp" | "any";
+  /**
+   * Only from this address or CIDR; absent for anywhere.
+   */
+  from?: string;
+}
+
+export interface FirewallRuleDeleteParams {
+  number: number;
+}
+
+export interface FirewallRulesChangeResult {
+  rules: FirewallRule[];
+}
+
+export interface ToolsListParams {}
+
+export interface ToolsListResult {
+  tools: ToolInfo[];
+}
+
+export interface ToolExample {
+  command: string;
+  what: string;
+}
+
+export interface ToolInfo {
+  id: string;
+  name: string;
+  package: string;
+  command: string;
+  purpose: string;
+  about: string;
+  examples: ToolExample[];
+  installed: boolean;
+  /**
+   * apt: from the distribution's package; release: the official release the panel installed (it comes first on PATH); manual: on PATH but no package owns it; snap: a snap; none: not installed.
+   */
+  source: "apt" | "release" | "manual" | "snap" | "none";
+  /**
+   * The installed package's version; empty when not from apt.
+   */
+  version: string;
+  /**
+   * The version apt would install now; empty when the package lists don't have it.
+   */
+  candidate: string;
+  /**
+   * Where the command is; empty when it isn't on PATH.
+   */
+  path: string;
+  /**
+   * The recipe that sets this tool up for an account (git-config); empty when it has none.
+   */
+  settings: string;
+  /**
+   * The recipe that installs the tool's official release, for tools whose distribution version is too old (neovim-release); empty when there is none.
+   */
+  release: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1023,6 +1429,22 @@ export interface RpcMethods {
   "apps.envSet": { params: AppsEnvSetParams; result: AppsEnvSetResult };
   "apps.hook": { params: AppsHookParams; result: AppsHookResult };
   "apps.webhook": { params: AppsWebhookParams; result: AppsWebhookResult };
+  "services.list": { params: ServicesListParams; result: ServicesListResult };
+  "services.get": { params: ServicesGetParams; result: ServicesGetResult };
+  "services.control": { params: ServicesControlParams; result: ServicesControlResult };
+  "docker.overview": { params: DockerOverviewParams; result: DockerOverviewResult };
+  "docker.stats": { params: DockerStatsParams; result: DockerStatsResult };
+  "docker.logs": { params: DockerLogsParams; result: DockerLogsResult };
+  "docker.control": { params: DockerControlParams; result: DockerControlResult };
+  "docker.imageRemove": { params: DockerImageRemoveParams; result: DockerImageRemoveResult };
+  "logs.journal": { params: LogsJournalParams; result: LogsJournalResult };
+  "logs.files": { params: LogsFilesParams; result: LogsFilesResult };
+  "logs.file": { params: LogsFileParams; result: LogsFileResult };
+  "system.schedules": { params: SystemSchedulesParams; result: SystemSchedulesResult };
+  "firewall.rules": { params: FirewallRulesParams; result: FirewallRulesResult };
+  "firewall.ruleAdd": { params: FirewallRuleAddParams; result: FirewallRulesChangeResult };
+  "firewall.ruleDelete": { params: FirewallRuleDeleteParams; result: FirewallRulesChangeResult };
+  "tools.list": { params: ToolsListParams; result: ToolsListResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1063,4 +1485,20 @@ export const METHODS = {
   "apps.envSet": { role: "admin", destructive: true, setup: false },
   "apps.hook": { role: "admin", destructive: true, setup: false },
   "apps.webhook": { role: "public", destructive: false, setup: false },
+  "services.list": { role: "viewer", destructive: false, setup: false },
+  "services.get": { role: "admin", destructive: false, setup: false },
+  "services.control": { role: "admin", destructive: false, setup: false },
+  "docker.overview": { role: "viewer", destructive: false, setup: false },
+  "docker.stats": { role: "viewer", destructive: false, setup: false },
+  "docker.logs": { role: "admin", destructive: false, setup: false },
+  "docker.control": { role: "admin", destructive: false, setup: false },
+  "docker.imageRemove": { role: "admin", destructive: true, setup: false },
+  "logs.journal": { role: "admin", destructive: false, setup: false },
+  "logs.files": { role: "admin", destructive: false, setup: false },
+  "logs.file": { role: "admin", destructive: false, setup: false },
+  "system.schedules": { role: "admin", destructive: false, setup: false },
+  "firewall.rules": { role: "viewer", destructive: false, setup: false },
+  "firewall.ruleAdd": { role: "admin", destructive: true, setup: false },
+  "firewall.ruleDelete": { role: "admin", destructive: true, setup: false },
+  "tools.list": { role: "viewer", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

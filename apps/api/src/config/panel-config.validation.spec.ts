@@ -56,4 +56,25 @@ describe('validatePanelConfig', () => {
   ])('rejects %s', (_case, text, error) => {
     expect(() => validatePanelConfig(text, {})).toThrow(error);
   });
+
+  it('takes another release server only as a complete, https-only set', () => {
+    const source = `${MINIMAL}
+[updates]
+latest_url = "https://releases.test/latest.json"
+release_url = "https://releases.test/panel/releases"
+release_pubkey = "/etc/panel/test-release.pub"
+`;
+    expect(validatePanelConfig(source, {}).updates.latest_url).toBe(
+      'https://releases.test/latest.json',
+    );
+    expect(() =>
+      validatePanelConfig(
+        `${MINIMAL}\n[updates]\nlatest_url = "https://releases.test/latest.json"\n`,
+        {},
+      ),
+    ).toThrow(PanelConfigError);
+    expect(() =>
+      validatePanelConfig(source.replace('https://releases.test/latest', 'http://releases.test/latest'), {}),
+    ).toThrow(PanelConfigError);
+  });
 });

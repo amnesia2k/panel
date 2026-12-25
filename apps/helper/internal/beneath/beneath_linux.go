@@ -160,6 +160,38 @@ func (r *Root) Read(rel string, max int64) (data []byte, size int64, err error) 
 	return data, info.Size(), nil
 }
 
+// ReadTail returns up to the last max bytes of a regular file and its full
+// size, for log files where the newest lines are at the end. The same
+// rules as Read apply.
+func (r *Root) ReadTail(rel string, max int64) (data []byte, size int64, err error) {
+	fd, err := r.open(rel, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY)
+	if err != nil {
+		return nil, 0, err
+	}
+	f := os.NewFile(uintptr(fd), rel)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, explain(err)
+	}
+	if info.IsDir() {
+		return nil, 0, ErrIsFolder
+	}
+	if !info.Mode().IsRegular() {
+		return nil, 0, ErrNotFile
+	}
+	if start := info.Size() - max; start > 0 {
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
+			return nil, 0, explain(err)
+		}
+	}
+	data, err = io.ReadAll(io.LimitReader(f, max))
+	if err != nil {
+		return nil, 0, explain(err)
+	}
+	return data, info.Size(), nil
+}
+
 // explain turns the kernel's answer into an error the page can show.
 func explain(err error) error {
 	var errno syscall.Errno

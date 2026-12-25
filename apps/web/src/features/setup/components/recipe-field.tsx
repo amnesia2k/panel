@@ -134,7 +134,7 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
             aria-invalid={error ? true : undefined}
             aria-describedby={hint ? `${id}-hint` : undefined}
             onChange={(event) => onChange(event.target.value)}
-            className="rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs break-all aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-md border border-input bg-surface px-3 py-2 font-mono text-xs break-all aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60"
           />
           {hint ? (
             <p id={`${id}-hint`} className="text-xs text-muted-foreground">
@@ -197,6 +197,22 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
             ))}
           </datalist>
         </>
+      );
+    case "person":
+    case "email":
+      // Names and addresses are read as prose, not as code.
+      return (
+        <TextField
+          label={input.label}
+          type={input.type === "email" ? "email" : "text"}
+          autoComplete={input.type === "email" ? "email" : "name"}
+          className="max-w-sm"
+          value={typeof value === "string" ? value : ""}
+          disabled={disabled}
+          hint={hint}
+          error={error}
+          onChange={(event) => onChange(event.target.value)}
+        />
       );
     default:
       return (

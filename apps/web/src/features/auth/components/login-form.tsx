@@ -1,3 +1,4 @@
+import { InlineError } from "@/components/ui/inline-error";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -104,9 +105,9 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
         />
       ) : null}
       {formError ? (
-        <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
+        <InlineError>
           {formError}
-        </p>
+        </InlineError>
       ) : null}
       <Button type="submit" isPending={loginMutation.isPending} pendingLabel="Logging in…">
         Log in

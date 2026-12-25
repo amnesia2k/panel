@@ -355,6 +355,200 @@ type AuthStatusResult struct {
 	SetupMode bool `json:"setupMode"`
 }
 
+type CronJob struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// The five time fields, or @daily and the like.
+	Schedule string `json:"schedule"`
+
+	// The file it is in.
+	Source string `json:"source"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type DockerContainer struct {
+	// Unix seconds.
+	Created int `json:"created"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Image corresponds to the JSON schema field "image".
+	Image string `json:"image"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Ports corresponds to the JSON schema field "ports".
+	Ports []DockerPort `json:"ports"`
+
+	// The Compose project, from its label.
+	Project *string `json:"project,omitempty"`
+
+	// The Compose service, from its label.
+	Service *string `json:"service,omitempty"`
+
+	// running, exited, created, paused, restarting, removing or dead.
+	State string `json:"state"`
+
+	// Docker's own words, like "Up 3 hours" or "Exited (0) 2 days ago".
+	Status string `json:"status"`
+
+	// The Compose project's folder, from its label.
+	WorkingDir *string `json:"workingDir,omitempty"`
+}
+
+type DockerControlParams struct {
+	// remove needs the password within 5 minutes, and refuses a running container.
+	Action DockerControlParamsAction `json:"action"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type DockerControlParamsAction string
+
+const DockerControlParamsActionRemove DockerControlParamsAction = "remove"
+const DockerControlParamsActionRestart DockerControlParamsAction = "restart"
+const DockerControlParamsActionStart DockerControlParamsAction = "start"
+const DockerControlParamsActionStop DockerControlParamsAction = "stop"
+
+type DockerImage struct {
+	// Containers using it, stopped ones too; -1 when unknown.
+	Containers int `json:"containers"`
+
+	// Created corresponds to the JSON schema field "created".
+	Created int `json:"created"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Tags corresponds to the JSON schema field "tags".
+	Tags []string `json:"tags"`
+}
+
+type DockerImageRemoveParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+}
+
+type DockerLogsParams struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+}
+
+type DockerLogsResult struct {
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type DockerNetwork struct {
+	// Driver corresponds to the JSON schema field "driver".
+	Driver string `json:"driver"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Project corresponds to the JSON schema field "project".
+	Project *string `json:"project,omitempty"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope string `json:"scope"`
+}
+
+type DockerOverviewResult struct {
+	// False when Docker isn't installed or isn't running; the lists are then empty.
+	Available bool `json:"available"`
+
+	// Containers corresponds to the JSON schema field "containers".
+	Containers []DockerContainer `json:"containers"`
+
+	// Images corresponds to the JSON schema field "images".
+	Images []DockerImage `json:"images"`
+
+	// Whether the docker binary is on the server, to tell "not installed" from "not
+	// running".
+	Installed *bool `json:"installed,omitempty"`
+
+	// Why it isn't available, when it isn't.
+	Message *string `json:"message,omitempty"`
+
+	// Networks corresponds to the JSON schema field "networks".
+	Networks []DockerNetwork `json:"networks"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version *string `json:"version,omitempty"`
+
+	// Volumes corresponds to the JSON schema field "volumes".
+	Volumes []DockerVolume `json:"volumes"`
+}
+
+type DockerPort struct {
+	// Ip corresponds to the JSON schema field "ip".
+	Ip *string `json:"ip,omitempty"`
+
+	// Private corresponds to the JSON schema field "private".
+	Private int `json:"private"`
+
+	// Public corresponds to the JSON schema field "public".
+	Public *int `json:"public,omitempty"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type string `json:"type"`
+}
+
+type DockerStat struct {
+	// The container's CPU time so far, in nanoseconds.
+	CpuTotal float64 `json:"cpuTotal"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MemoryLimit corresponds to the JSON schema field "memoryLimit".
+	MemoryLimit float64 `json:"memoryLimit"`
+
+	// Bytes, without the page cache (what docker stats shows).
+	MemoryUsed float64 `json:"memoryUsed"`
+
+	// OnlineCpus corresponds to the JSON schema field "onlineCpus".
+	OnlineCpus int `json:"onlineCpus"`
+
+	// The host's CPU time so far, in nanoseconds; CPU use is the change in cpuTotal
+	// over the change in this, times onlineCpus.
+	SystemTotal float64 `json:"systemTotal"`
+}
+
+type DockerStatsResult struct {
+	// Stats corresponds to the JSON schema field "stats".
+	Stats []DockerStat `json:"stats"`
+}
+
+type DockerVolume struct {
+	// Driver corresponds to the JSON schema field "driver".
+	Driver string `json:"driver"`
+
+	// Mountpoint corresponds to the JSON schema field "mountpoint".
+	Mountpoint string `json:"mountpoint"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Project corresponds to the JSON schema field "project".
+	Project *string `json:"project,omitempty"`
+}
+
 type FileEntry struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind FileEntryKind `json:"kind"`
@@ -431,6 +625,76 @@ type FilesReadResult struct {
 
 	// Only the start of the file is in content.
 	Truncated bool `json:"truncated"`
+}
+
+type FirewallRule struct {
+	// ALLOW IN, DENY IN, LIMIT IN, REJECT IN, or with OUT.
+	Action string `json:"action"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// Number corresponds to the JSON schema field "number".
+	Number int `json:"number"`
+
+	// It lets SSH in; deleting the last such rule is refused.
+	Ssh *bool `json:"ssh,omitempty"`
+
+	// To corresponds to the JSON schema field "to".
+	To string `json:"to"`
+
+	// V6 corresponds to the JSON schema field "v6".
+	V6 bool `json:"v6"`
+}
+
+type FirewallRuleAddParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action FirewallRuleAddParamsAction `json:"action"`
+
+	// Only from this address or CIDR; absent for anywhere.
+	From *string `json:"from,omitempty"`
+
+	// Port corresponds to the JSON schema field "port".
+	Port int `json:"port"`
+
+	// Proto corresponds to the JSON schema field "proto".
+	Proto FirewallRuleAddParamsProto `json:"proto"`
+}
+
+type FirewallRuleAddParamsAction string
+
+const FirewallRuleAddParamsActionAllow FirewallRuleAddParamsAction = "allow"
+const FirewallRuleAddParamsActionDeny FirewallRuleAddParamsAction = "deny"
+const FirewallRuleAddParamsActionLimit FirewallRuleAddParamsAction = "limit"
+
+type FirewallRuleAddParamsProto string
+
+const FirewallRuleAddParamsProtoAny FirewallRuleAddParamsProto = "any"
+const FirewallRuleAddParamsProtoTcp FirewallRuleAddParamsProto = "tcp"
+const FirewallRuleAddParamsProtoUdp FirewallRuleAddParamsProto = "udp"
+
+type FirewallRuleDeleteParams struct {
+	// Number corresponds to the JSON schema field "number".
+	Number int `json:"number"`
+}
+
+type FirewallRulesChangeResult struct {
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []FirewallRule `json:"rules"`
+}
+
+type FirewallRulesResult struct {
+	// Active corresponds to the JSON schema field "active".
+	Active bool `json:"active"`
+
+	// Installed corresponds to the JSON schema field "installed".
+	Installed bool `json:"installed"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []FirewallRule `json:"rules"`
+
+	// SshPorts corresponds to the JSON schema field "sshPorts".
+	SshPorts []int `json:"sshPorts"`
 }
 
 type GitAccessParams struct {
@@ -647,6 +911,20 @@ type JobUndoResult struct {
 	Job Job `json:"job"`
 }
 
+type JournalEntry struct {
+	// Message corresponds to the JSON schema field "message".
+	Message string `json:"message"`
+
+	// 0 emergency to 7 debug.
+	Priority int `json:"priority"`
+
+	// RFC 3339, UTC.
+	Time string `json:"time"`
+
+	// The systemd unit, or the program's name when it has none.
+	Unit string `json:"unit"`
+}
+
 type ListeningPort struct {
 	// Address corresponds to the JSON schema field "address".
 	Address string `json:"address"`
@@ -656,6 +934,88 @@ type ListeningPort struct {
 
 	// The program's name, "" when unknown.
 	Program string `json:"program"`
+}
+
+type LogFile struct {
+	// Group corresponds to the JSON schema field "group".
+	Group LogFileGroup `json:"group"`
+
+	// RFC 3339.
+	Modified string `json:"modified"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
+type LogFileGroup string
+
+const LogFileGroupNginx LogFileGroup = "nginx"
+const LogFileGroupOther LogFileGroup = "other"
+const LogFileGroupPm2 LogFileGroup = "pm2"
+const LogFileGroupSystem LogFileGroup = "system"
+
+type LogsFileParams struct {
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type LogsFileResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// The file is bigger than what was read (the newest 2 MB).
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+type LogsFilesResult struct {
+	// Files corresponds to the JSON schema field "files".
+	Files []LogFile `json:"files"`
+}
+
+type LogsJournalParams struct {
+	// A cursor from an earlier answer: only newer lines, for following.
+	After *string `json:"after,omitempty"`
+
+	// Lines corresponds to the JSON schema field "lines".
+	Lines int `json:"lines"`
+
+	// Only this severity and worse: 3 is errors, 4 warnings, 6 info.
+	Priority *int `json:"priority,omitempty"`
+
+	// Since corresponds to the JSON schema field "since".
+	Since *LogsJournalParamsSince `json:"since,omitempty"`
+
+	// Only this unit's lines (nginx or nginx.service).
+	Unit *string `json:"unit,omitempty"`
+}
+
+type LogsJournalParamsSince string
+
+const LogsJournalParamsSinceA15M LogsJournalParamsSince = "15m"
+const LogsJournalParamsSinceA1H LogsJournalParamsSince = "1h"
+const LogsJournalParamsSinceA24H LogsJournalParamsSince = "24h"
+const LogsJournalParamsSinceA6H LogsJournalParamsSince = "6h"
+const LogsJournalParamsSinceA7D LogsJournalParamsSince = "7d"
+const LogsJournalParamsSinceBoot LogsJournalParamsSince = "boot"
+
+type LogsJournalResult struct {
+	// Pass as after to get only what came next.
+	Cursor *string `json:"cursor,omitempty"`
+
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []JournalEntry `json:"entries"`
 }
 
 // An app on this server the panel didn't deploy, shown read-only.
@@ -868,12 +1228,14 @@ const RecipeInputTypeBranch RecipeInputType = "branch"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
+const RecipeInputTypeEmail RecipeInputType = "email"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
 const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
 const RecipeInputTypeLogin RecipeInputType = "login"
 const RecipeInputTypePassword RecipeInputType = "password"
+const RecipeInputTypePerson RecipeInputType = "person"
 const RecipeInputTypePort RecipeInputType = "port"
 const RecipeInputTypeRepo RecipeInputType = "repo"
 const RecipeInputTypeSecret RecipeInputType = "secret"
@@ -1103,6 +1465,98 @@ type SecuritySshSource struct {
 	Count int `json:"count"`
 }
 
+type ServiceUnit struct {
+	// active, inactive, failed, activating, deactivating, reloading.
+	Active string `json:"active"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description string `json:"description"`
+
+	// The unit file's state: enabled, disabled, static, masked, indirect, generated,
+	// alias, or empty.
+	Enabled string `json:"enabled"`
+
+	// none: any admin may control it. confirm: stopping, restarting, reloading or
+	// disabling it needs the password within 5 minutes and the name typed (SSH,
+	// D-Bus, systemd's own). locked: the panel runs on it, so it is controlled from
+	// Settings or panelctl only.
+	Guard ServiceUnitGuard `json:"guard"`
+
+	// loaded, not-found, masked, or not-loaded for an installed unit nothing has
+	// started.
+	Load string `json:"load"`
+
+	// The unit, like nginx.service.
+	Name string `json:"name"`
+
+	// running, exited, dead, failed...
+	Sub string `json:"sub"`
+}
+
+type ServiceUnitGuard string
+
+const ServiceUnitGuardConfirm ServiceUnitGuard = "confirm"
+const ServiceUnitGuardLocked ServiceUnitGuard = "locked"
+const ServiceUnitGuardNone ServiceUnitGuard = "none"
+
+type ServicesControlParams struct {
+	// Action corresponds to the JSON schema field "action".
+	Action ServicesControlParamsAction `json:"action"`
+
+	// The unit's name without .service, typed, for a confirm-guarded unit.
+	Confirm *string `json:"confirm,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type ServicesControlParamsAction string
+
+const ServicesControlParamsActionDisable ServicesControlParamsAction = "disable"
+const ServicesControlParamsActionEnable ServicesControlParamsAction = "enable"
+const ServicesControlParamsActionReload ServicesControlParamsAction = "reload"
+const ServicesControlParamsActionRestart ServicesControlParamsAction = "restart"
+const ServicesControlParamsActionStart ServicesControlParamsAction = "start"
+const ServicesControlParamsActionStop ServicesControlParamsAction = "stop"
+
+type ServicesControlResult struct {
+	// Unit corresponds to the JSON schema field "unit".
+	Unit ServiceUnit `json:"unit"`
+}
+
+type ServicesGetParams struct {
+	// Journal lines to return; 100 by default.
+	Lines *int `json:"lines,omitempty"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type ServicesGetResult struct {
+	// The unit file.
+	FragmentPath *string `json:"fragmentPath,omitempty"`
+
+	// The newest journal lines for the unit.
+	Journal string `json:"journal"`
+
+	// MainPid corresponds to the JSON schema field "mainPid".
+	MainPid *int `json:"mainPid,omitempty"`
+
+	// MemoryBytes corresponds to the JSON schema field "memoryBytes".
+	MemoryBytes *int `json:"memoryBytes,omitempty"`
+
+	// When it last entered its current active state, as systemd prints it.
+	Since *string `json:"since,omitempty"`
+
+	// Unit corresponds to the JSON schema field "unit".
+	Unit ServiceUnit `json:"unit"`
+}
+
+type ServicesListResult struct {
+	// Units corresponds to the JSON schema field "units".
+	Units []ServiceUnit `json:"units"`
+}
+
 type SiteCertificate struct {
 	// ExpiresAt corresponds to the JSON schema field "expiresAt".
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -1239,4 +1693,95 @@ type SystemPortsResult struct {
 type SystemRebootResult struct {
 	// The restart starts this many seconds after the answer.
 	DelaySeconds int `json:"delaySeconds"`
+}
+
+type SystemSchedulesResult struct {
+	// Cron corresponds to the JSON schema field "cron".
+	Cron []CronJob `json:"cron"`
+
+	// Timers corresponds to the JSON schema field "timers".
+	Timers []SystemTimer `json:"timers"`
+}
+
+type SystemTimer struct {
+	// The service it starts.
+	Activates string `json:"activates"`
+
+	// RFC 3339; absent when it never ran.
+	Last *string `json:"last,omitempty"`
+
+	// RFC 3339; absent when it won't run again.
+	Next *string `json:"next,omitempty"`
+
+	// Unit corresponds to the JSON schema field "unit".
+	Unit string `json:"unit"`
+}
+
+type ToolExample struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// What corresponds to the JSON schema field "what".
+	What string `json:"what"`
+}
+
+type ToolInfo struct {
+	// About corresponds to the JSON schema field "about".
+	About string `json:"about"`
+
+	// The version apt would install now; empty when the package lists don't have it.
+	Candidate string `json:"candidate"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// Examples corresponds to the JSON schema field "examples".
+	Examples []ToolExample `json:"examples"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Installed corresponds to the JSON schema field "installed".
+	Installed bool `json:"installed"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Package corresponds to the JSON schema field "package".
+	Package string `json:"package"`
+
+	// Where the command is; empty when it isn't on PATH.
+	Path string `json:"path"`
+
+	// Purpose corresponds to the JSON schema field "purpose".
+	Purpose string `json:"purpose"`
+
+	// The recipe that installs the tool's official release, for tools whose
+	// distribution version is too old (neovim-release); empty when there is none.
+	Release string `json:"release"`
+
+	// The recipe that sets this tool up for an account (git-config); empty when it
+	// has none.
+	Settings string `json:"settings"`
+
+	// apt: from the distribution's package; release: the official release the panel
+	// installed (it comes first on PATH); manual: on PATH but no package owns it;
+	// snap: a snap; none: not installed.
+	Source ToolInfoSource `json:"source"`
+
+	// The installed package's version; empty when not from apt.
+	Version string `json:"version"`
+}
+
+type ToolInfoSource string
+
+const ToolInfoSourceApt ToolInfoSource = "apt"
+const ToolInfoSourceManual ToolInfoSource = "manual"
+const ToolInfoSourceNone ToolInfoSource = "none"
+const ToolInfoSourceRelease ToolInfoSource = "release"
+const ToolInfoSourceSnap ToolInfoSource = "snap"
+
+type ToolsListResult struct {
+	// Tools corresponds to the JSON schema field "tools".
+	Tools []ToolInfo `json:"tools"`
 }
