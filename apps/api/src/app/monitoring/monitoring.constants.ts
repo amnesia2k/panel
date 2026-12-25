@@ -5,7 +5,7 @@
 export const LIVE_SAMPLE_INTERVAL_MS = 2_000;
 export const IDLE_SAMPLE_INTERVAL_MS = 60_000;
 
-/** One history point per minute (Phase 2 keeps 24 h at this resolution). */
+/** One history point per minute, kept 24 h (ROLLUP_TIERS keep longer, coarser copies). */
 export const HISTORY_INTERVAL_MS = 60_000;
 export const HISTORY_RETENTION_MS = 24 * 60 * 60_000;
 
@@ -38,11 +38,51 @@ export const HISTORY_METRICS = [
 ] as const;
 export type HistoryMetric = (typeof HISTORY_METRICS)[number];
 
-/** Ranges the history endpoint serves, newest first. */
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Coarser copies of the minute points (Phase 6), so a month of history
+ * stays small: 24 h of minutes, 7 days of 5-minute averages, 30 days of
+ * hourly ones. Each tier is averaged from the one before it, which still
+ * holds the whole bucket when the roll-up runs.
+ */
+export const ROLLUP_TIERS = [
+  {
+    resolutionMs: 5 * 60_000,
+    sourceResolutionMs: HISTORY_INTERVAL_MS,
+    sourceRetentionMs: HISTORY_RETENTION_MS,
+    retentionMs: 7 * DAY_MS,
+  },
+  {
+    resolutionMs: HOUR_MS,
+    sourceResolutionMs: 5 * 60_000,
+    sourceRetentionMs: 7 * DAY_MS,
+    retentionMs: 30 * DAY_MS,
+  },
+] as const;
+export type RollupTier = (typeof ROLLUP_TIERS)[number];
+
+/** How often the roll-up runs; the same cadence as the minute prune. */
+export const ROLLUP_INTERVAL_MS = 10 * 60_000;
+
+/**
+ * After the first run, each roll-up re-averages this many of its newest
+ * buckets: enough to cover a bucket that was still open last time, cheap
+ * because INSERT OR REPLACE overwrites the same rows.
+ */
+export const ROLLUP_LOOKBACK_BUCKETS = 3;
+
+/**
+ * Ranges the history endpoint serves, shortest first: how far back each
+ * reaches and which resolution it reads (one chart is ~300-1,400 points).
+ */
 export const HISTORY_RANGES = {
-  '1h': 60 * 60_000,
-  '6h': 6 * 60 * 60_000,
-  '24h': 24 * 60 * 60_000,
+  '1h': { spanMs: HOUR_MS, resolutionMs: HISTORY_INTERVAL_MS },
+  '6h': { spanMs: 6 * HOUR_MS, resolutionMs: HISTORY_INTERVAL_MS },
+  '24h': { spanMs: DAY_MS, resolutionMs: HISTORY_INTERVAL_MS },
+  '7d': { spanMs: 7 * DAY_MS, resolutionMs: 5 * 60_000 },
+  '30d': { spanMs: 30 * DAY_MS, resolutionMs: HOUR_MS },
 } as const;
 export type HistoryRange = keyof typeof HISTORY_RANGES;
 export const HISTORY_RANGE_NAMES = Object.keys(

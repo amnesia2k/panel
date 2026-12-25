@@ -57,6 +57,7 @@ const (
 	MethodToolsList          = "tools.list"
 	MethodToolsConfigGet     = "tools.configGet"
 	MethodToolsConfigSet     = "tools.configSet"
+	MethodAlertsFacts        = "alerts.facts"
 )
 
 // Role is the minimum role needed to call a method.
@@ -131,4 +132,5 @@ var Methods = map[string]MethodMeta{
 	MethodToolsList:          {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodToolsConfigGet:     {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodToolsConfigSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAlertsFacts:        {Role: RolePublic, Destructive: false, Setup: false},
 }

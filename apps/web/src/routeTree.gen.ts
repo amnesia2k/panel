@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppDockerRouteImport } from './routes/_app/docker'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppFirewallRouteImport } from './routes/_app/firewall'
@@ -54,6 +55,11 @@ const GuestRoute = GuestRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAlertsRoute = AppAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDockerRoute = AppDockerRouteImport.update({
@@ -209,6 +215,7 @@ const AppToolsSettingsToolIdRoute = AppToolsSettingsToolIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/alerts': typeof AppAlertsRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -242,6 +249,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
+  '/alerts': typeof AppAlertsRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
+  '/_app/alerts': typeof AppAlertsRoute
   '/_app/docker': typeof AppDockerRoute
   '/_app/files': typeof AppFilesRoute
   '/_app/firewall': typeof AppFirewallRoute
@@ -313,6 +322,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/alerts'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -346,6 +356,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/alerts'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -380,6 +391,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/_guest'
+    | '/_app/alerts'
     | '/_app/docker'
     | '/_app/files'
     | '/_app/firewall'
@@ -440,6 +452,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/alerts': {
+      id: '/_app/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof AppAlertsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/docker': {
@@ -656,6 +675,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAlertsRoute: typeof AppAlertsRoute
   AppDockerRoute: typeof AppDockerRoute
   AppFilesRoute: typeof AppFilesRoute
   AppFirewallRoute: typeof AppFirewallRoute
@@ -688,6 +708,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAlertsRoute: AppAlertsRoute,
   AppDockerRoute: AppDockerRoute,
   AppFilesRoute: AppFilesRoute,
   AppFirewallRoute: AppFirewallRoute,

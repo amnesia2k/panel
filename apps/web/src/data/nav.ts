@@ -1,10 +1,10 @@
-import { Boxes, FileText, Gauge, Globe, Rocket, Server, Settings, Shield, Wand2, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Boxes, FileText, Gauge, Globe, Rocket, Server, Settings, Shield, Wand2, Wrench, type LucideIcon } from "lucide-react";
 
 /** One sidebar entry. Items without `to` are on the roadmap and shown as "soon". */
 export interface NavItem {
   label: string;
   icon: LucideIcon;
-  to?: "/" | "/setup" | "/tools" | "/apps" | "/sites" | "/services" | "/docker" | "/logs" | "/firewall" | "/settings";
+  to?: "/" | "/setup" | "/tools" | "/apps" | "/sites" | "/services" | "/docker" | "/logs" | "/firewall" | "/settings" | "/alerts";
   /** Roadmap phase where the page arrives (TODO.md). */
   phase?: number;
 }
@@ -33,6 +33,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       { label: "Docker", icon: Boxes, to: "/docker" },
       { label: "Logs", icon: FileText, to: "/logs" },
       { label: "Firewall", icon: Shield, to: "/firewall" },
+      { label: "Alerts", icon: Bell, to: "/alerts" },
     ],
   },
   { label: "Panel", items: [{ label: "Settings", icon: Settings, to: "/settings" }] },
