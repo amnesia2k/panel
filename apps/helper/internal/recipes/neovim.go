@@ -26,6 +26,7 @@ const (
 
 	nvimRoot = "/opt/nvim"
 	nvimLink = "/usr/local/bin/nvim"
+	lnBin    = "/usr/bin/ln"
 	// nvimMarker records which release Panel unpacked, so a later plan
 	// knows the folder is its own and which version it holds.
 	nvimMarker = nvimRoot + "/PANEL_VERSION"
@@ -155,7 +156,10 @@ func (a *Applier) applyNvim(ctx context.Context, c Change, out io.Writer) (Undo,
 	}
 	if c.Target != "" {
 		_, _ = fmt.Fprintf(out, "Linking %s to %s/bin/nvim\n", c.Target, nvimRoot)
-		if err := a.Exec.Symlink(nvimRoot+"/bin/nvim", c.Target); err != nil {
+		// ln in its own unit, like apt: /usr is read-only inside the helper's
+		// sandbox (ProtectSystem=yes), so the helper can't make this link
+		// itself (0.6.1 failed here).
+		if err := a.Exec.Run(ctx, []string{lnBin, "-s", "--no-target-directory", "--", nvimRoot + "/bin/nvim", c.Target}, out); err != nil {
 			return undo, err
 		}
 	}
@@ -167,7 +171,8 @@ func (a *Applier) revertNvim(ctx context.Context, u Undo, out io.Writer) error {
 		return fmt.Errorf("refusing to remove %q", u.Target)
 	}
 	if u.Target != "" {
-		if err := a.Exec.RemoveFile(u.Target); err != nil {
+		// rm -f in its own unit, for the same reason as ln above.
+		if err := a.Exec.Run(ctx, []string{rmBin, "-f", "--", u.Target}, out); err != nil {
 			return err
 		}
 	}

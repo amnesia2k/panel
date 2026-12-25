@@ -53,6 +53,19 @@ func TestNvimInstallDownloadsLinksAndUndoes(t *testing.T) {
 	if undo.Kind != undoNvimRemove || undo.Target != nvimLink || undo.Path != nvimRoot {
 		t.Fatalf("undo %+v", undo)
 	}
+	// /usr is read-only inside the helper's sandbox: the link is made by ln
+	// in its own unit, never by the helper itself.
+	ln := []string{lnBin, "-s", "--no-target-directory", "--", nvimRoot + "/bin/nvim", nvimLink}
+	if !slices.ContainsFunc(rec.argv, func(a []string) bool { return slices.Equal(a, ln) }) {
+		t.Errorf("no ln command in %v", rec.argv)
+	}
+	rec.argv = nil
+	if err := a.Revert(context.Background(), undo, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rec.argv, func(a []string) bool { return slices.Equal(a, []string{rmBin, "-f", "--", nvimLink}) }) {
+		t.Errorf("undo didn't remove the link with rm: %v", rec.argv)
+	}
 }
 
 func TestNvimInstallLeavesAnotherNvimAlone(t *testing.T) {
