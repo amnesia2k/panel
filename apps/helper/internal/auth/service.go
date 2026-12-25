@@ -229,7 +229,10 @@ func (s *Service) reauth(ctx context.Context, c rpc.Caller, p protocol.AuthReaut
 			s.Limiter.Fail(c.User)
 			event.Detail = "bad credentials"
 			s.Audit.Record(event)
-			return protocol.AuthReauthResult{}, rpc.Errorf(protocol.RpcErrorCodeUnauthenticated, "Wrong password.")
+			// bad_request, not unauthenticated: the API turns unauthenticated
+			// into "logged out", so a typo in the password dialog ended the
+			// session. The session is fine; only this password was wrong.
+			return protocol.AuthReauthResult{}, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "Wrong password.")
 		}
 		return protocol.AuthReauthResult{}, err
 	}

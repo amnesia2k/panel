@@ -329,7 +329,7 @@ func TestReauthRefreshesLastAuth(t *testing.T) {
 	res, _ := f.svc.login(ctx, rpc.Caller{}, params("alice", "a-pass"))
 	f.clock.advance(10 * time.Minute)
 	caller, _ := f.svc.Tickets.Authorize(ctx, res.Ticket)
-	if _, err := f.svc.reauth(ctx, caller, protocol.AuthReauthParams{Password: "nope"}); code(t, err) != protocol.RpcErrorCodeUnauthenticated {
+	if _, err := f.svc.reauth(ctx, caller, protocol.AuthReauthParams{Password: "nope"}); code(t, err) != protocol.RpcErrorCodeBadRequest {
 		t.Fatalf("wrong password: %v", err)
 	}
 	out, err := f.svc.reauth(ctx, caller, protocol.AuthReauthParams{Password: "a-pass"})
