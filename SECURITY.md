@@ -14,7 +14,16 @@ Highest priority:
 
 - `apps/helper`: anything that lets a caller run code or read/write files as root beyond the declared method list, bypass the SO_PEERCRED check, or skip ticket/role checks.
 - `installer`: anything that changes or restarts software the installer did not add.
-- Authentication: login bypass, session fixation, CSRF, brute-force protection bypass.
+- Authentication: login bypass, session fixation, CSRF, brute-force protection bypass, skipping two-step login, re-authentication or the IP allowlist.
+- Secrets (passwords, `.env` values, alert channel tokens, TOTP secrets) reaching a response, a log line or the audit log.
+- Files and processes run as a user: the code editor, tool config editor and language servers must act as the folder's or account's owner, never root, and never outside the folder.
+- Updates: anything that installs a release whose signature doesn't check out.
+
+Out of scope: what the server's owner can already do as root over SSH, attacks that need the `panel` service account or root already, denial of service by an admin, and bugs in the software Panel installs (report those upstream).
+
+Only the latest release gets fixes; Settings › Updates (or `panelctl update`) moves a server to it with a signature check and automatic rollback.
+
+Reviewers: the design, trust boundaries and where to look first are in [docs/security-review-scope.md](docs/security-review-scope.md).
 
 ## Root login
 
