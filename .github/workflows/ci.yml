@@ -1,9 +1,12 @@
 name: CI
 
+# Markdown alone (README, TODO, plans, guides) builds and tests nothing.
 on:
   push:
     branches: [master]
+    paths-ignore: ["**/*.md"]
   pull_request:
+    paths-ignore: ["**/*.md"]
 
 permissions:
   contents: read

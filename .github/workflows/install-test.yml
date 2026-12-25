@@ -19,6 +19,8 @@ on:
       - packages/**
       - bun.lock
       - .github/workflows/install-test.yml
+      # A README inside apps/ or installer/ changes no installed file.
+      - "!**/*.md"
   pull_request:
     paths:
       - installer/**
@@ -26,6 +28,8 @@ on:
       - packages/**
       - bun.lock
       - .github/workflows/install-test.yml
+      # A README inside apps/ or installer/ changes no installed file.
+      - "!**/*.md"
   workflow_dispatch:
 
 permissions:
