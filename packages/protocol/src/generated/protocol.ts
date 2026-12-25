@@ -18,6 +18,7 @@ export interface RpcError {
     | "forbidden"
     | "reauth_required"
     | "claim_required"
+    | "totp_required"
     | "rate_limited"
     | "not_found"
     | "conflict"
@@ -194,6 +195,10 @@ export interface AuthLoginParams {
    * One-time token printed by the installer. Required until the panel has been claimed.
    */
   claimToken?: string;
+  /**
+   * The 6-digit code from the user's authenticator app, or one of their recovery codes. Required once two-step login is on; without it the login fails with totp_required.
+   */
+  totpCode?: string;
 }
 
 export interface AuthLoginResult {
@@ -1465,6 +1470,144 @@ export interface ToolsConfigSetResult {
   backup?: string;
 }
 
+export interface AuthRevokeParams {
+  /**
+   * The ticket of the session to end. The caller's own, another of the caller's, or anyone's for an admin.
+   */
+  ticket: string;
+}
+
+export interface AuthRevokeResult {
+  /**
+   * False when the ticket had already ended.
+   */
+  revoked: boolean;
+}
+
+export interface AuditListParams {
+  limit?: number;
+  offset?: number;
+  /**
+   * Only events whose action starts with this ("login", "recipe.").
+   */
+  action?: string;
+  user?: string;
+  ok?: boolean;
+}
+
+export interface AuditEvent {
+  time: string;
+  action: string;
+  user?: string;
+  remoteIp?: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface AuditListResult {
+  /**
+   * Newest first.
+   */
+  events: AuditEvent[];
+  /**
+   * How many events match, within what was read.
+   */
+  total: number;
+  /**
+   * The log is larger than what one read covers (its newest part); older events are only in the file.
+   */
+  truncated: boolean;
+}
+
+export interface AccountPasswordChangeParams {
+  currentPassword: string;
+  /**
+   * 10 to 128 characters, no control characters (what the admin-user recipe allows).
+   */
+  newPassword: string;
+}
+
+export interface AccountPasswordSetParams {
+  user: string;
+  /**
+   * 10 to 128 characters, no control characters (what the admin-user recipe allows).
+   */
+  newPassword: string;
+}
+
+export interface AccountPasswordResult {
+  changed: boolean;
+  /**
+   * Other panel sessions of that account the helper ended.
+   */
+  loggedOut: number;
+}
+
+export interface AccessAllowlistSetParams {
+  /**
+   * IPs or CIDRs. Empty lets every address in.
+   *
+   * @maxItems 64
+   */
+  entries: string[];
+  /**
+   * The caller's IP as the API sees it; a list that leaves it out is refused.
+   */
+  remoteIp: string;
+}
+
+export interface AccessAllowlistSetResult {
+  entries: string[];
+}
+
+export interface TotpStatusParams {}
+
+export interface TotpStatusResult {
+  enabled: boolean;
+  enabledAt?: string;
+  recoveryCodesLeft: number;
+}
+
+export interface TotpEnrollStartParams {}
+
+export interface TotpEnrollStartResult {
+  /**
+   * Base32, for typing into an app by hand.
+   */
+  secret: string;
+  /**
+   * otpauth:// URI the QR code carries.
+   */
+  uri: string;
+}
+
+export interface TotpEnrollConfirmParams {
+  code: string;
+}
+
+export interface TotpEnrollConfirmResult {
+  /**
+   * Shown once; only their hashes are kept.
+   */
+  recoveryCodes: string[];
+}
+
+export interface TotpDisableParams {
+  password: string;
+  code: string;
+}
+
+export interface TotpDisableResult {
+  /**
+   * False when two-step login wasn't on.
+   */
+  disabled: boolean;
+}
+
+export interface TotpResetParams {
+  user: string;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -1521,6 +1664,16 @@ export interface RpcMethods {
   "tools.list": { params: ToolsListParams; result: ToolsListResult };
   "tools.configGet": { params: ToolsConfigGetParams; result: ToolsConfigGetResult };
   "tools.configSet": { params: ToolsConfigSetParams; result: ToolsConfigSetResult };
+  "auth.revoke": { params: AuthRevokeParams; result: AuthRevokeResult };
+  "audit.list": { params: AuditListParams; result: AuditListResult };
+  "account.passwordChange": { params: AccountPasswordChangeParams; result: AccountPasswordResult };
+  "account.passwordSet": { params: AccountPasswordSetParams; result: AccountPasswordResult };
+  "access.allowlistSet": { params: AccessAllowlistSetParams; result: AccessAllowlistSetResult };
+  "totp.status": { params: TotpStatusParams; result: TotpStatusResult };
+  "totp.enrollStart": { params: TotpEnrollStartParams; result: TotpEnrollStartResult };
+  "totp.enrollConfirm": { params: TotpEnrollConfirmParams; result: TotpEnrollConfirmResult };
+  "totp.disable": { params: TotpDisableParams; result: TotpDisableResult };
+  "totp.reset": { params: TotpResetParams; result: TotpDisableResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -1579,4 +1732,14 @@ export const METHODS = {
   "tools.list": { role: "viewer", destructive: false, setup: false },
   "tools.configGet": { role: "admin", destructive: false, setup: false },
   "tools.configSet": { role: "admin", destructive: true, setup: false },
+  "auth.revoke": { role: "viewer", destructive: false, setup: false },
+  "audit.list": { role: "admin", destructive: false, setup: false },
+  "account.passwordChange": { role: "viewer", destructive: false, setup: false },
+  "account.passwordSet": { role: "admin", destructive: true, setup: false },
+  "access.allowlistSet": { role: "admin", destructive: true, setup: false },
+  "totp.status": { role: "viewer", destructive: false, setup: false },
+  "totp.enrollStart": { role: "viewer", destructive: true, setup: false },
+  "totp.enrollConfirm": { role: "viewer", destructive: false, setup: false },
+  "totp.disable": { role: "viewer", destructive: false, setup: false },
+  "totp.reset": { role: "admin", destructive: true, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

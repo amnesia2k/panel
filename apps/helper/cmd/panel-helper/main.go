@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"panel/helper/internal/config"
 	"panel/helper/internal/execx"
 	"panel/helper/internal/jobs"
+	"panel/helper/internal/ops/access"
 	"panel/helper/internal/ops/apps"
 	"panel/helper/internal/ops/docker"
 	"panel/helper/internal/ops/files"
@@ -37,7 +39,11 @@ import (
 	"panel/helper/internal/ops/update"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
+	"panel/helper/internal/totp"
 )
+
+// chpasswdPath sets passwords from "user:password" lines on stdin.
+const chpasswdPath = "/usr/sbin/chpasswd" // #nosec G101 -- a command path, not a credential
 
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
@@ -120,6 +126,15 @@ func run() error {
 		AllowRoot:   cfg.Auth.AllowRoot,
 		AdminGroups: cfg.Auth.AdminGroups,
 		IsRoot:      auth.IsRootUser,
+		TOTP:        &totp.Store{Dir: filepath.Join(*stateDir, "totp")},
+		Issuer:      totpIssuer(),
+		IsPerson:    auth.IsPersonAccount,
+		// In a transient unit like the recipes' chpasswd: the helper's own
+		// sandbox is not where /etc/shadow should be written from.
+		SetPassword: func(ctx context.Context, user, password string) error {
+			exec := recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: "password"}
+			return exec.RunInput(ctx, []string{chpasswdPath}, []byte(user+":"+password+"\n"), io.Discard)
+		},
 	}
 	authService.Register(srv)
 	recipeService, err := recipe.New(recipes.SystemProber{
@@ -192,6 +207,8 @@ func run() error {
 			return recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: name}
 		},
 	}).Register(srv)
+	(&audit.Viewer{Path: filepath.Join(*stateDir, "audit.log")}).Register(srv)
+	(&access.Service{ConfigPath: *configPath, Record: auditLog.Record}).Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}
@@ -203,6 +220,15 @@ func run() error {
 	_ = os.Remove(*socketPath)
 	log.Info("panel-helper stopped")
 	return err
+}
+
+// totpIssuer names this server in authenticator apps, so codes for two
+// panels don't look the same on one phone.
+func totpIssuer() string {
+	if host, err := os.Hostname(); err == nil && host != "" {
+		return "Panel (" + host + ")"
+	}
+	return "Panel"
 }
 
 // listen creates the socket with mode 0660 and group gid, so only root and

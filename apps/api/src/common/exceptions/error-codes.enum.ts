@@ -23,6 +23,12 @@ export enum ErrorCodes {
   CSRF_REJECTED = 1008,
   /** The client IP is not in access.ip_allowlist. */
   IP_NOT_ALLOWED = 1009,
+  /**
+   * The password was right and the account has two-step login: show the
+   * code field and send the login again with totpCode (also sent when the
+   * code was wrong; the message says which).
+   */
+  TOTP_REQUIRED = 1010,
 
   // ─── 2xxx Validation ─────────────────────────────────────
   VALIDATION_ERROR = 2001,

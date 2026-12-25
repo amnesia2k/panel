@@ -10,11 +10,13 @@ import (
 	"net/netip"
 	"os/user"
 	"regexp"
+	"sync"
 	"time"
 
 	"panel/helper/internal/audit"
 	"panel/helper/internal/protocol"
 	"panel/helper/internal/rpc"
+	"panel/helper/internal/totp"
 )
 
 // usernamePattern follows Debian's default NAME_REGEX (plus a trailing $ for
@@ -36,6 +38,20 @@ type Service struct {
 	AdminGroups []string
 	// IsRoot reports whether a username maps to uid 0. Swappable in tests.
 	IsRoot func(username string) bool
+	// TOTP keeps two-step login records; nil turns two-step login off.
+	TOTP *totp.Store
+	// Issuer names this server in authenticator apps ("Panel (web-1)").
+	Issuer string
+	// SetPassword runs chpasswd for user, the password on stdin.
+	SetPassword func(ctx context.Context, user, password string) error
+	// IsPerson reports whether user is a person's account (UID 1000-59999),
+	// the only kind whose password the panel changes.
+	IsPerson func(username string) bool
+	// Now is the clock for TOTP codes; nil means time.Now.
+	Now func() time.Time
+
+	pendingMu sync.Mutex
+	pending   map[string]pendingEnrolment
 }
 
 // IsRootUser looks the user up in the system database.
@@ -51,6 +67,21 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodAuthLogout, s.logout)
 	rpc.Register(srv, protocol.MethodAuthReauth, s.reauth)
 	rpc.Register(srv, protocol.MethodAuthSession, s.session)
+	rpc.Register(srv, protocol.MethodAuthRevoke, s.revoke)
+	rpc.Register(srv, protocol.MethodAccountPasswordChange, s.passwordChange)
+	rpc.Register(srv, protocol.MethodAccountPasswordSet, s.passwordSet)
+	rpc.Register(srv, protocol.MethodTotpStatus, s.totpStatus)
+	rpc.Register(srv, protocol.MethodTotpEnrollStart, s.totpEnrollStart)
+	rpc.Register(srv, protocol.MethodTotpEnrollConfirm, s.totpEnrollConfirm)
+	rpc.Register(srv, protocol.MethodTotpDisable, s.totpDisable)
+	rpc.Register(srv, protocol.MethodTotpReset, s.totpReset)
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s *Service) status(context.Context, rpc.Caller, rpc.NoParams) (protocol.AuthStatusResult, error) {
@@ -107,6 +138,13 @@ func (s *Service) login(ctx context.Context, _ rpc.Caller, p protocol.AuthLoginP
 
 	if err := s.Passwords.Check(ctx, p.Username, p.Password, p.RemoteIp); err != nil {
 		return protocol.AuthLoginResult{}, s.passwordFailed(event, err)
+	}
+
+	// Root's setup session never has two-step login: root can't enrol.
+	if !setupOnly {
+		if err := s.checkSecondStep(p, event); err != nil {
+			return protocol.AuthLoginResult{}, err
+		}
 	}
 
 	groups, err := s.Groups(p.Username)
@@ -205,6 +243,21 @@ func (s *Service) reauth(ctx context.Context, c rpc.Caller, p protocol.AuthReaut
 	return protocol.AuthReauthResult{ReauthenticatedAt: at.UTC()}, nil
 }
 
+// revoke ends another session (Settings › Sessions). People may end their
+// own sessions; admins anyone's.
+func (s *Service) revoke(_ context.Context, c rpc.Caller, p protocol.AuthRevokeParams) (protocol.AuthRevokeResult, error) {
+	t, ok := s.Tickets.Get(p.Ticket)
+	if !ok {
+		return protocol.AuthRevokeResult{Revoked: false}, nil
+	}
+	if t.User != c.User && c.Role != protocol.RoleAdmin {
+		return protocol.AuthRevokeResult{}, rpc.Errorf(protocol.RpcErrorCodeForbidden, "Only an admin can end someone else's session.")
+	}
+	s.Tickets.Revoke(p.Ticket)
+	s.Audit.Record(audit.Event{Action: "session.revoke", User: c.User, OK: true, Detail: "session of " + t.User})
+	return protocol.AuthRevokeResult{Revoked: true}, nil
+}
+
 func (s *Service) session(_ context.Context, c rpc.Caller, _ rpc.NoParams) (protocol.AuthSessionResult, error) {
 	t, ok := s.Tickets.Get(c.Ticket)
 	if !ok {
@@ -224,6 +277,9 @@ func validateLogin(p protocol.AuthLoginParams) error {
 	}
 	if _, err := netip.ParseAddr(p.RemoteIp); err != nil {
 		return rpc.Errorf(protocol.RpcErrorCodeBadRequest, "remoteIp must be an IP address")
+	}
+	if p.TotpCode != nil && len(*p.TotpCode) > 32 {
+		return rpc.Errorf(protocol.RpcErrorCodeBadRequest, "totpCode is too long")
 	}
 	if p.ClaimToken != nil && len(*p.ClaimToken) > 128 {
 		return rpc.Errorf(protocol.RpcErrorCodeBadRequest, "claimToken is too long")

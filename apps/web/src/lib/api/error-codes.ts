@@ -11,6 +11,8 @@ export const API_ERROR_CODES = {
   loginNotAllowed: 1007,
   csrfRejected: 1008,
   ipNotAllowed: 1009,
+  /** The password was right; the account needs its two-step code (or the code was wrong). */
+  totpRequired: 1010,
   notFound: 3001,
   /** Clashes with the server's state (another job running, or the server changed since the preview). */
   conflict: 3003,

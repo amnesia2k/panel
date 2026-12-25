@@ -371,6 +371,76 @@
       "role": "admin",
       "destructive": true,
       "setup": false
+    },
+    "auth.revoke": {
+      "params": "AuthRevokeParams",
+      "result": "AuthRevokeResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "audit.list": {
+      "params": "AuditListParams",
+      "result": "AuditListResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "account.passwordChange": {
+      "params": "AccountPasswordChangeParams",
+      "result": "AccountPasswordResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "account.passwordSet": {
+      "params": "AccountPasswordSetParams",
+      "result": "AccountPasswordResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "access.allowlistSet": {
+      "params": "AccessAllowlistSetParams",
+      "result": "AccessAllowlistSetResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "totp.status": {
+      "params": "TotpStatusParams",
+      "result": "TotpStatusResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "totp.enrollStart": {
+      "params": "TotpEnrollStartParams",
+      "result": "TotpEnrollStartResult",
+      "role": "viewer",
+      "destructive": true,
+      "setup": false
+    },
+    "totp.enrollConfirm": {
+      "params": "TotpEnrollConfirmParams",
+      "result": "TotpEnrollConfirmResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "totp.disable": {
+      "params": "TotpDisableParams",
+      "result": "TotpDisableResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "totp.reset": {
+      "params": "TotpResetParams",
+      "result": "TotpDisableResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
     }
   }
 }
