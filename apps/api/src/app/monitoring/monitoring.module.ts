@@ -8,6 +8,7 @@ import { SYSTEM_SOURCE } from './providers/system-source.interface';
 import { METRICS_REPOSITORY } from './repositories/metrics.repository';
 import { SqliteMetricsRepository } from './repositories/sqlite-metrics.repository';
 import { MetricsHistoryService } from './services/metrics-history.service';
+import { MetricsRollupService } from './services/metrics-rollup.service';
 import { MetricsSamplerService } from './services/metrics-sampler.service';
 import { ProcReaderService } from './services/proc-reader.service';
 import { ProcessesService } from './services/processes.service';
@@ -32,10 +33,11 @@ import { SystemInfoService } from './services/system-info.service';
     ProcReaderService,
     MetricsSamplerService,
     MetricsHistoryService,
+    MetricsRollupService,
     ProcessesService,
     SystemInfoService,
     SshSecurityService,
   ],
-  exports: [MetricsSamplerService, ProcessesService],
+  exports: [MetricsSamplerService, ProcessesService, METRICS_REPOSITORY],
 })
 export class MonitoringModule {}

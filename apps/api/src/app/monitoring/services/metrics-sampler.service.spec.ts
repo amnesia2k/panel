@@ -86,6 +86,16 @@ class MemoryMetrics implements MetricsRepository {
     this.deletedBefore.push(before);
     return 0;
   }
+
+  rollUp(): void {}
+
+  findRollupsSince(): MetricPoint[] {
+    return [];
+  }
+
+  deleteRollupsBefore(): number {
+    return 0;
+  }
 }
 
 function setup() {
