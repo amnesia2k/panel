@@ -102,9 +102,7 @@ func (pl *planner) zshSetup(s Step) error {
 	if zshThemes[theme].Repo != "" {
 		want = append(want, theme)
 	}
-	for _, p := range slices.Sorted(slices.Values(plugins)) {
-		want = append(want, p)
-	}
+	want = append(want, slices.Sorted(slices.Values(plugins))...)
 	for _, key := range want {
 		comp, _ := zshComponentByKey(key)
 		dir := home + "/" + comp.Dir
