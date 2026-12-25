@@ -45,3 +45,10 @@ export const DEFAULT_CONFIG_PATH = '/etc/panel/config.toml';
 
 /** Request body cap (CODEBASE.md §7). Larger bodies only on upload routes. */
 export const BODY_LIMIT_BYTES = 500 * 1024;
+
+/**
+ * Body cap for saving a file from the editor (PUT /files/content): the
+ * helper saves files up to 1 MB, and JSON escaping makes the body bigger
+ * than the file (quotes, backslashes and tabs double).
+ */
+export const FILE_SAVE_BODY_LIMIT_BYTES = 3 * 1024 * 1024;

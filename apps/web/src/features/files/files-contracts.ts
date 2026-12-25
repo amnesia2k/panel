@@ -26,5 +26,7 @@ export const fileContentSchema = z.object({
   binary: z.boolean(),
   truncated: z.boolean(),
   content: z.string(),
+  /** Present for a whole text file: the version the editor saves over. */
+  sha256: z.string().optional(),
 });
 export type FileContent = z.infer<typeof fileContentSchema>;

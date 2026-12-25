@@ -11,6 +11,7 @@ const DEV_BASE = "/panel";
 const BASE_PLACEHOLDER = "/__PANEL_BASE__/";
 const DEV_PORT = 5173;
 const DEV_API = "http://127.0.0.1:8443";
+const MONACO_ESM = path.resolve(import.meta.dirname, "node_modules/monaco-editor/esm/vs").replaceAll("\\", "/");
 
 function devBaseHref(): Plugin {
   return {
@@ -23,7 +24,16 @@ function devBaseHref(): Plugin {
 export default defineConfig(({ command }) => ({
   base: command === "serve" ? `${DEV_BASE}/` : "./",
   plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss(), devBaseHref()],
-  resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
+  resolve: {
+    alias: [
+      { find: "@", replacement: path.resolve(import.meta.dirname, "src") },
+      // monaco-yaml's worker helper imports Monaco's editor worker by its
+      // old deep path, which Monaco 0.58's exports map no longer allows, and
+      // from a package bun installs apart from Monaco (a peer it can't see).
+      // Point every such import at the one Monaco this app ships.
+      { find: /^monaco-editor\/esm\/vs\/(.*)$/, replacement: `${MONACO_ESM}/$1` },
+    ],
+  },
   server: {
     port: DEV_PORT,
     proxy: { [`${DEV_BASE}/api`]: { target: DEV_API, ws: true } },

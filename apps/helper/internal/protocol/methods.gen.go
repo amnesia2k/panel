@@ -68,6 +68,12 @@ const (
 	MethodTotpDisable           = "totp.disable"
 	MethodTotpReset             = "totp.reset"
 	MethodAlertsFacts           = "alerts.facts"
+	MethodFilesWrite            = "files.write"
+	MethodFilesCreate           = "files.create"
+	MethodFilesRename           = "files.rename"
+	MethodFilesDelete           = "files.delete"
+	MethodFilesGit              = "files.git"
+	MethodFilesGitHead          = "files.gitHead"
 )
 
 // Role is the minimum role needed to call a method.
@@ -153,4 +159,10 @@ var Methods = map[string]MethodMeta{
 	MethodTotpDisable:           {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTotpReset:             {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodAlertsFacts:           {Role: RolePublic, Destructive: false, Setup: false},
+	MethodFilesWrite:            {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesCreate:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRename:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesDelete:           {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesGit:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesGitHead:          {Role: RoleAdmin, Destructive: false, Setup: false},
 }

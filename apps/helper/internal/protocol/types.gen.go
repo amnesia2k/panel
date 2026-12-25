@@ -719,6 +719,23 @@ type DockerVolume struct {
 	Project *string `json:"project,omitempty"`
 }
 
+type FileChange struct {
+	// Relative to dir.
+	Path string `json:"path"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status FileChangeStatus `json:"status"`
+}
+
+type FileChangeStatus string
+
+const FileChangeStatusAdded FileChangeStatus = "added"
+const FileChangeStatusConflicted FileChangeStatus = "conflicted"
+const FileChangeStatusDeleted FileChangeStatus = "deleted"
+const FileChangeStatusModified FileChangeStatus = "modified"
+const FileChangeStatusRenamed FileChangeStatus = "renamed"
+const FileChangeStatusUntracked FileChangeStatus = "untracked"
+
 type FileEntry struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind FileEntryKind `json:"kind"`
@@ -743,6 +760,84 @@ const FileEntryKindDir FileEntryKind = "dir"
 const FileEntryKindFile FileEntryKind = "file"
 const FileEntryKindLink FileEntryKind = "link"
 const FileEntryKindOther FileEntryKind = "other"
+
+type FilesCreateParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesCreateParamsKind `json:"kind"`
+
+	// A file inside dir, such as "src/main.ts".
+	Path string `json:"path"`
+}
+
+type FilesCreateParamsKind string
+
+const FilesCreateParamsKindDir FilesCreateParamsKind = "dir"
+const FilesCreateParamsKindFile FilesCreateParamsKind = "file"
+
+type FilesCreateResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// For a new file: the base for its first save.
+	Sha256 *string `json:"sha256,omitempty"`
+}
+
+type FilesDeleteParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// A file inside dir, such as "src/main.ts".
+	Path string `json:"path"`
+}
+
+type FilesDeleteResult struct {
+	// Where a deleted file was kept, root-only. Folders are deleted only when empty.
+	Backup *string `json:"backup,omitempty"`
+
+	// Deleted corresponds to the JSON schema field "deleted".
+	Deleted bool `json:"deleted"`
+}
+
+type FilesGitHeadParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// A file inside dir, such as "src/main.ts".
+	Path string `json:"path"`
+}
+
+type FilesGitHeadResult struct {
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// The file is in the last commit.
+	Exists bool `json:"exists"`
+}
+
+type FilesGitParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+}
+
+type FilesGitResult struct {
+	// The checked-out branch, or empty when detached.
+	Branch string `json:"branch"`
+
+	// Changes corresponds to the JSON schema field "changes".
+	Changes []FileChange `json:"changes"`
+
+	// Why git couldn't be asked (folder owned by root, git missing).
+	Note *string `json:"note,omitempty"`
+
+	// dir is inside a git checkout.
+	Repo bool `json:"repo"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated bool `json:"truncated"`
+}
 
 type FilesListParams struct {
 	// The app's folder, as the Apps page lists it.
@@ -790,11 +885,55 @@ type FilesReadResult struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// Identifies this version of a whole text file, to save it back with files.write.
+	// Absent for binary or truncated files, which the editor doesn't open.
+	Sha256 *string `json:"sha256,omitempty"`
+
 	// The whole file's size in bytes.
 	Size int `json:"size"`
 
 	// Only the start of the file is in content.
 	Truncated bool `json:"truncated"`
+}
+
+type FilesRenameParams struct {
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// The new path inside dir; refused when something is already there.
+	To string `json:"to"`
+}
+
+type FilesRenameResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesWriteParams struct {
+	// The sha256 files.read gave when the file was opened, or "missing" to create a
+	// file that doesn't exist yet.
+	BaseSha256 string `json:"baseSha256"`
+
+	// The whole new text. Never logged.
+	Content string `json:"content"`
+
+	// The app's folder, as the Apps page lists it.
+	Dir string `json:"dir"`
+
+	// A file inside dir, such as "src/main.ts".
+	Path string `json:"path"`
+}
+
+type FilesWriteResult struct {
+	// Where the previous version was kept, root-only; absent for a new file or an
+	// unchanged one.
+	Backup *string `json:"backup,omitempty"`
+
+	// The saved version, the base for the next save.
+	Sha256 string `json:"sha256"`
 }
 
 type FirewallRule struct {

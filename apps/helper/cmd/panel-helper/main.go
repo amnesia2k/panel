@@ -186,7 +186,7 @@ func run() error {
 	recipeService.Register(srv)
 	sitesService := &sites.Service{Probe: recipeService.Probe}
 	sitesService.Register(srv)
-	(&files.Service{Probe: recipeService.Probe}).Register(srv)
+	(&files.Service{Probe: recipeService.Probe, StateDir: *stateDir, Audit: auditLog.Record, Git: files.SystemGit}).Register(srv)
 	servicesService := services.New(auditLog.Record)
 	servicesService.Register(srv)
 	dockerService := docker.New(auditLog.Record)

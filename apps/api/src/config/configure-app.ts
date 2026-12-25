@@ -7,6 +7,7 @@ import { LiveGateway } from '../app/realtime/gateway/live.gateway';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
 import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
+import { FILE_SAVE_BODY_LIMIT_BYTES } from './app.constants';
 import { LiveAllowlist, registerIpAllowlist } from './ip-allowlist';
 import type { PanelConfig } from './panel-config.validation';
 import { serveWebApp } from './serve-web-app';
@@ -26,6 +27,17 @@ export async function configureApp(
 
   // Before anything else, so a blocked IP never reaches a route.
   registerIpAllowlist(app, app.get(LiveAllowlist));
+
+  // Routes are added at init, after this hook: only the editor's save gets
+  // a bigger body than BODY_LIMIT_BYTES. Nest has no per-route bodyLimit.
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addHook('onRoute', (route) => {
+      if (route.method === 'PUT' && route.url.endsWith('/files/content')) {
+        route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
+      }
+    });
 
   // Prefix + URI versioning → {base}/api/v1/...
   app.setGlobalPrefix(`${config.server.base_path}/api`);

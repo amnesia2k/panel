@@ -22,6 +22,7 @@ import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as DevComponentsRouteImport } from './routes/dev/components'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
 import { Route as AppAppsNewRouteImport } from './routes/_app/apps/new'
+import { Route as AppFilesEditRouteImport } from './routes/_app/files_.edit'
 import { Route as AppServicesIndexRouteImport } from './routes/_app/services/index'
 import { Route as AppServicesNameRouteImport } from './routes/_app/services/$name'
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup/index'
@@ -106,6 +107,11 @@ const AppAppsIndexRoute = AppAppsIndexRouteImport.update({
 const AppAppsNewRoute = AppAppsNewRouteImport.update({
   id: '/apps/new',
   path: '/apps/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFilesEditRoute = AppFilesEditRouteImport.update({
+  id: '/files_/edit',
+  path: '/files/edit',
   getParentRoute: () => AppRoute,
 } as any)
 const AppServicesIndexRoute = AppServicesIndexRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
   '/sites/new': typeof AppSitesNewRoute
   '/tools/$toolId': typeof AppToolsToolIdRoute
@@ -266,6 +273,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
   '/sites/new': typeof AppSitesNewRoute
   '/tools/$toolId': typeof AppToolsToolIdRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/dev/components': typeof DevComponentsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/apps/new': typeof AppAppsNewRoute
+  '/_app/files_/edit': typeof AppFilesEditRoute
   '/_app/services/$name': typeof AppServicesNameRoute
   '/_app/sites/new': typeof AppSitesNewRoute
   '/_app/tools/$toolId': typeof AppToolsToolIdRoute
@@ -341,6 +350,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/dev/components'
     | '/apps/new'
+    | '/files/edit'
     | '/services/$name'
     | '/sites/new'
     | '/tools/$toolId'
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/dev/components'
     | '/apps/new'
+    | '/files/edit'
     | '/services/$name'
     | '/sites/new'
     | '/tools/$toolId'
@@ -413,6 +424,7 @@ export interface FileRouteTypes {
     | '/dev/components'
     | '/_app/'
     | '/_app/apps/new'
+    | '/_app/files_/edit'
     | '/_app/services/$name'
     | '/_app/sites/new'
     | '/_app/tools/$toolId'
@@ -535,6 +547,13 @@ declare module '@tanstack/react-router' {
       path: '/apps/new'
       fullPath: '/apps/new'
       preLoaderRoute: typeof AppAppsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/files_/edit': {
+      id: '/_app/files_/edit'
+      path: '/files/edit'
+      fullPath: '/files/edit'
+      preLoaderRoute: typeof AppFilesEditRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/services/': {
@@ -703,6 +722,7 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAppsNewRoute: typeof AppAppsNewRoute
+  AppFilesEditRoute: typeof AppFilesEditRoute
   AppServicesNameRoute: typeof AppServicesNameRoute
   AppSitesNewRoute: typeof AppSitesNewRoute
   AppToolsToolIdRoute: typeof AppToolsToolIdRoute
@@ -737,6 +757,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAppsNewRoute: AppAppsNewRoute,
+  AppFilesEditRoute: AppFilesEditRoute,
   AppServicesNameRoute: AppServicesNameRoute,
   AppSitesNewRoute: AppSitesNewRoute,
   AppToolsToolIdRoute: AppToolsToolIdRoute,

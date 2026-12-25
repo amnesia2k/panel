@@ -1819,7 +1819,8 @@
         "size": { "type": "integer", "description": "The whole file's size in bytes." },
         "binary": { "type": "boolean", "description": "Not text: content is empty." },
         "truncated": { "type": "boolean", "description": "Only the start of the file is in content." },
-        "content": { "type": "string" }
+        "content": { "type": "string" },
+        "sha256": { "type": "string", "description": "Identifies this version of a whole text file, to save it back with files.write. Absent for binary or truncated files, which the editor doesn't open." }
       }
     },
     "PanelUpdateParams": {
@@ -3490,6 +3491,128 @@
         "domain": { "type": "string", "description": "An enabled site the panel manages." },
         "https": { "type": "boolean" },
         "certificateExpiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "FilesWriteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path", "content", "baseSha256"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "A file inside dir, such as \"src/main.ts\"." },
+        "content": { "type": "string", "maxLength": 1048576, "description": "The whole new text. Never logged." },
+        "baseSha256": { "type": "string", "maxLength": 64, "description": "The sha256 files.read gave when the file was opened, or \"missing\" to create a file that doesn't exist yet." }
+      }
+    },
+    "FilesWriteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256"],
+      "properties": {
+        "sha256": { "type": "string", "description": "The saved version, the base for the next save." },
+        "backup": { "type": "string", "description": "Where the previous version was kept, root-only; absent for a new file or an unchanged one." }
+      }
+    },
+    "FilesCreateParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path", "kind"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "A file inside dir, such as \"src/main.ts\"." },
+        "kind": { "type": "string", "enum": ["file", "dir"] }
+      }
+    },
+    "FilesCreateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" },
+        "sha256": { "type": "string", "description": "For a new file: the base for its first save." }
+      }
+    },
+    "FilesRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "from", "to"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "from": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "to": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "The new path inside dir; refused when something is already there." }
+      }
+    },
+    "FilesRenameResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string" }
+      }
+    },
+    "FilesDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "A file inside dir, such as \"src/main.ts\"." }
+      }
+    },
+    "FilesDeleteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deleted"],
+      "properties": {
+        "deleted": { "type": "boolean" },
+        "backup": { "type": "string", "description": "Where a deleted file was kept, root-only. Folders are deleted only when empty." }
+      }
+    },
+    "FilesGitParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." }
+      }
+    },
+    "FileChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status"],
+      "properties": {
+        "path": { "type": "string", "description": "Relative to dir." },
+        "status": { "type": "string", "enum": ["modified", "added", "deleted", "renamed", "untracked", "conflicted"] }
+      }
+    },
+    "FilesGitResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "branch", "changes", "truncated"],
+      "properties": {
+        "repo": { "type": "boolean", "description": "dir is inside a git checkout." },
+        "branch": { "type": "string", "description": "The checked-out branch, or empty when detached." },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/FileChange" } },
+        "truncated": { "type": "boolean" },
+        "note": { "type": "string", "description": "Why git couldn't be asked (folder owned by root, git missing)." }
+      }
+    },
+    "FilesGitHeadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir", "path"],
+      "properties": {
+        "dir": { "type": "string", "minLength": 2, "maxLength": 4096, "pattern": "^/", "description": "The app's folder, as the Apps page lists it." },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "A file inside dir, such as \"src/main.ts\"." }
+      }
+    },
+    "FilesGitHeadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exists", "content"],
+      "properties": {
+        "exists": { "type": "boolean", "description": "The file is in the last commit." },
+        "content": { "type": "string" }
       }
     }
   }
