@@ -184,6 +184,8 @@ type SystemProber struct {
 	Root string
 	// PanelPortNumber is the panel's own port, from the config file.
 	PanelPortNumber int
+	// PanelBase is the panel's base path (/p-7f3a9c), from the config file.
+	PanelBase string
 	// AdminGroups are the groups whose members are admins.
 	AdminGroups []string
 }

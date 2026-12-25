@@ -1,0 +1,16 @@
+id: panel-domain
+title: Panel address
+description: Open the panel at a domain of yours with a free HTTPS certificate, like https://panel.example.com, instead of the server's address and port. The old address keeps working.
+group: panel
+inputs:
+  - name: domain
+    label: Domain
+    help: Like panel.example.com. Its DNS must point to this server; the plan checks before anything changes.
+    type: hostname
+  - name: staging
+    label: Test certificate
+    help: Use Let's Encrypt's staging service, whose certificates browsers don't trust. Only for trying things out.
+    type: bool
+    default: false
+steps:
+  - kind: panel.domain

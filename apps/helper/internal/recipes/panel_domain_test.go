@@ -1,0 +1,109 @@
+package recipes
+
+import (
+	"context"
+	"errors"
+	"path"
+	"strings"
+	"testing"
+)
+
+// panelMachine is siteMachine with the panel's base path known.
+type panelMachine struct {
+	*webMachine
+	base string
+}
+
+func (m panelMachine) PanelBasePath() string { return m.base }
+
+// ListDir lists the fake files directly in dir, so ListSites finds them.
+func (m panelMachine) ListDir(_ context.Context, dir string) ([]string, error) {
+	var out []string
+	for f := range m.files {
+		if path.Dir(f)+"/" == dir {
+			out = append(out, path.Base(f))
+		}
+	}
+	return out, nil
+}
+
+func newPanelMachine() panelMachine {
+	m := siteMachine()
+	m.dns["panel.example.com"] = []string{"203.0.113.10"}
+	return panelMachine{webMachine: m, base: "/p-7f3a9c"}
+}
+
+func TestPanelDomainForwardsOnlyTheBasePathOverHTTPS(t *testing.T) {
+	m := newPanelMachine()
+	p, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com"}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, final string
+	for _, c := range p.Changes {
+		if c.Path == sitesAvailable+"panel.example.com.conf" {
+			if first == "" {
+				first = c.Content
+			} else {
+				final = c.Content
+			}
+		}
+	}
+	// Before the certificate: the challenge and nothing else, never the
+	// panel over plain HTTP.
+	if strings.Contains(first, "proxy_pass") || !strings.Contains(first, "acme-challenge") || !strings.Contains(first, "return 404;") {
+		t.Fatalf("first vhost:\n%s", first)
+	}
+	for _, want := range []string{
+		"listen 443 ssl", "location ^~ /p-7f3a9c/ {", "proxy_pass https://127.0.0.1:8443;", "proxy_ssl_verify off;",
+		"proxy_set_header X-Forwarded-For $remote_addr;", "$panel_connection_upgrade", "location = /p-7f3a9c {",
+		"return 301 https://panel.example.com$request_uri;",
+	} {
+		if !strings.Contains(final, want) {
+			t.Errorf("final vhost lacks %q:\n%s", want, final)
+		}
+	}
+	meta, ok := ParseSiteMeta(final)
+	if !ok || meta.Upstream != UpstreamPanel || meta.BasePath != "/p-7f3a9c" || meta.Port != 8443 || !meta.HTTPS {
+		t.Fatalf("meta %+v", meta)
+	}
+	check := p.Changes[len(p.Changes)-1]
+	if check.Kind != StepHTTPCheck || check.URL != "https://panel.example.com/p-7f3a9c/api/v1/liveness" || check.Expect != 200 {
+		t.Fatalf("check %+v", check)
+	}
+	// The panel's own port isn't touched: no firewall or config change.
+	for _, c := range p.Changes {
+		if strings.HasPrefix(c.Path, "/etc/panel") || c.Kind == StepFirewallAllow {
+			t.Errorf("changed %s %s", c.Kind, c.Path)
+		}
+	}
+}
+
+func TestPanelDomainChecksDNSAndOneDomainAtATime(t *testing.T) {
+	m := newPanelMachine()
+	m.dns["panel.example.com"] = []string{"198.51.100.1"}
+	var blocked *BlockedError
+	if _, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com"}, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "not at this server") {
+		t.Fatalf("wrong DNS: %v", err)
+	}
+
+	m = newPanelMachine()
+	other, err := RenderVhost("panel-domain", SiteSettings{Domain: "old.example.com", Upstream: UpstreamPanel, Port: 8443, BasePath: "/p-7f3a9c", HTTPS: true, Enabled: true, MaxUploadMB: 16}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.files[sitesAvailable+"old.example.com.conf"] = other
+	m.files[sitesEnabled+"old.example.com.conf"] = other
+	if _, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com"}, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "already on old.example.com") {
+		t.Fatalf("second domain: %v", err)
+	}
+}
+
+func TestPanelDomainNeedsTheBasePath(t *testing.T) {
+	m := newPanelMachine()
+	m.base = ""
+	var blocked *BlockedError
+	if _, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com"}, m); !errors.As(err, &blocked) {
+		t.Fatalf("err %v", err)
+	}
+}

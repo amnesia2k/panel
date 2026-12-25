@@ -43,6 +43,8 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 	switch s.Kind {
 	case StepNginxSite:
 		return checkInputSet(inputs, siteInputTypes)
+	case StepPanelDomain:
+		return checkInputSet(inputs, panelDomainInputTypes)
 	case StepNginxSiteRemove:
 		return checkInputSet(inputs, siteRemoveInputTypes)
 	case StepNginxSiteRenew:
@@ -163,6 +165,8 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.dnsCheck(s)
 	case StepNginxSite:
 		return true, pl.site(s)
+	case StepPanelDomain:
+		return true, pl.panelDomain(s)
 	case StepNginxSiteRemove:
 		return true, pl.siteRemove(s)
 	case StepNginxSiteRenew:

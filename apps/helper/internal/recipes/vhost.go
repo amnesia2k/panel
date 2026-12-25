@@ -11,6 +11,9 @@ const (
 	UpstreamPort    = "port"    // an app on this server, on 127.0.0.1:<port>
 	UpstreamAddress = "address" // another machine, host:port
 	UpstreamFolder  = "folder"  // static files in /var/www/<domain>
+	// UpstreamPanel is the panel itself (Settings › Panel address): its
+	// base path only, to its own HTTPS listener on 127.0.0.1.
+	UpstreamPanel = "panel"
 )
 
 // Paths of the site steps.
@@ -58,6 +61,8 @@ type SiteSettings struct {
 	// AuthUser, when set, is the one login that protects the site (Nginx
 	// basic auth). Its password hash is in AuthFile, never here.
 	AuthUser string `json:"authUser,omitempty"`
+	// BasePath is the panel's base path, for the panel's own site.
+	BasePath string `json:"basePath,omitempty"`
 }
 
 // Names are the host names the site answers to, the canonical one first.
@@ -112,15 +117,15 @@ func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error)
 	case len(s.Aliases) > 0:
 		// Plain HTTP with other names: send them to the canonical one.
 		fmt.Fprintf(&b, "    if ($host != %s) {\n        return 301 http://%s$request_uri;\n    }\n", s.Domain, s.Domain)
-		writeBody(&b, s)
+		writeServed(&b, s, false)
 		b.WriteString("}\n")
 	case s.WWW:
 		// Plain HTTP with www: send www to the canonical name, serve the rest.
 		fmt.Fprintf(&b, "    if ($host = www.%s) {\n        return 301 http://%s$request_uri;\n    }\n", s.Domain, s.Domain)
-		writeBody(&b, s)
+		writeServed(&b, s, false)
 		b.WriteString("}\n")
 	default:
-		writeBody(&b, s)
+		writeServed(&b, s, false)
 		b.WriteString("}\n")
 	}
 	if !tls {
@@ -138,7 +143,7 @@ func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error)
 	b.WriteString("\nserver {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n")
 	fmt.Fprintf(&b, "    server_name %s;\n", s.Domain)
 	writeTLS(&b, live)
-	writeBody(&b, s)
+	writeServed(&b, s, true)
 	b.WriteString("}\n")
 	return b.String(), nil
 }
@@ -157,6 +162,50 @@ func writeTLS(b *strings.Builder, live string) {
 	fmt.Fprintf(b, "    ssl_certificate %s/fullchain.pem;\n    ssl_certificate_key %s/privkey.pem;\n", live, live)
 	// The same zone name and size in every vhost is allowed: they share it.
 	b.WriteString("    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_session_cache shared:panel_tls:10m;\n    ssl_session_timeout 1d;\n\n")
+}
+
+// writeServed is what a server block answers besides the challenge. The
+// panel's own site answers nothing over plain HTTP (it carries real server
+// passwords), not even in the moment before its certificate exists.
+func writeServed(b *strings.Builder, s SiteSettings, tls bool) {
+	if s.Upstream != UpstreamPanel {
+		writeBody(b, s)
+		return
+	}
+	if !tls {
+		b.WriteString("    location / {\n        return 404;\n    }\n")
+		return
+	}
+	writePanelBody(b, s)
+}
+
+// writePanelBody forwards the panel's base path to its own HTTPS listener
+// and answers 404 everywhere else, so the random path keeps scanners
+// guessing as it does on the panel's own port. X-Forwarded-For is set, not
+// appended: the API trusts this loopback hop (server.trust_proxy's default)
+// and takes the client's address from it.
+func writePanelBody(b *strings.Builder, s SiteSettings) {
+	fmt.Fprintf(b, "    client_max_body_size %dm;\n\n", s.MaxUploadMB)
+	fmt.Fprintf(b, "    access_log %s;\n    error_log %s;\n\n", SiteAccessLog(s.Domain), SiteErrorLog(s.Domain))
+	fmt.Fprintf(b, "    location = %s {\n        return 301 %s/;\n    }\n\n", s.BasePath, s.BasePath)
+	fmt.Fprintf(b, "    location ^~ %s/ {\n", s.BasePath)
+	// The panel's certificate is self-signed for its address; this hop
+	// never leaves the machine.
+	fmt.Fprintf(b, "        proxy_pass https://127.0.0.1:%d;\n", s.Port)
+	b.WriteString("        proxy_ssl_verify off;\n")
+	b.WriteString("        proxy_http_version 1.1;\n")
+	b.WriteString("        proxy_set_header Host $host;\n")
+	b.WriteString("        proxy_set_header X-Forwarded-For $remote_addr;\n")
+	b.WriteString("        proxy_set_header X-Forwarded-Proto https;\n")
+	b.WriteString("        proxy_set_header X-Forwarded-Host $host;\n")
+	// The live socket (dashboard, job output) is a WebSocket.
+	b.WriteString("        proxy_set_header Upgrade $http_upgrade;\n")
+	b.WriteString("        proxy_set_header Connection $panel_connection_upgrade;\n")
+	b.WriteString("        proxy_read_timeout 1h;\n")
+	// Job output and logs stream as they come.
+	b.WriteString("        proxy_buffering off;\n")
+	b.WriteString("    }\n\n")
+	b.WriteString("    location / {\n        return 404;\n    }\n")
 }
 
 // writeBody is what a site serves: its upload limit, then the proxy or

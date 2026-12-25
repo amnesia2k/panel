@@ -89,7 +89,10 @@ export interface SitesListParams {}
 export interface SiteSettings {
   domain: string;
   www: boolean;
-  upstream: "port" | "address" | "folder";
+  /**
+   * panel: the panel itself (Settings › Panel address), its base path forwarded to its own port.
+   */
+  upstream: "port" | "address" | "folder" | "panel";
   port?: number;
   address?: string;
   https: boolean;
@@ -109,6 +112,10 @@ export interface SiteSettings {
    * The login that protects the site (basic auth); absent for a public site.
    */
   authUser?: string;
+  /**
+   * The panel's base path, on the panel's own site.
+   */
+  basePath?: string;
 }
 
 export interface SiteCertificate {
@@ -356,7 +363,9 @@ export type RecipeStepKind =
   | "zsh.setup"
   | "shell.profile"
   | "motd.parts"
-  | "dotfiles.import";
+  | "dotfiles.import"
+  | "htop.config"
+  | "panel.domain";
 
 export interface RecipeSummary {
   id: string;

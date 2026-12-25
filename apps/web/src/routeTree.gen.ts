@@ -25,6 +25,7 @@ import { Route as AppAppsNewRouteImport } from './routes/_app/apps/new'
 import { Route as AppFilesEditRouteImport } from './routes/_app/files_.edit'
 import { Route as AppServicesIndexRouteImport } from './routes/_app/services/index'
 import { Route as AppServicesNameRouteImport } from './routes/_app/services/$name'
+import { Route as AppSettingsPanelAddressRouteImport } from './routes/_app/settings_/panel-address'
 import { Route as AppSetupIndexRouteImport } from './routes/_app/setup/index'
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites/index'
 import { Route as AppSitesNewRouteImport } from './routes/_app/sites/new'
@@ -122,6 +123,11 @@ const AppServicesIndexRoute = AppServicesIndexRouteImport.update({
 const AppServicesNameRoute = AppServicesNameRouteImport.update({
   id: '/services/$name',
   path: '/services/$name',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsPanelAddressRoute = AppSettingsPanelAddressRouteImport.update({
+  id: '/settings_/panel-address',
+  path: '/settings/panel-address',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSetupIndexRoute = AppSetupIndexRouteImport.update({
@@ -239,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/apps/new': typeof AppAppsNewRoute
   '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
+  '/settings/panel-address': typeof AppSettingsPanelAddressRoute
   '/sites/new': typeof AppSitesNewRoute
   '/tools/$toolId': typeof AppToolsToolIdRoute
   '/apps/': typeof AppAppsIndexRoute
@@ -275,6 +282,7 @@ export interface FileRoutesByTo {
   '/apps/new': typeof AppAppsNewRoute
   '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
+  '/settings/panel-address': typeof AppSettingsPanelAddressRoute
   '/sites/new': typeof AppSitesNewRoute
   '/tools/$toolId': typeof AppToolsToolIdRoute
   '/apps': typeof AppAppsIndexRoute
@@ -314,6 +322,7 @@ export interface FileRoutesById {
   '/_app/apps/new': typeof AppAppsNewRoute
   '/_app/files_/edit': typeof AppFilesEditRoute
   '/_app/services/$name': typeof AppServicesNameRoute
+  '/_app/settings_/panel-address': typeof AppSettingsPanelAddressRoute
   '/_app/sites/new': typeof AppSitesNewRoute
   '/_app/tools/$toolId': typeof AppToolsToolIdRoute
   '/_app/apps/': typeof AppAppsIndexRoute
@@ -352,6 +361,7 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/files/edit'
     | '/services/$name'
+    | '/settings/panel-address'
     | '/sites/new'
     | '/tools/$toolId'
     | '/apps/'
@@ -388,6 +398,7 @@ export interface FileRouteTypes {
     | '/apps/new'
     | '/files/edit'
     | '/services/$name'
+    | '/settings/panel-address'
     | '/sites/new'
     | '/tools/$toolId'
     | '/apps'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/_app/apps/new'
     | '/_app/files_/edit'
     | '/_app/services/$name'
+    | '/_app/settings_/panel-address'
     | '/_app/sites/new'
     | '/_app/tools/$toolId'
     | '/_app/apps/'
@@ -568,6 +580,13 @@ declare module '@tanstack/react-router' {
       path: '/services/$name'
       fullPath: '/services/$name'
       preLoaderRoute: typeof AppServicesNameRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings_/panel-address': {
+      id: '/_app/settings_/panel-address'
+      path: '/settings/panel-address'
+      fullPath: '/settings/panel-address'
+      preLoaderRoute: typeof AppSettingsPanelAddressRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/setup/': {
@@ -724,6 +743,7 @@ interface AppRouteChildren {
   AppAppsNewRoute: typeof AppAppsNewRoute
   AppFilesEditRoute: typeof AppFilesEditRoute
   AppServicesNameRoute: typeof AppServicesNameRoute
+  AppSettingsPanelAddressRoute: typeof AppSettingsPanelAddressRoute
   AppSitesNewRoute: typeof AppSitesNewRoute
   AppToolsToolIdRoute: typeof AppToolsToolIdRoute
   AppAppsIndexRoute: typeof AppAppsIndexRoute
@@ -759,6 +779,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAppsNewRoute: AppAppsNewRoute,
   AppFilesEditRoute: AppFilesEditRoute,
   AppServicesNameRoute: AppServicesNameRoute,
+  AppSettingsPanelAddressRoute: AppSettingsPanelAddressRoute,
   AppSitesNewRoute: AppSitesNewRoute,
   AppToolsToolIdRoute: AppToolsToolIdRoute,
   AppAppsIndexRoute: AppAppsIndexRoute,

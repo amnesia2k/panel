@@ -74,7 +74,7 @@ var Catalog = []Tool{
 		Examples: []Example{
 			{"zip -r backup.zip folder", "Zip a folder and everything in it"},
 		}},
-	{ID: "htop", Name: "htop", Package: "htop", Command: "htop", ConfigFiles: []string{".config/htop/htoprc"},
+	{ID: "htop", Name: "htop", Package: "htop", Command: "htop", Settings: "htop-config", ConfigFiles: []string{".config/htop/htoprc"},
 		Purpose: "See what is using the CPU and memory, live.",
 		About:   "A friendlier top: sort by CPU or memory, search, and stop a process with F9.",
 		Examples: []Example{

@@ -163,12 +163,17 @@ func (pl *planner) stepTerminal(s Step) (bool, error) {
 		return true, pl.motdParts(s)
 	case StepDotfiles:
 		return true, pl.dotfiles(s)
+	case StepHtopConfig:
+		return true, pl.htopConfig(s)
 	}
 	return false, nil
 }
 
 func (a *Applier) applyTerminal(ctx context.Context, c Change, out io.Writer) (Undo, bool, error) {
 	switch c.Kind {
+	case StepHtopConfig:
+		undo, err := a.applyHtop(ctx, c, out)
+		return undo, true, err
 	case StepUserShell:
 		undo := Undo{Kind: undoNone, Summary: "The previous shell was unknown, so it can't be put back"}
 		if from := c.FromSettings["shell"]; from != "" {
@@ -199,6 +204,8 @@ func (a *Applier) applyTerminal(ctx context.Context, c Change, out io.Writer) (U
 
 func (a *Applier) revertTerminal(ctx context.Context, u Undo, out io.Writer) (bool, error) {
 	switch u.Kind {
+	case undoHtopConfig:
+		return true, a.revertHtop(ctx, u, out)
 	case undoUserShell:
 		return true, a.Exec.Run(ctx, []string{usermod, "--shell", u.Settings["shell"], "--", u.User}, out)
 	case undoEditorSystem:
