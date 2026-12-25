@@ -371,6 +371,18 @@ Everything you'd otherwise do over SSH to make the server feel like yours. Each 
 - [ ] Dotfiles: import from a Git repository (read-only clone, preview of each file it would replace, backups kept)
 - [ ] Guides for each, brief by default, with the commands they run and how to undo by hand
 
+### Code editor in the browser (S)
+"Edit" on a file in the file browser (`/files`) opens a VS Code-like editor next to the folder tree. Built on Monaco (the editor inside VS Code, MIT), in three layers that each ship on their own. Not code-server or OpenVSCode Server: each is a separate ~300 MB download with its own login, terminal and extension marketplace, a second attack surface that doesn't save as the owner or write to the audit log.
+
+- [ ] Layer 1, the editor: Monaco loaded only on the edit route (it is 3–5 MB, the dashboard never pays for it), bundled in the release rather than from a CDN so it works offline. Folder tree from the existing `files.list`; tabs, find and replace, multiple cursors, command palette, VS Code keys. Highlighting for TS/JS, JSON, YAML, Dockerfile, Nginx, shell, Markdown and dotenv
+- [ ] Saving through the helper as the folder's owner, never root (`files.write` through `openat2(RESOLVE_BENEATH)`, like `tools.configSet`): refused when the file changed since it was opened, root-only backups (last 10), the password asked again for files that usually hold secrets (`.env*`, keys), values never logged, every save in the audit log. New file, rename and delete in the tree with the same rules
+- [ ] Layer 2, the project's config without running its code: `tsconfig.json` read as JSON by the helper (comments allowed, `extends` followed inside the folder) and its `compilerOptions` given to Monaco's TypeScript checker; Prettier in the browser with the project's `.prettierrc` when it is JSON or YAML (format on save, off by default); `.editorconfig` for indents and line endings; JSON Schema checks for `package.json`, `tsconfig.json`, `docker-compose.yml` and GitHub workflows
+- [ ] Layer 3, real language servers: the project's own `tsserver` (through `typescript-language-server`) and the ESLint language server, started by the helper as the folder's owner when the editor opens and stopped when idle (each can use 300–800 MB on a large project; one set per folder, a memory cap through systemd-run). Talks to Monaco over the existing WebSocket with `monaco-languageclient`. Gives the project's real errors, lint rules (`eslint.config.mjs` runs here, never as root), completion from `node_modules`, go-to-definition. Off when the folder has no `node_modules` (with a note saying why)
+- [ ] Git awareness: when the folder is a git checkout, a banner for uncommitted changes ("the next deploy refuses to pull until these are committed"), changed files marked in the tree, a diff against `HEAD` before saving. Commit and push are the post-v1 Git item
+- [ ] Phone and narrow screens: the tree becomes a drawer; Monaco is weak on touch, so phones get a plain text editor with the same save rules
+- [ ] Guide: what saving does (as the owner, backed up, how to restore a backup), why editing on the server is a last resort next to a commit and deploy, and what the red squiggles and "language server off" mean
+- [ ] Tests: save refused on a changed file, as the owner and never root, paths outside the folder refused, a secret file needs the password, language servers stop when idle
+
 - [ ] External security review of the helper, recipe engine, and installer
 - [ ] **Exit:** public beta
 
@@ -424,7 +436,7 @@ Ordered and described in [PLAN-V2.md](PLAN-V2.md). New items there (DNS, email, 
 - [ ] Preview deployments per branch, zero-downtime deploys (blue/green for PM2 and Compose)
 - [ ] PHP-FPM + WordPress recipe
 - [ ] File manager, limited to chosen roots and running as the logged-in user rather than root
-- [ ] App folders (browsing and reading done, Phase 4 › Apps): a code editor (saving as the folder's owner, never root) and Git from the page: changes, commit and push to the connected repository, pull `main`/`master` or another branch, switch branches. Uncommitted work is never discarded without a warning
+- [ ] App folders (browsing and reading done, Phase 4 › Apps; the code editor moved to Phase 6 › Code editor in the browser): Git from the page: changes, commit and push to the connected repository, pull `main`/`master` or another branch, switch branches. Uncommitted work is never discarded without a warning
 - [ ] Opt-in web terminal (as the logged-in user, through PTY in the helper, disabled by default)
 - [ ] Backups: databases and web roots to S3-compatible storage on a schedule
 - [ ] Community recipes (signed by a review process)
