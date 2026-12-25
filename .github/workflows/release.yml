@@ -84,7 +84,7 @@ jobs:
         run: |
           set -eu
           sed -n '/-----BEGIN PUBLIC KEY-----/,/-----END PUBLIC KEY-----/p' installer/install.sh \
-            | sed 's/^readonly RELEASE_PUBKEY_PEM="//; s/"$//' > "$RUNNER_TEMP/release.pub"
+            | sed 's/^readonly [A-Z_]*RELEASE_PUBKEY_PEM="//; s/"$//' > "$RUNNER_TEMP/release.pub"
           openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/release.pub" -rawin \
             -in publish/SHA256SUMS -sigfile publish/SHA256SUMS.sig
       - name: Publish the GitHub Release
