@@ -49,4 +49,72 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX metrics_ts ON metrics (ts);
     `,
   },
+  {
+    id: 3,
+    name: 'metric rollups',
+    // 5-minute and hourly averages of the minute points (ROLLUP_TIERS), so
+    // the 7- and 30-day charts read a few hundred rows instead of 43,000
+    // minutes per metric. One table for both tiers, told apart by
+    // resolution_ms; metric_rollups_ts serves each tier's retention delete.
+    sql: `
+      CREATE TABLE metric_rollups (
+        server_id     TEXT NOT NULL,
+        resolution_ms INTEGER NOT NULL,
+        ts            INTEGER NOT NULL,
+        metric        TEXT NOT NULL,
+        value         REAL NOT NULL,
+        PRIMARY KEY (server_id, resolution_ms, ts, metric)
+      ) STRICT, WITHOUT ROWID;
+      CREATE INDEX metric_rollups_ts ON metric_rollups (resolution_ms, ts);
+    `,
+  },
+  {
+    id: 4,
+    name: 'alerts',
+    // Alert rules, where alerts go, what is alerting now, and what was
+    // sent (TODO.md › Phase 6). No CHECK on kinds, as with metrics: new
+    // kinds arrive without rebuilding tables, and unknown ones are skipped.
+    // alert_states survives a restart so an alert isn't sent twice; secret
+    // is the SMTP password, bot token or webhook URL, never sent back to the
+    // browser (the database file is readable by the panel account only).
+    sql: `
+      CREATE TABLE alert_rules (
+        id               TEXT PRIMARY KEY,
+        kind             TEXT NOT NULL,
+        name             TEXT NOT NULL,
+        threshold        REAL,
+        duration_minutes INTEGER,
+        target           TEXT NOT NULL DEFAULT '',
+        enabled          INTEGER NOT NULL,
+        created_at       INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE alert_channels (
+        id         TEXT PRIMARY KEY,
+        kind       TEXT NOT NULL,
+        name       TEXT NOT NULL,
+        settings   TEXT NOT NULL,
+        secret     TEXT NOT NULL DEFAULT '',
+        enabled    INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE alert_states (
+        rule_id TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        since   INTEGER NOT NULL,
+        message TEXT NOT NULL,
+        PRIMARY KEY (rule_id, subject)
+      ) STRICT, WITHOUT ROWID;
+      CREATE TABLE alert_events (
+        id        INTEGER PRIMARY KEY,
+        rule_id   TEXT NOT NULL,
+        rule_name TEXT NOT NULL,
+        subject   TEXT NOT NULL,
+        state     TEXT NOT NULL,
+        message   TEXT NOT NULL,
+        at        INTEGER NOT NULL,
+        delivered INTEGER NOT NULL,
+        errors    TEXT NOT NULL DEFAULT ''
+      ) STRICT;
+    `,
+  },
 ];

@@ -26,6 +26,8 @@ interface TimeSeriesChartProps {
   yFloor?: number;
   /** Show seconds in the readout (the live view moves every 2 s). */
   withSeconds?: boolean;
+  /** Show the date in readouts too (the 7- and 30-day ranges). */
+  withDate?: boolean;
   /**
    * The time span the x axis covers (ms since epoch), whatever the data. A
    * 24 h chart on a panel installed 10 minutes ago then shows 10 minutes of
@@ -76,6 +78,7 @@ export function TimeSeriesChart({
   yMax,
   yFloor = 1,
   withSeconds = false,
+  withDate = false,
   timeWindow,
 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -170,7 +173,7 @@ export function TimeSeriesChart({
       </div>
 
       {showTable ? (
-        <ChartTable title={title} points={points} series={series} format={format} withSeconds={withSeconds} />
+        <ChartTable title={title} points={points} series={series} format={format} withSeconds={withSeconds} withDate={withDate} />
       ) : (
         <div className="relative">
           <div ref={containerRef} role="img" aria-label={`${title}, line chart. Use the table view for the values.`} />
@@ -191,7 +194,7 @@ export function TimeSeriesChart({
                     : `translate(${TOOLTIP_OFFSET_PX}px, -50%)`,
               }}
             >
-              <span className="font-mono text-muted-foreground">{formatClock(readoutPoint.ts, withSeconds)}</span>
+              <span className="font-mono text-muted-foreground">{formatClock(readoutPoint.ts, withSeconds, withDate)}</span>
               {series.map((s) => {
                 const value = readoutPoint[s.field];
                 return (
@@ -210,7 +213,7 @@ export function TimeSeriesChart({
       <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         <dt className="sr-only">Time</dt>
         <dd className="font-mono text-muted-foreground">
-          {readoutPoint ? formatClock(readoutPoint.ts, withSeconds) : "–"}
+          {readoutPoint ? formatClock(readoutPoint.ts, withSeconds, withDate) : "–"}
         </dd>
         {series.map((s) => {
           const value = readoutPoint?.[s.field];
@@ -254,10 +257,11 @@ interface ChartTableProps {
   series: readonly ChartSeries[];
   format: (value: number) => string;
   withSeconds: boolean;
+  withDate: boolean;
 }
 
 /** The chart's numbers, newest first. */
-function ChartTable({ title, points, series, format, withSeconds }: ChartTableProps) {
+function ChartTable({ title, points, series, format, withSeconds, withDate }: ChartTableProps) {
   const rows = [...points].reverse();
   return (
     <div className="overflow-auto rounded-md border border-border" style={{ height: CHART_HEIGHT }}>
@@ -278,7 +282,7 @@ function ChartTable({ title, points, series, format, withSeconds }: ChartTablePr
         <tbody className="font-mono tabular-nums">
           {rows.map((point) => (
             <tr key={point.ts} className="border-t border-border">
-              <td className="px-2 py-1">{formatClock(point.ts, withSeconds)}</td>
+              <td className="px-2 py-1">{formatClock(point.ts, withSeconds, withDate)}</td>
               {series.map((s) => {
                 const value = point[s.field];
                 return (

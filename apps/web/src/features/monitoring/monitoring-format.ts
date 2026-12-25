@@ -36,12 +36,14 @@ export function formatLoad(load: number): string {
 }
 
 /** "14:05" for chart axes and tooltips, in the viewer's time zone. */
-export function formatClock(ms: number, withSeconds = false): string {
-  return new Date(ms).toLocaleTimeString(undefined, {
+export function formatClock(ms: number, withSeconds = false, withDate = false): string {
+  const options: Intl.DateTimeFormatOptions = {
     hour: "2-digit",
     minute: "2-digit",
     ...(withSeconds ? { second: "2-digit" } : {}),
-  });
+  };
+  if (withDate) return new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", ...options });
+  return new Date(ms).toLocaleTimeString(undefined, options);
 }
 
 /** Usage levels for meters. The label always says it too; colour only backs it up. */

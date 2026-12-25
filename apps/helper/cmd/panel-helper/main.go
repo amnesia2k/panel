@@ -23,6 +23,7 @@ import (
 	"panel/helper/internal/config"
 	"panel/helper/internal/execx"
 	"panel/helper/internal/jobs"
+	"panel/helper/internal/ops/alerts"
 	"panel/helper/internal/ops/apps"
 	"panel/helper/internal/ops/docker"
 	"panel/helper/internal/ops/files"
@@ -35,6 +36,7 @@ import (
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/ops/tools"
 	"panel/helper/internal/ops/update"
+	"panel/helper/internal/protocol"
 	"panel/helper/internal/recipes"
 	"panel/helper/internal/rpc"
 )
@@ -167,10 +169,13 @@ func run() error {
 		},
 	}
 	recipeService.Register(srv)
-	(&sites.Service{Probe: recipeService.Probe}).Register(srv)
+	sitesService := &sites.Service{Probe: recipeService.Probe}
+	sitesService.Register(srv)
 	(&files.Service{Probe: recipeService.Probe}).Register(srv)
-	services.New(auditLog.Record).Register(srv)
-	docker.New(auditLog.Record).Register(srv)
+	servicesService := services.New(auditLog.Record)
+	servicesService.Register(srv)
+	dockerService := docker.New(auditLog.Record)
+	dockerService.Register(srv)
 	logs.New().Register(srv)
 	tools.New().Register(srv)
 	(&tools.ConfigService{
@@ -190,6 +195,17 @@ func run() error {
 		Probe: recipeService.Probe, Catalog: recipeService.Catalog, Jobs: recipeService.Jobs, StateDir: *stateDir,
 		NewExecutor: func(name string) recipes.Executor {
 			return recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: name}
+		},
+	}).Register(srv)
+	(&alerts.Service{
+		Units: func(ctx context.Context) (protocol.ServicesListResult, error) {
+			return servicesService.List(ctx, rpc.Caller{}, rpc.NoParams{})
+		},
+		Containers: func(ctx context.Context) (protocol.DockerOverviewResult, error) {
+			return dockerService.Overview(ctx, rpc.Caller{}, rpc.NoParams{})
+		},
+		Sites: func(ctx context.Context) (protocol.SitesListResult, error) {
+			return sitesService.List(ctx, rpc.Caller{}, rpc.NoParams{})
 		},
 	}).Register(srv)
 	if err := srv.CheckComplete(); err != nil {

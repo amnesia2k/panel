@@ -3077,6 +3077,66 @@
         "sha256": { "type": "string" },
         "backup": { "type": "string", "description": "Where the previous version was kept, root-only; empty when the file is new." }
       }
+    },
+    "AlertsFactsParams": { "type": "object", "additionalProperties": false, "required": [], "properties": {} },
+    "AlertsFactsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the alert checker needs from root. A public method: the API checks on a timer with no logged-in session, so this returns only problem facts, never settings or secrets. Each part has its own ok flag: one failing source never hides the others, and a part that couldn't be read is skipped rather than read as healthy.",
+      "required": ["units", "containers", "sites"],
+      "properties": {
+        "units": { "$ref": "#/$defs/AlertsFactsUnits" },
+        "containers": { "$ref": "#/$defs/AlertsFactsContainers" },
+        "sites": { "$ref": "#/$defs/AlertsFactsSites" }
+      }
+    },
+    "AlertsFactsUnits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "failed"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "failed": { "type": "array", "items": { "type": "string" }, "description": "Units systemd reports as failed." }
+      }
+    },
+    "AlertsFactsContainers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "available", "stopped"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "available": { "type": "boolean", "description": "False when Docker isn't installed or running." },
+        "stopped": { "type": "array", "items": { "$ref": "#/$defs/AlertsStoppedContainer" } }
+      }
+    },
+    "AlertsStoppedContainer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "state", "exitCode"],
+      "properties": {
+        "name": { "type": "string" },
+        "state": { "type": "string", "description": "exited or dead." },
+        "exitCode": { "type": "integer", "description": "From Docker's status; -1 when it gives none." }
+      }
+    },
+    "AlertsFactsSites": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "sites"],
+      "properties": {
+        "ok": { "type": "boolean" },
+        "sites": { "type": "array", "items": { "$ref": "#/$defs/AlertsSite" } }
+      }
+    },
+    "AlertsSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "https"],
+      "properties": {
+        "domain": { "type": "string", "description": "An enabled site the panel manages." },
+        "https": { "type": "boolean" },
+        "certificateExpiresAt": { "type": "string", "format": "date-time" }
+      }
     }
   }
 }

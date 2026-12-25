@@ -4,6 +4,72 @@ package protocol
 
 import "time"
 
+type AlertsFactsContainers struct {
+	// False when Docker isn't installed or running.
+	Available bool `json:"available"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// Stopped corresponds to the JSON schema field "stopped".
+	Stopped []AlertsStoppedContainer `json:"stopped"`
+}
+
+// What the alert checker needs from root. A public method: the API checks on a
+// timer with no logged-in session, so this returns only problem facts, never
+// settings or secrets. Each part has its own ok flag: one failing source never
+// hides the others, and a part that couldn't be read is skipped rather than read
+// as healthy.
+type AlertsFactsResult struct {
+	// Containers corresponds to the JSON schema field "containers".
+	Containers AlertsFactsContainers `json:"containers"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites AlertsFactsSites `json:"sites"`
+
+	// Units corresponds to the JSON schema field "units".
+	Units AlertsFactsUnits `json:"units"`
+}
+
+type AlertsFactsSites struct {
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// Sites corresponds to the JSON schema field "sites".
+	Sites []AlertsSite `json:"sites"`
+}
+
+type AlertsFactsUnits struct {
+	// Units systemd reports as failed.
+	Failed []string `json:"failed"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+}
+
+type AlertsSite struct {
+	// CertificateExpiresAt corresponds to the JSON schema field
+	// "certificateExpiresAt".
+	CertificateExpiresAt *time.Time `json:"certificateExpiresAt,omitempty"`
+
+	// An enabled site the panel manages.
+	Domain string `json:"domain"`
+
+	// Https corresponds to the JSON schema field "https".
+	Https bool `json:"https"`
+}
+
+type AlertsStoppedContainer struct {
+	// From Docker's status; -1 when it gives none.
+	ExitCode int `json:"exitCode"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// exited or dead.
+	State string `json:"state"`
+}
+
 type AppAccount struct {
 	// In an admin group (sudo, admin or wheel).
 	Admin bool `json:"admin"`
