@@ -34,7 +34,7 @@ export function ToolConfigPage({ toolId }: { toolId: string }) {
   );
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         eyebrow={back}
         title={`${tool?.name ?? toolId} config files`}

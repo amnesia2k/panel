@@ -15,7 +15,7 @@ const logPath = (domain: string, which: Which) => `/var/log/nginx/${domain}.${wh
 export function SiteLogsPage({ domain }: { domain: string }) {
   const [which, setWhich] = useState<Which>("access");
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         eyebrow={
           <Link to="/sites" className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground">

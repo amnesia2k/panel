@@ -18,7 +18,7 @@ export function AppsOverview() {
   const apps = useApps();
   const isAdmin = session.data?.role === "admin";
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         title="Apps"
         description="Deploy an app from GitHub, GitLab or any Git server, keep it running with PM2 or Docker Compose, and roll back if a new version doesn't start."

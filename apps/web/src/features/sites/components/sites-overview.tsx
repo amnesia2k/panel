@@ -21,7 +21,7 @@ export function SitesOverview() {
   const sites = useSites();
   const isAdmin = session.data?.role === "admin";
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         title="Sites"
         description="Put a domain in front of an app or a folder, with HTTPS from Let's Encrypt that renews by itself."

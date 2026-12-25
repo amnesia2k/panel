@@ -105,7 +105,7 @@ function ManagedSite({ domain, children }: { domain: string; children: (settings
   const settings = sites.data.sites.find((s) => s.managed && s.settings?.domain === domain)?.settings;
   if (!settings) {
     return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <Link to="/sites" className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft aria-hidden className="h-4 w-4" />
           Sites
