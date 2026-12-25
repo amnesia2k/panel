@@ -421,6 +421,9 @@ func (in *Input) Coerce(raw any) (any, error) {
 		}
 		return s, nil
 	}
+	if v, ok, err := in.coerceTerminal(raw); ok {
+		return v, err
+	}
 	return nil, fmt.Errorf("unknown input type %q", in.Type)
 }
 

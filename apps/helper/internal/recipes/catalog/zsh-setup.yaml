@@ -1,0 +1,30 @@
+id: zsh-setup
+title: Zsh setup
+description: Oh My Zsh with a theme and plugins, each pinned to a reviewed version, loaded from Panel's block in ~/.zshrc. The rest of the file is kept.
+group: terminal
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: Everything is cloned into this account's ~/.oh-my-zsh as the account itself.
+    type: username
+  - name: theme
+    label: Theme
+    help: robbyrussell is Oh My Zsh's default. powerlevel10k and agnoster need a Nerd Font on your computer.
+    type: choice
+    options: [robbyrussell, agnoster, powerlevel10k, pure]
+    default: robbyrussell
+  - name: plugins
+    label: Plugins
+    help: autosuggestions offers the rest of a command from your history; syntax-highlighting colours commands as you type; completions adds completion for many more tools.
+    type: choices
+    options: [autosuggestions, syntax-highlighting, completions]
+    default: [autosuggestions, syntax-highlighting]
+steps:
+  - kind: apt.install
+    packages: [zsh, git]
+  - kind: zsh.setup
+    user: "{{ user }}"
+    settings:
+      theme: "{{ theme }}"
+      plugins: "{{ plugins }}"

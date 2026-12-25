@@ -1,0 +1,19 @@
+id: dotfiles
+title: Dotfiles from Git
+description: Copy the dotfiles at the top of a Git repository (.bashrc, .vimrc, .gitconfig ...) into an account's home. Each file is previewed, replaced files are backed up, and undo puts them back.
+group: terminal
+instance: true
+inputs:
+  - name: user
+    label: Account
+    help: The repository is read as this account, so a private one needs this account's SSH key added to it.
+    type: username
+  - name: repo
+    label: Repository
+    help: Like https://github.com/you/dotfiles.git or git@github.com:you/dotfiles.git. It is only read, never pushed to.
+    type: repo
+steps:
+  - kind: dotfiles.import
+    user: "{{ user }}"
+    settings:
+      repo: "{{ repo }}"

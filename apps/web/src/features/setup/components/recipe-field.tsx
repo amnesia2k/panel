@@ -16,6 +16,13 @@ interface RecipeFieldProps {
   onChange: (value: FieldValue) => void;
 }
 
+/** Examples shown in the empty one-per-line fields. */
+const LINE_PLACEHOLDERS: Record<string, string> = {
+  aliases: "ll=ls -alF\ngs=git status",
+  envvars: "NODE_ENV=production",
+  paths: "~/bin\n/opt/tools/bin",
+};
+
 /** Time zones the browser knows, for the time-zone field's suggestions. */
 const TIME_ZONES: readonly string[] = (() => {
   try {
@@ -143,6 +150,37 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
           ) : null}
           {error ? <p className="text-xs text-danger">{error}</p> : null}
           <SshKeyGuide username={username} />
+        </div>
+      );
+    case "aliases":
+    case "envvars":
+    case "paths":
+      // One entry per line; the helper checks each line.
+      return (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={id} className="text-sm font-medium">
+            {input.label}
+          </label>
+          <textarea
+            id={id}
+            rows={4}
+            spellCheck={false}
+            autoCapitalize="none"
+            autoComplete="off"
+            placeholder={LINE_PLACEHOLDERS[input.type]}
+            value={typeof value === "string" ? value : ""}
+            disabled={disabled}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={hint ? `${id}-hint` : undefined}
+            onChange={(event) => onChange(event.target.value)}
+            className="max-w-xl rounded-md border border-input bg-surface px-3 py-2 font-mono text-xs aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-60"
+          />
+          {hint ? (
+            <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+              {hint}
+            </p>
+          ) : null}
+          {error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
       );
     case "command":

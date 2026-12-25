@@ -37,6 +37,9 @@ const letsencryptLive = "/etc/letsencrypt/live/"
 
 // validateMore checks the step kinds added after the first recipes.
 func (s Step) validateMore(inputs map[string]*Input) error {
+	if isTerminalStep(s.Kind) {
+		return validateTerminal(s, inputs)
+	}
 	switch s.Kind {
 	case StepNginxSite:
 		return checkInputSet(inputs, siteInputTypes)
