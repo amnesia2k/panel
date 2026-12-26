@@ -518,6 +518,41 @@
       "role": "viewer",
       "destructive": false,
       "setup": false
+    },
+    "databases.discover": {
+      "params": "DatabasesDiscoverParams",
+      "result": "DatabasesDiscoverResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "databases.accessPreview": {
+      "params": "DatabasesAccessPreviewParams",
+      "result": "DatabasesAccessPreviewResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "databases.accessCreate": {
+      "params": "DatabasesAccessCreateParams",
+      "result": "DatabasesAccessCreateResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "databases.accessDrop": {
+      "params": "DatabasesAccessDropParams",
+      "result": "DatabasesAccessDropResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "databases.sqliteQuery": {
+      "params": "DatabasesSqliteQueryParams",
+      "result": "DatabasesSqliteQueryResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }
