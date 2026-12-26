@@ -420,44 +420,146 @@ Everything you'd otherwise do over SSH to make the server feel like yours. Each 
 
 ---
 
-## Phase 7: Databases (viewer and editor, MongoDB setup)
+## Phase 7: Databases (every engine: install, view, edit, health)
 
-Browse and edit the data in PostgreSQL, MySQL/MariaDB, Redis and MongoDB from the panel: this server's databases and any other one reached by a connection string. After Phase 6 on purpose: changing live data leans on re-auth (Phase 5), 2FA and the audit log viewer (Phase 6). Design: `PLAN.md` section 5.9.
+Work with any database a server is likely to run, from the panel:
+- install it
+- give an app its own database and login
+- browse and query it
+- change data safely
+- see its health
 
-### MongoDB setup (H)
-- [ ] Recipe `mongodb`: MongoDB Community from MongoDB's own apt repository, signed with MongoDB's key built into the panel and checked (like Docker's). Listens on 127.0.0.1 only, with authorization turned on and an admin account whose password is shown once. Refused, with the reason, on a distribution or CPU MongoDB doesn't publish packages for (check Debian 13 and arm64 when building it)
-- [ ] Recipe `mongodb-database`: a database and an account with readWrite on it for one app, like `postgres-database`; the connection string is shown once. Undo leaves both in place, since they may hold data by then
-- [ ] Guides for both recipes (installing, connecting from an app, the SSH tunnel for a desktop client) and the catalog entries under Software
+This covers this server's databases and any reached by a connection string. It comes after Phase 6 on purpose: changing live data leans on re-auth, 2FA and the audit log viewer. Design, engine tiers and the reasons: `PLAN.md` section 5.9. Steps 7.2–7.4 can run in parallel once 7.1 is merged; 7.5 splits by engine.
 
-### Connections (S)
-- [ ] The API connects, not the root helper: database traffic needs no root, and the drivers stay out of the helper. Pure-JavaScript drivers only (`pg`, `mysql2`, `ioredis`, `mongodb` without its optional native add-ons), since nothing may compile or download a native module on a user's server
-- [ ] This server's databases offered automatically: what's listening on 127.0.0.1 on each engine's port, asking for a login the first time (the panel never reads the databases' own password files)
-- [ ] Saved connections: engine, host, port, database, user, TLS mode, or a pasted connection string (`postgres://`, `mysql://`, `redis://` / `rediss://`, `mongodb://` / `mongodb+srv://`), parsed and checked before saving
-- [ ] Passwords encrypted at rest (AES-256-GCM, key in a file only the `panel` account can read, outside the database), never sent back to the browser, never logged or in an error
-- [ ] Each connection is read-only or read-write; read-only is the default. Viewers (non-admins) always get read-only
-- [ ] Limits on every query: a statement timeout, a row cap per page, a cap on a single value's size shown, and a cap on open connections per database
-- [ ] A test-connection button that says what failed in plain words (wrong password, host unreachable, TLS required, database missing)
-- [ ] Connecting to a host other than this server needs an admin, and private and link-local addresses (cloud metadata at 169.254.169.254 included) are refused unless the admin allows them for that connection
+### 7.1 Foundation and SQL (v0.9.0)
 
-### Viewer
-- [ ] SQL (PostgreSQL, MySQL/MariaDB): databases → schemas → tables and views with row counts (estimated on big tables); columns, types, keys and indexes; rows paged with sort and filter, never a whole table at once
-- [ ] Redis: databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`), each type shown its own way (string, hash, list, set, sorted set, stream), with its TTL and memory size
-- [ ] MongoDB: databases → collections with counts and indexes; documents paged as JSON with a filter, sort and projection
-- [ ] Query editor: SQL, Redis commands, or a MongoDB find or aggregate, with results in a table or as JSON, the time it took, and the row count
-- [ ] Export the current result (CSV or JSON), size-capped
+#### Module and adapters (S)
+- [ ] `apps/api/src/app/databases/` module: controller, services, DTOs. `DatabaseEngine` interface (test, list namespaces, browse, page, query, cancel, preview change, apply change, stats, close) with a declared data model and capabilities; adapters registered by id in `engines/`
+- [ ] Shared adapter contract test suite (connect, browse, page, query, cancel, read-only refusal, timeout, error mapping) that every adapter must pass against a real engine in CI
+- [ ] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
+- [ ] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
+- [ ] Release check: the build fails if any `.node` file or `binding.gyp` lands in the release; measure the API's memory with `pg`, `mysql2`, `ioredis` and `mongodb` loaded and record it in `PLAN.md` 2.4
 
-### Editor (S)
-- [ ] Edit a cell or field, insert a row or document, delete rows. Every change previewed as the exact statement or command before it runs, in a transaction where the engine has one
-- [ ] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (the re-auth flow)
-- [ ] Destructive statements (`DROP`, `TRUNCATE`, `DELETE` or `UPDATE` without a `WHERE`, `FLUSHDB`, `FLUSHALL`, dropping a collection or database) need the database's name typed to confirm
-- [ ] Every change written to the audit log: who, which connection, the statement with its values left out, and how many rows it changed
-- [ ] Guides on every screen: connecting, reading a query plan, what a change can't undo, and to take a backup before a big change
+#### Connections and secrets (S)
+- [ ] Migration: `database_connections` (engine, host, port, database, user, TLS mode, CA certificate, read-only or read-write, private-address allowance, encrypted secret, created by, `server_id`), `database_query_history`, `database_saved_queries`
+- [ ] Secrets: AES-256-GCM, key file created on first use in the API's state folder (mode 0600, owner `panel`), outside the database; passwords never returned to the browser, never logged, never in an error
+- [ ] Connection string parser for `postgres://`, `mysql://`, `redis://`/`rediss://`, `mongodb://`/`mongodb+srv://`, `clickhouse://`, `https://`, `sqlserver://`, `neo4j://`/`bolt://`, splitting it into fields; checked before saving
+- [ ] Network guard: resolve the host, refuse loopback (other than this server), private, link-local and cloud-metadata addresses (169.254.169.254, `fd00:ec2::254`) unless allowed for that connection; connect to the checked address (no DNS rebinding); remote hosts need an admin
+- [ ] TLS verified by default for remote hosts; CA certificate upload; "don't verify" only with a warning
+- [ ] Read-only by default, enforced by the engine (`BEGIN READ ONLY`, `START TRANSACTION READ ONLY`, SQLite `readOnly`); viewers always read-only
+- [ ] Limits: statement timeout (30 s default, up to 5 min per connection), 500 rows per page, 64 KB per displayed value with "download full value", 100 MB export cap
+- [ ] Test-connection button
+
+#### This server's databases (H)
+- [ ] Helper `databases.discover` (read-only): listening sockets and Unix sockets matched to their process, Docker containers from known images, SQLite files by header in app folders, `/var/www` and `/srv` (bounded); engine, version, port, installed by the panel or not
+- [ ] Recipe `database-panel-access`: the panel's own read-only or read-write account on a local PostgreSQL, MySQL/MariaDB, Redis/Valkey or MongoDB, created as the engine's admin. The exact statement is previewed, the password goes straight to the API encrypted, and undo drops the account. PostgreSQL before 14 gets per-schema grants
+- [ ] Helper SQLite sessions: a short-lived worker as the file's owner (the panel's Node with `node:sqlite` under `systemd-run`), JSON lines over the streaming RPC, `readOnly` for read-only connections, busy timeout so a running app isn't blocked
+
+#### Relational screens (W)
+- [ ] Sidebar "Databases"; `/databases` lists this server's databases (discovered) and saved connections, with "Add connection"
+- [ ] `/databases/$id` with tabs (`validateSearch`): Browse, Query, and later Overview, Activity, Users
+- [ ] PostgreSQL, MySQL/MariaDB and SQLite adapters, plus the relational browser:
+  - navigation: databases → schemas → tables and views, with estimated row counts
+  - each table's columns, types, keys, indexes, foreign keys (clicking one opens the referenced row) and DDL
+- [ ] Rows paged (keyset where there's a primary key), with sort and filter, never a whole table at once
+- [ ] Query editor: the Monaco editor from Phase 6 with SQL completion from the schema, the time taken, the row count, `EXPLAIN` as a tree, a Cancel button (`pg_cancel_backend`, `KILL QUERY`)
+- [ ] Export the current result as CSV or JSON (capped); responses sent with `Cache-Control: no-store`
+- [ ] Guides: adding a connection, this server vs a connection string, the panel's access account, read-only vs read-write, the SSH tunnel for a desktop client
+- [ ] ENDPOINTS, ARCHITECTURE updated as each piece ships
+
+### 7.2 NoSQL (v0.10.0)
+- [ ] Redis/Valkey adapter and key-value screens:
+  - databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`)
+  - each type shown its own way (string, hash, list, set, sorted set, stream, RedisJSON), with its TTL and memory size
+  - command console checked against `COMMAND INFO`, so read-only connections refuse commands flagged `write`
+- [ ] MongoDB adapter (`mongodb` without native add-ons) and document screens:
+  - databases → collections with counts and indexes
+  - documents paged as JSON or a table of the top fields, with a filter, sort and projection
+  - `find` and `aggregate` in the editor; `$out`/`$merge` refused on read-only connections
+- [ ] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+- [ ] Recipe `mongodb`: MongoDB's apt repository, key built in, 127.0.0.1 only, authorization on, admin password shown once, refused with the reason where MongoDB publishes no packages (check Debian 13 and arm64)
+- [ ] Recipe `mongodb-database`: a database and a `readWrite` account for one app; the connection string is shown once; undo leaves both in place
+- [ ] Recipe `valkey` (distribution package where one exists, otherwise refused and the container route offered); recipe `redis-user` (an ACL user per app, for Redis and Valkey)
+- [ ] Recipes `mysql` (Ubuntu's package; MySQL's apt repository on Debian), `memcached`, `sqlite` (the command-line tool)
+- [ ] Catalog entries under Software › Databases and a guide for every recipe and screen
+
+### 7.3 Editing (v0.10.0)
+- [ ] Structured edits built on the server as parameterized statements:
+  - relational: edit a cell, insert a row, delete rows
+  - document: edit (validated JSON), insert, delete
+  - key-value: set a value or TTL, rename, delete, add fields or members
+- [ ] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
+- [ ] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
+- [ ] Destructive statements need the database's name typed to confirm:
+  - `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE` or `UPDATE` without a `WHERE`
+  - `FLUSHDB` and `FLUSHALL`
+  - dropping a collection, index or database
+  - deleting by time range
+
+  A per-adapter tokenizer flags them; it is a confirmation step, while read-only mode is the security boundary
+- [ ] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
+- [ ] Query history (per account, values left out) and saved queries
+- [ ] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
+  - `pg_dump`
+  - `mysqldump`/`mariadb-dump`
+  - `mongodump --archive`
+  - `redis-cli --rdb`
+  - `sqlite3 .backup` as the file's owner
+- [ ] Guides: what a change can't undo, taking a dump before a big change, transactions
+
+### 7.4 Health and admin (v0.11.0)
+- [ ] Overview tab:
+  - version and uptime
+  - size per database
+  - connections in use against the limit
+  - the key health number per engine (cache or buffer hit rate, Redis memory and evictions, MongoDB opcounters)
+  - replication state
+  - a newer minor version available, for engines the panel installed
+- [ ] Activity tab: running queries with their age, end one (previewed, re-auth, audited); slow queries:
+  - `pg_stat_statements` if installed
+  - MySQL's slow log or `performance_schema`
+  - Redis `SLOWLOG`
+  - MongoDB's profiler if on
+- [ ] Users tab: users and roles listed; create a user or change grants through the `<engine>-database` recipes
+- [ ] Alert rule "database unreachable" for saved connections and this server's databases
+- [ ] Recipe `database-container`, for any engine and version from an official image:
+  - the image is pinned by digest
+  - a named volume
+  - the port on 127.0.0.1 only
+  - a generated password in a 0600 `.env`
+  - memory limits sized to the server
+
+  Shown in Docker and Databases. Undo keeps the volume unless the name is typed
+- [ ] PostgreSQL recipe: choose a major version from PostgreSQL's apt repository (PGDG), key built in
+
+### 7.5 More engines (v0.12.0)
+- [ ] HTTP adapters through `fetch` (no dependency):
+  - ClickHouse (relational, read-mostly)
+  - Elasticsearch and OpenSearch (search model: indices, mapping, query DSL, document edits)
+  - CouchDB (document model, Mango queries)
+  - InfluxDB (time-series model: buckets, measurements, Flux/InfluxQL/SQL, a chart, writing a point)
+- [ ] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
+- [ ] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
+  - `cassandra-driver`: Cassandra/ScyllaDB
+  - `neo4j-driver`: Neo4j
+  - `tedious`: SQL Server
+  - `oracledb` thin mode, with the thick-mode binaries stripped: Oracle
+- [ ] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
+- [ ] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
+  - PostgreSQL-compatible: CockroachDB, YugabyteDB, TimescaleDB
+  - MySQL-compatible: TiDB
+  - Redis-compatible: Dragonfly, KeyDB
+  - MongoDB-compatible: FerretDB
+- [ ] SSH tunnel connections through a jump host with a key (`ssh2` without its native add-on)
 
 ### Tests
-- [ ] CI: each engine in a container, seeded with data, covering browse, query, edit, the destructive-statement confirmation, read-only connections refusing changes, and timeouts
-- [ ] A test that no password ever reaches a response, a log line or an error
+- [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
+- [ ] No saved password in any response, log line, error, audit entry or query history
+- [ ] The network guard refuses metadata, private and rebinding addresses
+- [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
+- [ ] Release check for native modules; memory budget measured with drivers loaded
 
-- [ ] **Exit:** on a server set up by the panel, find, read and change a row in PostgreSQL and MariaDB, a key in Redis and a document in MongoDB, and do the same on a database elsewhere through a connection string, without SSH or a desktop client
+- [ ] **Exit:** on a server set up by the panel, find, read and change data in PostgreSQL, MySQL or MariaDB, SQLite, Redis or Valkey, and MongoDB, here and on a remote database through a connection string, without SSH or a desktop client; install one Tier B engine and browse it
 
 ---
 
@@ -475,3 +577,4 @@ Ordered and described in [PLAN-V2.md](PLAN-V2.md). New items there (DNS, email, 
 - [ ] Multi-server: helper agent mode over mTLS, with a central dashboard
 - [ ] More distributions: RHEL/Alma/Rocky (dnf, firewalld)
 - [ ] Teams and RBAC beyond admin and viewer
+- [ ] More database engines on the same adapter interface (PLAN.md 5.9.1 Tier D): cloud NoSQL (DynamoDB, Firestore, Cosmos DB), vector and search engines (Qdrant, Weaviate, Milvus, Meilisearch, Typesense), etcd, Turso/libSQL
