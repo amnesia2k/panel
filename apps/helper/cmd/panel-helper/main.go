@@ -27,6 +27,7 @@ import (
 	"panel/helper/internal/ops/access"
 	"panel/helper/internal/ops/alerts"
 	"panel/helper/internal/ops/apps"
+	"panel/helper/internal/ops/databases"
 	"panel/helper/internal/ops/docker"
 	"panel/helper/internal/ops/files"
 	"panel/helper/internal/ops/firewall"
@@ -227,6 +228,18 @@ func run() error {
 		Sites: func(ctx context.Context) (protocol.SitesListResult, error) {
 			return sitesService.List(ctx, rpc.Caller{}, rpc.NoParams{})
 		},
+	}).Register(srv)
+	(&databases.Service{
+		Listening:      recipeService.Probe.Listening,
+		Processes:      recipeService.Probe.Processes,
+		DockerPS:       databases.SystemDockerPS,
+		PanelInstalled: func() map[protocol.DatabaseEngine]bool { return databases.PanelInstalled(journal) },
+		Query:          databases.SystemQuery,
+		// Its own job id, so its backups (none: it writes no files) and
+		// unit descriptions say where they came from.
+		Apply:      databases.SystemApply(recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: "databases"}),
+		InstallDir: *installDir,
+		Audit:      auditLog.Record,
 	}).Register(srv)
 	lspService := &lsp.Service{
 		Inspect:    lsp.FolderInspector(recipeService.Probe),

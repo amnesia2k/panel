@@ -441,16 +441,16 @@ web: features/databases ── REST /databases/... ──> api: app/databases
 
 Each result shows the engine, version, port, whether the panel installed it, and whether the panel can log in yet.
 
-**The panel's access account (recipe `database-panel-access`).** The panel never reads a database's own password files. That is still the rule. Instead, for a database on this server, the admin can let the panel create its own account. The preview shows the exact statement, for example:
+**The panel's access account (helper `databases.accessPreview`/`accessCreate`/`accessDrop`).** The panel never reads a database's own password files. That is still the rule. Instead, for a database on this server, the admin can let the panel create its own account. The preview shows the exact statement, for example:
 
 | Engine | Read-only account | Read-write account |
 |---|---|---|
-| PostgreSQL | `CREATE ROLE panel_ro LOGIN ... IN ROLE pg_read_all_data` | `pg_write_all_data` |
-| MySQL / MariaDB | `SELECT` on `*.*` | Grants for data changes, never `GRANT OPTION` or `SUPER` |
+| PostgreSQL | `USAGE` and `SELECT` on every app schema in every database, plus default privileges for the roles that create tables there | Adds `INSERT`, `UPDATE`, `DELETE` (and sequence use) |
+| MySQL / MariaDB | `SELECT, SHOW VIEW` on each app database (never `mysql`, `sys` or `*.*`) | Adds `INSERT`, `UPDATE`, `DELETE`; never `GRANT OPTION`, `SUPER` or `FILE` |
 | Redis / Valkey | `ACL SETUSER` with `+@read` | `+@write -@dangerous` |
 | MongoDB | `readAnyDatabase` | `readWriteAnyDatabase` |
 
-The helper runs this as the engine's admin (peer authentication as `postgres`, the `root` socket login on MariaDB) and hands the generated password straight to the API, which stores it encrypted. The person never has to know it. Undo drops the account. Older PostgreSQL versions without `pg_read_all_data` (before 14) get per-schema grants instead.
+The helper runs this as the engine's admin (peer authentication as `postgres`, the `root` socket login on MariaDB) and hands the generated password straight to the API, which stores it encrypted. The person never has to know it. Dropping removes the account. Grants are listed per schema rather than through `pg_read_all_data`/`pg_write_all_data` (PostgreSQL 14+) or `*.*` on MySQL, because both would also read the server's own password hashes (`pg_authid`, `mysql.user`). Tables an app adds later are covered by default privileges on PostgreSQL; on MySQL/MariaDB a new database needs the account created again, which resets it and refreshes the grants.
 
 **SQLite runs as the file's owner.** SQLite files belong to app accounts, and the API runs as `panel`. So the helper starts a short-lived worker as the file's owner: the panel's own Node with `node:sqlite`, under `systemd-run` with the same sandboxing as other work done as a user. The API talks to it in JSON lines over the helper's streaming RPC. Read-only connections open the file with `readOnly`. Writes use SQLite's own locking, so a running app isn't corrupted, and a busy timeout keeps the worker from blocking the app.
 
@@ -527,7 +527,7 @@ A new alert rule, "database unreachable" (Phase 6 alerts), covers saved connecti
 
 | Step | Release | Contents | Depends on |
 |---|---|---|---|
-| **7.1 Foundation and SQL** | v0.9.0 | Databases module, adapter interface and registry, saved connections, encryption, network guard, pools and limits, discovery, `database-panel-access`, PostgreSQL, MySQL/MariaDB and SQLite adapters with the relational viewer and query editor, read-only enforcement, export | — |
+| **7.1 Foundation and SQL** | v0.9.0 | Databases module, adapter interface and registry, saved connections, encryption, network guard, pools and limits, discovery, the panel's access account, PostgreSQL, MySQL/MariaDB and SQLite adapters with the relational viewer and query editor, read-only enforcement, export | — |
 | **7.2 NoSQL** | v0.10.0 | Redis/Valkey, MongoDB and Memcached adapters with the key-value and document screens; recipes `mongodb`, `mongodb-database`, `valkey`, `redis-user` (an ACL user per app, for Redis and Valkey), `memcached`, `sqlite`, `mysql` | 7.1 |
 | **7.3 Editing** | v0.10.0 | Structured edits, previews, transactions, re-auth, destructive confirmation, `audit.record`, query history and saved queries, dumps | 7.1 (runs in parallel with 7.2, then covers its engines) |
 | **7.4 Health and admin** | v0.11.0 | Overview, Activity, Users tabs, the "database unreachable" alert, `database-container`, PGDG version choice | 7.1 |
