@@ -321,7 +321,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. MongoDB and its database form come in Phase 7 |
+| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7 adds MongoDB, MySQL, Valkey, Memcached, SQLite, ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB, Neo4j, and any engine and version through a container (section 5.9) |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
@@ -331,22 +331,209 @@ User-installed Node, through nvm or NodeSource, is always kept separate from the
 
 Debian and Ubuntu packages use `sites-available` / `sites-enabled`. Nginx from nginx.org uses `conf.d`. The Nginx recipe detects which one is in use and writes to the right place, so the user never has to know the difference.
 
-### 5.9 Databases: viewer and editor (Phase 7)
+### 5.9 Databases: every engine, set up, viewed and edited from the panel (Phase 7)
 
-People who set up a database through the panel still need a desktop client and an SSH tunnel to see what's in it. Phase 7 puts a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB. The user picks the engine, then a database on this server or a connection string for one anywhere else.
+People who set up a database through the panel still need a desktop client and an SSH tunnel to see what's in it, and the panel only installs three engines. Phase 7 makes the panel work with any database a server is likely to run. It installs it, gives an app its own database and login, shows what's inside, edits it safely, and shows the engine's health. This works for databases on this server and for any database elsewhere reached by a connection string.
+
+"Every database" is too many engines to write a screen for each one. So the plan has three parts:
+
+- **Data models.** The web app has **six data models** (screens).
+- **Adapters.** The API has **one adapter per wire protocol**. An adapter is a small class behind one interface, and the screens never know which engine they are talking to.
+- **Compatible engines.** Many engines speak another engine's protocol (CockroachDB speaks PostgreSQL's, TiDB speaks MySQL's, Dragonfly speaks Redis's, FerretDB speaks MongoDB's). They work through that protocol's adapter with small "flavour" tweaks, not new code.
+
+#### 5.9.1 Engine coverage
+
+**Tier A: full support.** Install, a database and login per app, browse, edit, health, users, and a one-off dump.
+
+| Engine | Data model | Adapter (driver) | Install on this server |
+|---|---|---|---|
+| PostgreSQL | Relational | `pg` | Distribution package (exists). PostgreSQL's own apt repository (PGDG) as an option, to pick a major version |
+| MySQL | Relational | `mysql2` | New recipe `mysql`: Ubuntu's package; MySQL's apt repository on Debian (which ships only MariaDB) |
+| MariaDB | Relational | `mysql2` | Distribution package (exists) |
+| SQLite | Relational | Node's built-in `node:sqlite`, run as the file's owner (5.9.4) | Recipe `sqlite`: the `sqlite3` command-line tool only. SQLite is a file, not a service |
+| Redis | Key-value | `ioredis` | Distribution package (exists) |
+| Valkey | Key-value | `ioredis` (same protocol) | New recipe `valkey`: the distribution package where one exists (Debian 13, Ubuntu 24.10 and later), otherwise refused with the reason and the container route offered |
+| MongoDB | Document | `mongodb` | New recipe `mongodb`: MongoDB's own apt repository, signing key built into the panel (like Docker). Refused where MongoDB publishes no packages (check Debian 13 and arm64) |
+
+**Tier B: connect, browse, query, edit, health.** Install where the vendor publishes a signed apt repository, otherwise through the container route (5.9.6).
+
+| Engine | Data model | Adapter | Install |
+|---|---|---|---|
+| Memcached | Key-value (no listing of keys by design; `lru_crawler metadump` where enabled) | Small text-protocol client in the API (no dependency) | Distribution package |
+| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | ClickHouse's apt repository |
+| Elasticsearch | Search | REST through `fetch` | Elastic's apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason |
+| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | OpenSearch's apt repository, with the same RAM check |
+| CouchDB | Document | REST through `fetch` | CouchDB's apt repository |
+| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | InfluxData's apt repository |
+| Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy) |
+| Neo4j | Graph | `neo4j-driver` (driver pack) | Neo4j's apt repository, or the container route |
+| Microsoft SQL Server | Relational | `tedious` (driver pack) | Container route; Microsoft's repository on Ubuntu amd64 only |
+| Oracle Database | Relational | `oracledb` in thin mode, which is pure JavaScript (driver pack, with its prebuilt thick-mode binaries stripped) | Connect only. No install: licensing and size |
+
+**Tier C: compatible engines.** These work through a Tier A adapter. The API reads the server's version string, picks a flavour, and the flavour hides what that engine lacks (for example, CockroachDB has no `pg_stat_statements` and different system catalogs).
+
+| Speaks | Engines |
+|---|---|
+| PostgreSQL | TimescaleDB, Citus, ParadeDB, CockroachDB, YugabyteDB, Neon, Supabase, AWS RDS and Aurora, Google AlloyDB and Cloud SQL, Azure Database |
+| MySQL | Percona Server, TiDB, PlanetScale and Vitess, SingleStore, AWS Aurora MySQL, Google Cloud SQL |
+| Redis | KeyDB, Dragonfly, Garnet, Upstash, AWS ElastiCache and MemoryDB |
+| MongoDB | FerretDB, AWS DocumentDB, Azure Cosmos DB for MongoDB |
+
+**Tier D: not in Phase 7, and why.**
+
+- **Cloud-only NoSQL** (DynamoDB, Firestore, Cosmos DB's native API, Bigtable). Each needs its cloud's credentials and SDK, and none runs on the user's server.
+- **Vector and search newcomers** (Qdrant, Weaviate, Milvus, Meilisearch, Typesense). These are plain HTTP APIs that fit the search model later without new architecture.
+- **etcd, FoundationDB, Turso/libSQL.** Small audiences.
+
+They go to the Post-v1 backlog. The adapter interface is built so each one is a single new adapter.
+
+#### 5.9.2 The six data models (the screens)
+
+Each model is one set of screens in `features/databases/models/<model>/`. An adapter says which model it uses and which capabilities it has, and the screen hides what the engine can't do. For example, it shows no transactions in Memcached and no schemas in MySQL.
+
+| Model | Navigation | Viewer | Query | Editor |
+|---|---|---|---|---|
+| **Relational** | Database → schema → tables and views (row counts estimated on big tables) | Rows paged with sort and filter; columns, types, keys, indexes, foreign keys (click through to the referenced row); the table's DDL | SQL in the Monaco editor from Phase 6, with completion from the schema, `EXPLAIN` shown as a tree, results as a table | Edit a cell, insert, delete rows; each change previewed as the exact statement |
+| **Document** | Database → collections, with counts and indexes | Documents paged as JSON or a table of the top fields, with a filter, sort and projection | MongoDB `find` and `aggregate` (as JSON), CouchDB Mango queries | Edit a document as JSON (validated before it is sent), insert, delete |
+| **Key-value** | Logical database (Redis 0–15) → keys found with `SCAN` and a pattern, never `KEYS *` | Each type shown its own way (string, hash, list, set, sorted set, stream, JSON), with its TTL and memory size | Redis commands, one per line, checked against the server's `COMMAND INFO` | Set a value or TTL, rename, delete, add fields or members |
+| **Search** | Indices and aliases, with document counts, size and health | Documents paged, with the mapping shown | Query DSL as JSON, or a simple search box | Edit, index, delete a document; never mapping changes in Phase 7 |
+| **Time series** | Buckets or databases → measurements → fields and tags | The latest points as a table, plus a chart over a chosen time range | Flux, InfluxQL or SQL, depending on the version | Write a point (line protocol, previewed); delete by time range with typed confirmation |
+| **Graph** | Labels and relationship types, with counts | Nodes and relationships as a table, plus a small graph view of one node's neighbours | Cypher | Edit properties; create or delete a node or relationship, previewed |
+
+Every model shares:
+- the connection header (engine, version, read-only or read-write badge)
+- the query history (per account, kept in the panel's SQLite, values left out)
+- saved queries
+- result export (CSV or JSON, size-capped)
+- a **Cancel** button for a running query (`pg_cancel_backend`, `KILL QUERY`, `maxTimeMS`, closing the HTTP request)
+- the "Need help?" guide
+
+#### 5.9.3 Architecture
+
+```
+web: features/databases ── REST /databases/... ──> api: app/databases
+                                                     ├─ connections (saved, encrypted secrets)
+                                                     ├─ engines/<adapter>/ (one per wire protocol)
+                                                     ├─ pool manager (lazy, idle-closed, capped)
+                                                     ├─ guard (read-only, limits, destructive check)
+                                                     └─ helper calls ──> helper: discovery, panel-access
+                                                                          account, SQLite sessions as the
+                                                                          file's owner, dumps, audit
+```
 
 | Decision | Why |
 |---|---|
-| The **API** connects to databases, not the helper | Database traffic doesn't need root. Keeping four drivers and their parsers out of the root helper keeps the code that runs as root small |
-| Pure-JavaScript drivers only (`pg`, `mysql2`, `ioredis`, `mongodb` without native add-ons) | Nothing may compile or download a native module on a user's server (the same rule that ruled out `better-sqlite3`) |
-| Connections are **read-only by default** | Most visits are to look. Read-write is set per connection, only by an admin, and viewers never get it |
-| Changes need re-auth, a preview of the exact statement, and typed confirmation for destructive ones | A mistake on a production database can't be undone the way a recipe can. The preview shows what will run, and the audit log records who ran it |
-| Saved passwords are encrypted with a key outside the database, and never sent back to the browser | A copy of the panel's database alone doesn't give away the logins |
-| Every query has a timeout and a row cap; Redis keys are found with `SCAN`, never `KEYS *` | One careless click mustn't lock a production table or freeze Redis |
-| Remote hosts need an admin; private and cloud-metadata addresses are refused unless allowed per connection | A connection form is otherwise a way to probe the server's internal network |
-| Phase 7 comes after hardening | Editing live data leans on re-auth, 2FA and the audit log viewer being in place |
+| The **API** connects to databases, not the helper | Database traffic doesn't need root. Keeping a dozen drivers and their parsers out of the root helper keeps the code that runs as root small. The helper only does what needs root or another account: finding databases, creating the panel's access account, running SQLite and dumps as the right user, writing the audit log |
+| One `DatabaseEngine` interface; adapters are registered by id and declare a model and capabilities | Adding an engine is one folder in `engines/` plus a registry line. Screens and the guard never branch on engine names. Capabilities include `schemas`, `transactions`, `explain`, `cancel`, `listKeys`, `users`, `dump` and `ttl` |
+| Pure-JavaScript drivers only. The four everyday ones (`pg`, `mysql2`, `ioredis`, `mongodb` without its optional native add-ons) are in the release; the heavy, rarely used ones (`tedious`, `oracledb` thin, `cassandra-driver`, `neo4j-driver`) are **driver packs** | Nothing may compile or download a native module on a user's server. A CI check fails the release if any `.node` file or `binding.gyp` is in it. The packs keep the base release near its 150 MB disk budget (2.4): `tedious` alone pulls in Azure's identity libraries |
+| Driver packs are signed tarballs attached to the same GitHub release and checked with the release key before use | Fetched only when someone first connects to that engine, with the same signature check as updates (Phase 6). A server that never uses SQL Server never stores its driver |
+| HTTP-speaking engines (ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB) use `fetch`, no client library | Zero added dependencies and one code path for timeouts, TLS and the network guard |
+| Pools open on first use, close after 5 idle minutes, at most 3 connections per saved connection and 30 in total | The API stays inside its 150 MB budget and `MemoryMax=300M` with several databases open. Measured in the first PR and written into 2.4 |
+| Drivers are loaded with a lazy `require` inside the adapter | An idle panel pays no memory for drivers nobody uses |
+| Results are paged on the server (keyset paging where there's a primary key or `_id`, `LIMIT`/`OFFSET` otherwise) and sent with `Cache-Control: no-store` | No page ever pulls a whole table, and row data never lands in the browser's cache |
 
-MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB's own apt repository with its signing key built into the panel (the same approach as Docker). It binds to 127.0.0.1 with authorization on, and is refused with a reason where MongoDB publishes no packages.
+#### 5.9.4 This server's databases
+
+**Discovery (helper, read-only, `databases.discover`).** The helper finds:
+- listening sockets on known ports and Unix sockets (`/run/postgresql`, `/run/mysqld`, `/run/redis`), matched to the owning process (`postgres`, `mysqld`/`mariadbd`, `redis-server`, `valkey-server`, `mongod`, `clickhouse-server`, Java with an Elasticsearch, Cassandra or Neo4j class path, and others)
+- Docker containers from known images and their published ports
+- SQLite files in app folders, `/var/www` and `/srv`, found by the `SQLite format 3` header, with a bounded scan
+
+Each result shows the engine, version, port, whether the panel installed it, and whether the panel can log in yet.
+
+**The panel's access account (recipe `database-panel-access`).** The panel never reads a database's own password files. That is still the rule. Instead, for a database on this server, the admin can let the panel create its own account. The preview shows the exact statement, for example:
+
+| Engine | Read-only account | Read-write account |
+|---|---|---|
+| PostgreSQL | `CREATE ROLE panel_ro LOGIN ... IN ROLE pg_read_all_data` | `pg_write_all_data` |
+| MySQL / MariaDB | `SELECT` on `*.*` | Grants for data changes, never `GRANT OPTION` or `SUPER` |
+| Redis / Valkey | `ACL SETUSER` with `+@read` | `+@write -@dangerous` |
+| MongoDB | `readAnyDatabase` | `readWriteAnyDatabase` |
+
+The helper runs this as the engine's admin (peer authentication as `postgres`, the `root` socket login on MariaDB) and hands the generated password straight to the API, which stores it encrypted. The person never has to know it. Undo drops the account. Older PostgreSQL versions without `pg_read_all_data` (before 14) get per-schema grants instead.
+
+**SQLite runs as the file's owner.** SQLite files belong to app accounts, and the API runs as `panel`. So the helper starts a short-lived worker as the file's owner: the panel's own Node with `node:sqlite`, under `systemd-run` with the same sandboxing as other work done as a user. The API talks to it in JSON lines over the helper's streaming RPC. Read-only connections open the file with `readOnly`. Writes use SQLite's own locking, so a running app isn't corrupted, and a busy timeout keeps the worker from blocking the app.
+
+**Dumps (helper, `databases.dump`).** The helper streams a one-off dump to the browser as a `.gz` download:
+- `pg_dump` (as `postgres`)
+- `mysqldump` / `mariadb-dump`
+- `mongodump --archive`
+- `redis-cli --rdb`
+- `sqlite3 .backup` (as the file's owner)
+
+It needs a fresh password. Scheduled backups and restore stay in v1.1 ([PLAN-V2.md](PLAN-V2.md) section 1), which reuses these commands.
+
+#### 5.9.5 Connections, secrets and safety
+
+| Decision | Why |
+|---|---|
+| A saved connection is: engine, host, port, database, user, TLS mode (with an optional CA certificate), read-only or read-write, and the private-address allowance. It can also be a pasted connection string (`postgres://`, `mysql://`, `redis://`/`rediss://`, `mongodb://`/`mongodb+srv://`, `clickhouse://`, `https://` for HTTP engines, `sqlserver://`, `neo4j://`/`bolt://`) | The string is parsed and checked before saving, and split into fields so the password never sits in a string that might be logged |
+| Passwords are encrypted at rest with AES-256-GCM. The key is a file only the `panel` account can read, outside the database. Passwords are never sent back to the browser and never put in a log line or an error | A copy of the panel's database alone doesn't give away the logins. The edit form shows "saved" and offers "replace", never the value |
+| **Read-only by default**, and enforced by the engine itself, not by reading the query: `BEGIN READ ONLY` (PostgreSQL), `START TRANSACTION READ ONLY` (MySQL), `readOnly` (SQLite), commands flagged `write` refused (Redis, using `COMMAND INFO`), only `find`/`aggregate` without `$out`/`$merge` (MongoDB), GET-only routes (HTTP engines). The panel's read-only access account backs this up | A regular expression over SQL can be fooled. The engine's own read-only mode can't. Viewers (non-admins) always get read-only |
+| Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (the `auth.reauth` flow) | The same rule as the rest of the panel's risky actions |
+| Every change is previewed as the exact statement or command, and runs in a transaction where the engine has one | Structured edits (a cell, a row, a document) are built on the server as parameterized statements. The preview shows them with the values filled in |
+| Destructive statements need the database's name typed to confirm: `DROP`, `TRUNCATE`, `DELETE` or `UPDATE` without a `WHERE`, `ALTER ... DROP`, `FLUSHDB`, `FLUSHALL`, dropping a collection, index or database, deleting by time range | A small per-adapter tokenizer flags these. It is a confirmation step, not a security boundary (read-only mode is the boundary), so a false alarm only costs a typed name |
+| Every change goes to the audit log through a new helper method `audit.record`: who (taken from the helper ticket, so the API can't name someone else), which connection, the statement with its literal values replaced by `?`, and how many rows it changed | It sits in the same log as every other change, shown under Settings › Audit log |
+| Limits on every query: a statement timeout (30 s by default, adjustable per connection up to 5 min), a row cap per page (500), a cap on one value's displayed size (64 KB, with "download full value"), a cap on export size (100 MB), and the pool caps above | One careless click mustn't lock a production table, freeze Redis, or run the API out of memory |
+| Remote hosts need an admin. Names are resolved and the address is checked: private, loopback-but-not-this-server, link-local and cloud metadata (169.254.169.254, `fd00:ec2::254`) are refused unless the admin allows private addresses for that connection. The checked address is the one connected to | Otherwise a connection form is a way to probe the server's internal network. Connecting to the checked address stops a name from changing between the check and the connection (DNS rebinding) |
+| TLS is verified by default for remote hosts. "Require TLS, don't verify" is a per-connection choice with a warning | Managed databases often need a CA certificate, which can be uploaded |
+| SSH tunnel connections (reach a database through a jump host with a key) use `ssh2` in pure-JavaScript mode, with its optional native add-on excluded | A common way managed and private databases are reached. It comes last in the phase (5.9.7) |
+| A test-connection button says what failed in plain words: wrong password, host unreachable, TLS required, database missing, refused by the network guard | Each adapter maps its driver's errors to these codes |
+
+#### 5.9.6 Installing any engine: packages first, the container route for the rest
+
+**Packages first.** Engines with a distribution package or a signed vendor apt repository get a normal recipe (preview, job, undo). Each recipe:
+- listens on 127.0.0.1 only
+- turns on authentication, with an admin password shown once
+- is refused with the reason where the vendor publishes nothing for that distribution or CPU, or the server has too little RAM
+- has a `<engine>-database` form like `postgres-database`: a database and a login for one app, with the connection string shown once. Undo leaves both in place, since they may hold data by then
+
+Vendor signing keys sit in `recipes/keys/` like `docker.asc`.
+
+**The container route.** One new recipe, `database-container`, covers any Tier A or B engine and **any version**. Examples: PostgreSQL 13 and 17 side by side, or SQL Server, Cassandra and Neo4j on a distribution without packages. It needs Docker (Phase 3). It writes `/srv/panel-databases/<name>/compose.yaml`, which uses:
+- the official image pinned by digest
+- a named volume
+- the port published on 127.0.0.1 only
+- a generated password in a 0600 `.env` file
+- memory limits sized to the server
+
+It then starts the container. It appears in Docker (Phase 5) and in Databases. Undo stops it and keeps the volume unless the admin types the name to delete the data too.
+
+#### 5.9.7 Health and administration (admins)
+
+The Overview tab of a connection shows:
+- version and uptime
+- size per database
+- connections in use against the limit
+- the engine's key health number (PostgreSQL cache hit rate, MySQL buffer pool hit rate, Redis memory and evictions, MongoDB opcounters)
+- replication state where present
+- whether a newer minor version is available, for engines the panel installed
+
+The Activity tab lists running queries with their age, and ends one, previewed and audited. It also shows slow queries where the engine records them (`pg_stat_statements` if installed, the MySQL slow log or `performance_schema`, Redis `SLOWLOG`, MongoDB's profiler if on).
+
+The Users tab lists database users and roles. It creates a user or changes grants through the existing `<engine>-database` recipes, so these changes go through the same preview and undo.
+
+A new alert rule, "database unreachable" (Phase 6 alerts), covers saved connections and this server's databases.
+
+#### 5.9.8 Testing
+
+- **Unit tests.** Every adapter is unit-tested against a fake driver. Every adapter also runs a shared **contract test suite** in CI against the real engine in a container (GitHub Actions service containers), seeded with the same fixture data. The suite covers connect, browse, page, query, cancel, edit, the destructive confirmation, read-only refusing a change, timeouts, and error mapping.
+- **Secret leaks.** A test fails if a saved password ever appears in a response, a log line, an error, the audit log or the query history.
+- **Network guard.** A test checks the guard refuses metadata, private and rebinding addresses.
+- **Install recipes.** Container tests run on the four distributions, as Phase 3 does. Heavy engines (Elasticsearch, Cassandra, SQL Server) are planned on all four but installed in CI on one, to keep CI time sane.
+- **Footprint.** The release check fails on any native module, and the API's memory is measured with the four everyday drivers loaded and written into 2.4.
+
+#### 5.9.9 Order of work
+
+| Step | Release | Contents | Depends on |
+|---|---|---|---|
+| **7.1 Foundation and SQL** | v0.9.0 | Databases module, adapter interface and registry, saved connections, encryption, network guard, pools and limits, discovery, `database-panel-access`, PostgreSQL, MySQL/MariaDB and SQLite adapters with the relational viewer and query editor, read-only enforcement, export | — |
+| **7.2 NoSQL** | v0.10.0 | Redis/Valkey, MongoDB and Memcached adapters with the key-value and document screens; recipes `mongodb`, `mongodb-database`, `valkey`, `redis-user` (an ACL user per app, for Redis and Valkey), `memcached`, `sqlite`, `mysql` | 7.1 |
+| **7.3 Editing** | v0.10.0 | Structured edits, previews, transactions, re-auth, destructive confirmation, `audit.record`, query history and saved queries, dumps | 7.1 (runs in parallel with 7.2, then covers its engines) |
+| **7.4 Health and admin** | v0.11.0 | Overview, Activity, Users tabs, the "database unreachable" alert, `database-container`, PGDG version choice | 7.1 |
+| **7.5 More engines** | v0.12.0 | ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB adapters and recipes (HTTP, no dependencies); driver packs with Cassandra/ScyllaDB, Neo4j, SQL Server, Oracle; the search, time-series and graph screens; Tier C flavours; SSH tunnels | 7.1, 7.3 |
+
+Steps 7.2, 7.3 and 7.4 can be built at the same time once 7.1 is merged. Step 7.5 splits by engine. Each step ships its guides: connecting, the SSH tunnel for a desktop client, reading a query plan, what a change can't undo, taking a dump before a big change, and why the container route is offered.
 
 ---
 
@@ -376,7 +563,7 @@ MongoDB isn't packaged by Debian or Ubuntu, so the `mongodb` recipe uses MongoDB
 | **4. Apps + Sites** | Deploy keys, clone, runtime detection, .env editor, build/migrate/start with PM2 or Compose, redeploy + rollback, webhook; Sites with Nginx + HTTPS | The full journey (section 5.4) works **without SSH** in under 10 minutes, for a PM2 app and for a Compose app |
 | **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs); updating the panel from Settings; a design refresh (brief guides in dialogs, a sidebar that works on phones, Server setup grouped with optional steps marked) | Daily use without needing SSH for these tasks, on a phone as well as a desktop |
 | **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback; Settings for your account and terminal (password, username, default shell, zsh with themes such as Powerlevel10k, prompt, aliases, dotfiles) | Public beta |
-| **7. Databases** | MongoDB setup recipes; a viewer and editor in the panel for PostgreSQL, MySQL/MariaDB, Redis and MongoDB, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in each engine, here and on a remote database, without SSH or a desktop client |
+| **7. Databases** | Every common engine: install (packages or a container), a database and login per app, a viewer and editor built on six data models (relational, document, key-value, search, time series, graph), health and admin tabs, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in PostgreSQL, MySQL/MariaDB, SQLite, Redis/Valkey and MongoDB, here and on a remote database, without SSH or a desktop client |
 | **Post-v1** ([PLAN-V2.md](PLAN-V2.md)) | Backups, DNS through provider APIs, email in stages, zero-downtime deploys, PHP/WordPress recipe, file manager, code editor and Git (commit, push, pull) for app folders, opt-in web terminal, multi-server agent mode, community recipes | — |
 
 Following the original recommendation, Phase 2 runs on your own servers before Phase 3 starts.
