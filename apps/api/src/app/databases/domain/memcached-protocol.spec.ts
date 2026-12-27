@@ -32,6 +32,16 @@ describe('memcached replies', () => {
     expect(parseGet(b('END\r\n'))).toEqual([]);
   });
 
+  it('reads a metadump as Memcached 1.6 writes it (OK first, bare \\n line ends)', () => {
+    const reply = b(
+      'OK\r\nkey=panel%3Ak exp=1798349705 la=1 cas=3 fetch=yes cls=1 size=71 flags=0 \nEND\r\n',
+    );
+    expect(replyComplete(reply, 'multi')).toBe(true);
+    expect(parseMetadump(reply)).toEqual([
+      { key: 'panel:k', exp: 1798349705, size: 71 },
+    ]);
+  });
+
   it('reads a metadump with URL-encoded keys', () => {
     const reply = b(
       'key=user%3A1 exp=-1 la=1 cas=2 fetch=no cls=1 size=63\r\nkey=a%20b exp=1700000000 la=1 cas=3 fetch=no cls=1 size=70\r\nEND\r\n',

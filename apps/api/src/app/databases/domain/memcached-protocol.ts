@@ -19,7 +19,8 @@ export function replyComplete(buffer: Buffer, kind: 'multi' | 'line'): boolean {
   )
     return true;
   if (kind === 'line') return text.endsWith('\r\n');
-  return text === 'END\r\n' || text.endsWith('\r\nEND\r\n');
+  // metadump ends its lines with a bare \n, other replies with \r\n.
+  return text === 'END\r\n' || /\nEND\r\n$/.test(text);
 }
 
 function failIfError(text: string): void {
@@ -35,7 +36,8 @@ export function parseStats(reply: Buffer): Record<string, string> {
   const text = reply.toString('utf8');
   failIfError(text);
   const stats: Record<string, string> = {};
-  for (const line of text.split('\r\n')) {
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\r$/, '').trimEnd();
     const match = /^STAT (\S+) (.*)$/.exec(line);
     if (match?.[1]) stats[match[1]] = match[2] ?? '';
   }
@@ -85,7 +87,8 @@ export function parseMetadump(reply: Buffer): MetadumpEntry[] {
   const text = reply.toString('utf8');
   failIfError(text);
   const entries: MetadumpEntry[] = [];
-  for (const line of text.split('\r\n')) {
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\r$/, '').trimEnd();
     if (!line.startsWith('key=')) continue;
     const fields = new Map<string, string>();
     for (const part of line.split(' ')) {

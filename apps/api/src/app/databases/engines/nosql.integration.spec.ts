@@ -189,7 +189,7 @@ for (const c of redisCases) {
         collection: 'users',
       });
       expect(info.indexes.map((i) => i.name)).toContain('email_1');
-      expect(info.fields.slice(0, 2)).toEqual(['_id', 'n']);
+      expect(info.fields).toEqual(['_id', 'email', 'n', 'tags']);
     });
 
     it('pages by _id, and by skip with a sort', async () => {

@@ -1,6 +1,6 @@
 // Package databases is the helper's part of the Databases page: finding
 // the databases on this server, creating the panel's own login on a local
-// PostgreSQL or MySQL/MariaDB, and running SQLite queries as the file's
+// PostgreSQL, MySQL/MariaDB, Redis/Valkey or MongoDB, and running SQLite queries as the file's
 // owner. The API holds the drivers and talks to the databases itself;
 // the helper only does what needs root or another account.
 package databases
@@ -37,6 +37,9 @@ type Service struct {
 	Query func(ctx context.Context, engine protocol.DatabaseAccessEngine, db, sql string) (string, error)
 	// Apply runs a script that changes the server, as the engine's admin.
 	Apply func(ctx context.Context, engine protocol.DatabaseAccessEngine, script string) error
+	// AdminCLI feeds a script to redis-cli, valkey-cli or mongosh as the
+	// engine's administrator; nil means SystemAdminCLI.
+	AdminCLI func(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, script string) (string, error)
 	// NewPassword makes the access account's password; nil means
 	// randomPassword.
 	NewPassword func() (string, error)
