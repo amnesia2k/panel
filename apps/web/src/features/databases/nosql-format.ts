@@ -141,6 +141,53 @@ export function prettyDocument(doc: DocItem): string {
   }
 }
 
+/**
+ * How many top-level fields a document shows before "Show more", as Atlas
+ * does: a user record runs to 40 fields, and 100 of them printed whole made
+ * the list unreadable.
+ */
+export const PREVIEW_FIELDS = 7;
+
+/** A nested object or long string is cut to one line in the short view. */
+const PREVIEW_VALUE_CHARS = 90;
+
+export interface PreviewLine {
+  key: string;
+  value: string;
+}
+
+/**
+ * A document's first fields, one line each, for the short view. Undefined
+ * when it can't be read as an object (cut short): then it is shown whole.
+ */
+export function documentPreview(doc: DocItem, limit = PREVIEW_FIELDS): { lines: PreviewLine[]; hidden: number } | undefined {
+  const parsed = parseDocument(doc);
+  if (!parsed) return undefined;
+  const entries = Object.entries(parsed);
+  return {
+    lines: entries.slice(0, limit).map(([key, value]) => ({ key, value: previewValue(value) })),
+    hidden: Math.max(0, entries.length - limit),
+  };
+}
+
+/** One value on one line: ObjectId('…') and Date('…') as Atlas writes them, the rest as compact JSON. */
+function previewValue(value: unknown): string {
+  const wrapped = extendedWrapper(value);
+  const text =
+    wrapped?.key === "$oid" ? `ObjectId('${wrapped.text}')` : wrapped?.key === "$date" ? `Date('${wrapped.text}')` : wrapped ? wrapped.text : JSON.stringify(value);
+  return text.length > PREVIEW_VALUE_CHARS ? `${text.slice(0, PREVIEW_VALUE_CHARS)}…` : text;
+}
+
+/** {"$oid": "…"}, {"$date": "…"}, {"$numberLong": "…"}: the wrapper's name and the text inside. */
+function extendedWrapper(value: unknown): { key: string; text: string } | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const keys = Object.keys(value);
+  const key = keys[0];
+  if (keys.length !== 1 || !key?.startsWith("$")) return undefined;
+  const inner = unwrapExtended(value);
+  return typeof inner === "string" || typeof inner === "number" ? { key, text: String(inner) } : undefined;
+}
+
 /** A key typed as text, as the ref the API takes: its UTF-8 bytes in base64. */
 export function refFromName(name: string): string {
   let binary = "";

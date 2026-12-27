@@ -5,6 +5,7 @@ import {
   consoleLines,
   documentCell,
   documentColumns,
+  documentPreview,
   formatBytes,
   formatTtl,
   isReplyError,
@@ -135,5 +136,42 @@ describe("editing helpers", () => {
     expect(canEditText({ type: "string", binary: true, truncated: false })).toBe(false);
     expect(canEditText({ type: "string", binary: false, truncated: true })).toBe(false);
     expect(canEditText({ type: "hash", binary: false, truncated: false })).toBe(false);
+  });
+});
+
+describe("documentPreview", () => {
+  const doc = (value: unknown, truncated = false) => ({ id: "1", json: JSON.stringify(value), truncated });
+
+  it("shows the first fields and counts the rest", () => {
+    const fields = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${String(i)}`, i]));
+    const preview = documentPreview(doc(fields), 7);
+    expect(preview?.lines.map((l) => l.key)).toEqual(["f0", "f1", "f2", "f3", "f4", "f5", "f6"]);
+    expect(preview?.hidden).toBe(3);
+  });
+
+  it("writes ids and dates as Atlas does and keeps nested values on one line", () => {
+    const preview = documentPreview(
+      doc({
+        _id: { $oid: "6a00" },
+        at: { $date: "2026-01-02T00:00:00Z" },
+        n: { $numberLong: "9007199254740993" },
+        name: "Ola",
+        phone: { code: "+234", number: "0701" },
+        long: "x".repeat(200),
+      }),
+    );
+    expect(preview?.lines).toEqual([
+      { key: "_id", value: "ObjectId('6a00')" },
+      { key: "at", value: "Date('2026-01-02T00:00:00Z')" },
+      { key: "n", value: "9007199254740993" },
+      { key: "name", value: '"Ola"' },
+      { key: "phone", value: '{"code":"+234","number":"0701"}' },
+      { key: "long", value: `"${"x".repeat(89)}…` },
+    ]);
+    expect(preview?.hidden).toBe(0);
+  });
+
+  it("leaves a document cut short to be shown whole", () => {
+    expect(documentPreview({ id: "1", json: '{"a": 1', truncated: true })).toBeUndefined();
   });
 });
