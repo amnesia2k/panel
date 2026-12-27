@@ -187,6 +187,22 @@ Shared data rules:
 > private, link-local and metadata addresses unless allowed, and the driver
 > connects to the checked address with the name kept for TLS. Read-only is
 > the engine's own read-only transaction, never a parse of the SQL.
+>
+> Health and admin (7.4) are optional adapter methods: `overview`,
+> `activity`, `endQuery` and `users` (`engines/*.health.ts`, types in
+> `engines/health.ts`), served by `database-health.service.ts`. Overview is
+> for viewers; activity and users for admins; ending a query needs a fresh
+> password whatever the connection's mode, because it stops someone else's
+> work. Every statement runs read-only with a 10 s limit. The alert checker
+> reaches the databases through the `DATABASE_PROBE` token
+> (`alerts/providers/database-probe.interface.ts`), which the databases
+> module fills with `SavedDatabaseProbe`, so alerts depend on an interface,
+> not on the module's internals.
+>
+> The helper's `database-container` recipe starts an engine from its
+> official image (pinned by digest in `recipes/database_images.go`) under
+> `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
+> `databases.discover` marks those containers `installedByPanel`.
 
 ## 4. Background work
 

@@ -321,7 +321,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7 adds MongoDB, MySQL, Valkey, Memcached, SQLite, ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB, Neo4j, and any engine and version through a container (section 5.9) |
+| Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7 adds MongoDB, MySQL, Valkey, Memcached, SQLite, ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB, Neo4j, and any engine and version through a container (section 5.9) |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
