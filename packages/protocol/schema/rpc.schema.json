@@ -3659,17 +3659,23 @@
     "DatabasesAccessPreviewResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["user", "statements"],
+      "required": ["user", "statements", "adminLogin"],
       "properties": {
         "user": { "type": "string", "description": "The account the panel would create, such as panel_ro." },
-        "statements": { "type": "array", "items": { "type": "string" }, "description": "The exact statements, with the password shown as ********." }
+        "statements": { "type": "array", "items": { "type": "string" }, "description": "The exact statements, with the password shown as ********." },
+        "adminLogin": { "type": "boolean", "description": "MongoDB, Redis, Valkey: the server asks for a login, so creating the account needs adminUser and adminPassword." }
       }
     },
     "DatabasesAccessCreateParams": {
       "type": "object",
       "additionalProperties": false,
       "required": ["engine", "mode"],
-      "properties": { "engine": { "$ref": "#/$defs/DatabaseAccessEngine" }, "mode": { "$ref": "#/$defs/DatabaseAccessMode" } }
+      "properties": {
+        "engine": { "$ref": "#/$defs/DatabaseAccessEngine" },
+        "mode": { "$ref": "#/$defs/DatabaseAccessMode" },
+        "adminUser": { "type": "string", "maxLength": 128, "description": "MongoDB, Redis, Valkey when they ask for a login: the administrator, typed by the admin now. Empty for Redis's default user." },
+        "adminPassword": { "type": "string", "maxLength": 1024, "description": "That administrator's password: used for this one call, given to the engine's client on stdin, never stored or logged." }
+      }
     },
     "DatabasesAccessCreateResult": {
       "type": "object",
@@ -3732,14 +3738,14 @@
       }
     },
     "AuditRecordResult": { "type": "object", "additionalProperties": false, "properties": {} },
-    "DatabaseDumpEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite"], "description": "Engines the helper can dump on this server. MongoDB and Redis come with their adapters." },
+    "DatabaseDumpEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite", "mongodb"], "description": "Engines the helper can dump on this server. MongoDB only when it lets a local client in without a login: the panel never hands mongodump a password. Redis isn't offered yet." },
     "DatabasesDumpStartParams": {
       "type": "object",
       "additionalProperties": false,
       "required": ["engine"],
       "properties": {
         "engine": { "$ref": "#/$defs/DatabaseDumpEngine" },
-        "database": { "type": "string", "maxLength": 128, "description": "The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server." },
+        "database": { "type": "string", "maxLength": 128, "description": "The database to dump (PostgreSQL, MySQL/MariaDB, MongoDB). It must exist on this server; empty dumps every MongoDB database." },
         "path": { "type": "string", "maxLength": 4096, "description": "The SQLite file, one databases.discover found." }
       }
     },

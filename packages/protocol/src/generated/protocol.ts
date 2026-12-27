@@ -1910,11 +1910,23 @@ export interface DatabasesAccessPreviewResult {
    * The exact statements, with the password shown as ********.
    */
   statements: string[];
+  /**
+   * MongoDB, Redis, Valkey: the server asks for a login, so creating the account needs adminUser and adminPassword.
+   */
+  adminLogin: boolean;
 }
 
 export interface DatabasesAccessCreateParams {
   engine: DatabaseAccessEngine;
   mode: DatabaseAccessMode;
+  /**
+   * MongoDB, Redis, Valkey when they ask for a login: the administrator, typed by the admin now. Empty for Redis's default user.
+   */
+  adminUser?: string;
+  /**
+   * That administrator's password: used for this one call, given to the engine's client on stdin, never stored or logged.
+   */
+  adminPassword?: string;
 }
 
 export interface DatabasesAccessCreateResult {
@@ -2001,14 +2013,14 @@ export interface AuditRecordParams {
 export interface AuditRecordResult {}
 
 /**
- * Engines the helper can dump on this server. MongoDB and Redis come with their adapters.
+ * Engines the helper can dump on this server. MongoDB only when it lets a local client in without a login: the panel never hands mongodump a password. Redis isn't offered yet.
  */
-export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite";
+export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite" | "mongodb";
 
 export interface DatabasesDumpStartParams {
   engine: DatabaseDumpEngine;
   /**
-   * The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server.
+   * The database to dump (PostgreSQL, MySQL/MariaDB, MongoDB). It must exist on this server; empty dumps every MongoDB database.
    */
   database?: string;
   /**
