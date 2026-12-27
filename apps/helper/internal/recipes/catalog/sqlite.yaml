@@ -1,0 +1,7 @@
+id: sqlite
+title: SQLite tools
+description: The sqlite3 command-line tool, to open, query and back up SQLite database files. SQLite itself is a file, not a server, so nothing runs in the background.
+group: software
+steps:
+  - kind: apt.install
+    packages: [sqlite3]

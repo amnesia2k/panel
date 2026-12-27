@@ -265,6 +265,10 @@ var writablePrefixes = []string{
 	"/etc/ssh/sshd_config.d/",
 	"/etc/fail2ban/jail.d/",
 	"/etc/systemd/system/",
+	// Drop-ins that set how a database starts (Phase 7.2): MongoDB's
+	// logins and Memcached's memory, without editing the packages' files.
+	"/etc/systemd/system/mongod.service.d/",
+	"/etc/systemd/system/memcached.service.d/",
 	"/etc/apt/keyrings/",
 	"/etc/apt/sources.list.d/",
 	"/etc/docker/",
@@ -535,7 +539,7 @@ func (s Step) validate(inputs map[string]*Input) error {
 		return requireVersions("version", s.Version, inputs, func(v string) bool { return nodeLinePattern.MatchString(v) })
 	case StepPM2Install:
 		return requireRef("user", s.User, inputs, InputUsername)
-	case StepPostgresDatabase, StepMariaDBDatabase:
+	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		if err := requireRef("database", s.Database, inputs, InputIdentifier); err != nil {
 			return err
 		}

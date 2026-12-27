@@ -3,7 +3,9 @@ title: Redis
 description: The distribution's Redis server, for caches and queues. It only listens on this server (the package's default).
 group: software
 steps:
+  # Valkey listens on the same port, so only one of them can run.
   - kind: apt.install
     packages: [redis-server]
+    conflicts: [valkey-server]
   - kind: service.enable
     unit: redis-server.service
