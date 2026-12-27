@@ -242,20 +242,27 @@ func (p SystemProber) AdminUsers(_ context.Context) ([]string, error) {
 	return out, nil
 }
 
-// SSHKeyLogins scans sshd's journal for "Accepted publickey for <user>".
-// OpenSSH 9.8+ logs from sshd-session, older versions from sshd.
+// SSHKeyLogins scans sshd's journal for "Accepted publickey for <user>",
+// for the given users only. OpenSSH 9.8+ logs from sshd-session, older
+// versions from sshd.
 //
-// journalctl filters with --grep: a server on the internet logs bots
-// guessing passwords all day, and a week of every sshd line took longer
-// than the browser waits (seen on a production server, where Secure SSH's
-// preview failed as "can't be reached"). A journalctl built without
-// pattern matching refuses --grep, so then every line is read as before.
-func (p SystemProber) SSHKeyLogins(ctx context.Context) ([]string, error) {
+// journalctl filters with --grep, and with --lines it reads backwards from
+// the newest entry and stops at the first match: a server on the internet
+// logs bots guessing passwords all day, and reading a week of them took
+// 20 s on a production server, past the probe's time limit. Matching only
+// the given users keeps other key logins (root, a deploy bot) from using up
+// the line. A journalctl built without pattern matching refuses --grep, so
+// then every line is read as before.
+func (p SystemProber) SSHKeyLogins(ctx context.Context, users []string) ([]string, error) {
+	if len(users) == 0 {
+		return nil, nil
+	}
 	args := []string{"--quiet", "--no-pager", "--output=cat",
 		"--since=" + sshLoginWindow, "--identifier=sshd", "--identifier=sshd-session"}
 	res, err := execx.Run(ctx, execx.Cmd{
-		Path: journalctlBin, Args: append(args, "--case-sensitive=true", "--grep="+keyLoginMarker),
-		Timeout: probeTimeout, MaxOutput: maxProbeOutput,
+		Path:    journalctlBin,
+		Args:    append(args, "--case-sensitive=true", "--lines=1", "--grep="+keyLoginPattern(users)),
+		Timeout: sshScanTimeout, MaxOutput: maxProbeOutput,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("journalctl: %w", err)
@@ -266,11 +273,28 @@ func (p SystemProber) SSHKeyLogins(ctx context.Context) ([]string, error) {
 	case grepFoundNothing(res):
 		return nil, nil
 	}
-	out, err := p.run(ctx, journalctlBin, args...)
+	res, err = execx.Run(ctx, execx.Cmd{Path: journalctlBin, Args: args, Timeout: sshScanTimeout, MaxOutput: maxProbeOutput})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("journalctl: %w", err)
 	}
-	return ParseKeyLogins(out), nil
+	if res.ExitCode != 0 {
+		return nil, fmt.Errorf("journalctl exited %d: %s", res.ExitCode, lastLine(res.Stderr))
+	}
+	return ParseKeyLogins(res.Stdout), nil
+}
+
+// sshScanTimeout gives the SSH log scan longer than other probes while
+// leaving the rest of the plan room inside the API's 30 s helper call.
+const sshScanTimeout = 20 * time.Second
+
+// keyLoginPattern matches a key login by one of users. journalctl's --grep
+// is PCRE2; QuoteMeta's escapes mean the same there.
+func keyLoginPattern(users []string) string {
+	quoted := make([]string, len(users))
+	for i, u := range users {
+		quoted[i] = regexp.QuoteMeta(u)
+	}
+	return "^" + keyLoginMarker + "(?:" + strings.Join(quoted, "|") + ") "
 }
 
 // grepFoundNothing: journalctl exits 1 with nothing on stderr when --grep

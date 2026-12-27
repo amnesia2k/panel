@@ -5,8 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -105,6 +107,7 @@ type stepMachine struct {
 	users    map[string]UserInfo
 	admins   []string
 	keyUsers []string
+	keyErr   error
 	fw       FirewallState
 	swap     SwapState
 	removes  []string
@@ -123,9 +126,11 @@ func newStepMachine() *stepMachine {
 
 func (m *stepMachine) User(_ context.Context, n string) (UserInfo, error) { return m.users[n], nil }
 func (m *stepMachine) AdminUsers(context.Context) ([]string, error)       { return m.admins, nil }
-func (m *stepMachine) SSHKeyLogins(context.Context) ([]string, error)     { return m.keyUsers, nil }
-func (m *stepMachine) Firewall(context.Context) (FirewallState, error)    { return m.fw, nil }
-func (m *stepMachine) Swap(context.Context) (SwapState, error)            { return m.swap, nil }
+func (m *stepMachine) SSHKeyLogins(context.Context, []string) ([]string, error) {
+	return m.keyUsers, m.keyErr
+}
+func (m *stepMachine) Firewall(context.Context) (FirewallState, error) { return m.fw, nil }
+func (m *stepMachine) Swap(context.Context) (SwapState, error)         { return m.swap, nil }
 func (m *stepMachine) AptSourcesMentioning(context.Context, string) ([]string, error) {
 	return m.sources, nil
 }
@@ -200,6 +205,13 @@ func TestSSHHardeningGuards(t *testing.T) {
 	m.keyUsers = []string{"bob", "alice"}
 	if _, err := plan(t, "ssh-hardening", map[string]any{"disable_passwords": true}, m); err != nil {
 		t.Fatalf("alice logged in with a key: %v", err)
+	}
+	// A log too slow to search is a refusal the person can act on, not
+	// "the helper failed".
+	m.keyErr = fmt.Errorf("journalctl: execx: /usr/bin/journalctl %w after 20s", execx.ErrTimedOut)
+	if _, err := plan(t, "ssh-hardening", map[string]any{"disable_passwords": true}, m); !errors.As(err, &blocked) ||
+		!strings.Contains(blocked.Reason, "took too long") {
+		t.Fatalf("slow log: %v", err)
 	}
 }
 
@@ -480,5 +492,18 @@ func TestGrepFoundNothing(t *testing.T) {
 	}
 	if grepFoundNothing(execx.Result{ExitCode: 0}) {
 		t.Error("exit 0 is a match, not nothing")
+	}
+}
+
+func TestKeyLoginPattern(t *testing.T) {
+	got := keyLoginPattern([]string{"ola", "a.b"})
+	if got != `^Accepted publickey for (?:ola|a\.b) ` {
+		t.Fatalf("pattern: %s", got)
+	}
+	re := regexp.MustCompile(got)
+	if !re.MatchString("Accepted publickey for ola from 1.2.3.4 port 2 ssh2") ||
+		re.MatchString("Accepted publickey for olabot from 1.2.3.4 port 2 ssh2") ||
+		re.MatchString("Accepted publickey for root from 1.2.3.4 port 2 ssh2") {
+		t.Fatal("the pattern must match only the given users' key logins")
 	}
 }

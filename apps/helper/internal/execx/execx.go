@@ -56,6 +56,10 @@ type Result struct {
 // ErrNotAbsolute is returned when Path is not an absolute path.
 var ErrNotAbsolute = errors.New("execx: program path must be absolute")
 
+// ErrTimedOut is wrapped by Run's error when the program ran past its
+// time limit, so callers can tell a slow server from a broken command.
+var ErrTimedOut = errors.New("timed out")
+
 // Run executes c and waits for it. A non-zero exit code is not an error:
 // check Result.ExitCode. Errors mean the program could not run or timed out.
 func Run(ctx context.Context, c Cmd) (Result, error) {
@@ -94,7 +98,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	err := cmd.Run()
 	res := Result{Stdout: stdout.buf.Bytes(), Stderr: stderr.buf.Bytes(), Truncated: stdout.truncated || stderr.truncated}
 	if ctx.Err() != nil {
-		return res, fmt.Errorf("execx: %s timed out after %s", c.Path, timeout)
+		return res, fmt.Errorf("execx: %s %w after %s", c.Path, ErrTimedOut, timeout)
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
