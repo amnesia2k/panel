@@ -168,3 +168,10 @@ func mysqlNativeHash(password string) string {
 	second := sha1.Sum(first[:])        // #nosec G401
 	return "*" + strings.ToUpper(hex.EncodeToString(second[:]))
 }
+
+// ScramSHA256 is scramSHA256 for the databases ops, which create the
+// panel's own access account with the same never-the-password SQL.
+func ScramSHA256(password string) (string, error) { return scramSHA256(password) }
+
+// MySQLNativeHash is mysqlNativeHash for the databases ops.
+func MySQLNativeHash(password string) string { return mysqlNativeHash(password) }
