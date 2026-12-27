@@ -181,6 +181,7 @@ mongo_login_required() {
   return 1
 }
 check "MongoDB asks for a login" mongo_login_required
+check "the MongoDB admin account logs in" sh -c "docker exec $NAME mongosh --quiet --norc 'mongodb://admin:db%20test%20password%204@127.0.0.1:27017/admin' --eval 'db.runCommand({connectionStatus: 1}).authInfo.authenticatedUsers.length' | grep -qx 1"
 applied admin mongodb-database '{"database":"shop","user":"shop","password":"db test password 5","admin_user":"admin","admin_password":"db test password 4"}' >/dev/null
 check "the MongoDB account writes to its database" sh -c "docker exec $NAME mongosh --quiet --norc 'mongodb://shop:db%20test%20password%205@127.0.0.1:27017/shop' --eval 'db.t.insertOne({a: 1}).acknowledged' | grep -qx true"
 for r in sqlite memcached mongodb; do

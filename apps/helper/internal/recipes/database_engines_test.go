@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -57,7 +56,7 @@ func (e *echoExec) RunInput(ctx context.Context, argv []string, stdin []byte, ou
 	if r, ok := e.replies["stdin"]; ok {
 		_, _ = io.WriteString(out, r)
 	}
-	return nil
+	return e.fail["stdin"]
 }
 
 func withArch(t *testing.T, arch string) {
@@ -69,14 +68,10 @@ func withArch(t *testing.T, arch string) {
 
 const mongoPassword = "correct horse battery"
 
-// mongoParams decodes the values a mongosh script was given.
-func mongoParams(t *testing.T, script string) map[string]string {
+// mongoParams decodes the values a mongosh script was given on stdin.
+func mongoParams(t *testing.T, stdin string) map[string]string {
 	t.Helper()
-	m := regexp.MustCompile(`Buffer\.from\("([A-Za-z0-9+/=]+)", "base64"\)`).FindStringSubmatch(script)
-	if m == nil {
-		t.Fatalf("no params in: %s", script)
-	}
-	raw, err := base64.StdEncoding.DecodeString(m[1])
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(stdin))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +175,9 @@ func TestMongoDBAdminPasswordNeverReachesACommandLineOrTheLog(t *testing.T) {
 	if p := mongoParams(t, ex.stdin[0]); p["pwd"] != mongoPassword+`"; quit()` || p["user"] != "admin" {
 		t.Fatalf("params: %v", p)
 	}
-	if strings.Contains(ex.stdin[0], "quit()") {
-		t.Fatalf("the password is in the script's source: %s", ex.stdin[0])
+	script := ex.argv[len(ex.argv)-1]
+	if strings.Contains(strings.Join(script, " "), "quit()") {
+		t.Fatalf("the password is in the script's source: %v", script)
 	}
 	if strings.Contains(log.String(), "horse") {
 		t.Fatalf("password in the job log: %s", log.String())
@@ -212,11 +208,20 @@ func TestMongoDBDatabaseLogsInAsTheAdmin(t *testing.T) {
 	if p := mongoParams(t, ex.stdin[0]); p["admin"] != "admin" || p["adminPwd"] != "admin horse battery" || p["db"] != "shop" || p["pwd"] != mongoPassword {
 		t.Fatalf("params: %v", p)
 	}
-	if !strings.Contains(ex.stdin[0], `role: "readWrite", db: p.db`) {
-		t.Fatalf("script: %s", ex.stdin[0])
+	// --eval, not a script on stdin: piped scripts run line by line and
+	// exit 0 when a line fails, so a failed login looked like success.
+	script := ex.argv[len(ex.argv)-1]
+	if !slices.Contains(script, "--eval") || !strings.Contains(strings.Join(script, " "), `role: "readWrite", db: p.db`) {
+		t.Fatalf("script: %v", script)
 	}
-	if strings.Contains(log.String(), "horse") || strings.Contains(strings.Join(ex.argv[0], " "), "horse") {
-		t.Fatal("a password reached the log or a command line")
+	for _, argv := range ex.argv {
+		if strings.Contains(log.String(), "horse") || strings.Contains(strings.Join(argv, " "), "horse") {
+			t.Fatal("a password reached the log or a command line")
+		}
+	}
+	ex = &echoExec{fail: map[string]error{"stdin": errors.New("exit status 1")}}
+	if _, err := (&Applier{Exec: ex, Probe: m}).Apply(context.Background(), c, &log); err == nil {
+		t.Fatal("a failed mongosh script must fail the step")
 	}
 }
 

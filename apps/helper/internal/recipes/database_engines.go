@@ -395,14 +395,24 @@ func jsString(s string) string {
 	return string(b)
 }
 
-// mongoScript puts the values a script needs in front of its fixed body
-// as base64 of their JSON, decoded into p: no value is ever spliced into
-// JavaScript source, so none can end a string or add code. It returns
-// the encoded values too, for scrub (an echoed script line holds them).
-func mongoScript(params map[string]string, body string) (script, encoded string) {
+// mongoParamsCode reads the values a script needs from stdin (base64 of
+// their JSON) into p. The code itself is fixed and goes in --eval: no value
+// is ever spliced into JavaScript source, so none can end a string or add
+// code, and no password is on the command line where ps would show it.
+const mongoParamsCode = `const p = JSON.parse(Buffer.from(require("fs").readFileSync(0, "utf8").trim(), "base64").toString("utf8"));
+`
+
+// runMongoScript runs body with params through mongosh's --eval, which
+// exits non-zero when the script throws. A script piped to stdin instead
+// runs line by line like the interactive shell: a failed line (a wrong
+// admin password, a statement split over lines) is printed, the rest goes
+// on, and mongosh still exits 0, so the job said "applied" with no account
+// made.
+func (a *Applier) runMongoScript(ctx context.Context, params map[string]string, body string, secrets []string, out io.Writer) error {
 	b, _ := json.Marshal(params)
-	encoded = base64.StdEncoding.EncodeToString(b)
-	return "const p = JSON.parse(Buffer.from(\"" + encoded + "\", \"base64\").toString(\"utf8\"));\n" + body, encoded
+	encoded := base64.StdEncoding.EncodeToString(b)
+	argv := []string{mongoshBin, "--quiet", "--norc", "--eval", mongoParamsCode + body, mongoURL}
+	return a.runScrubbed(ctx, argv, encoded+"\n", append(secrets, encoded), out)
 }
 
 func (a *Applier) waitForMongo(ctx context.Context, out io.Writer) error {
@@ -436,12 +446,11 @@ func (a *Applier) applyMongoAdmin(ctx context.Context, c Change, out io.Writer) 
 	// Logins aren't required yet, so no password is needed to make the
 	// first account. updateUser covers a data folder kept from an earlier
 	// install: the person's new password is the one that counts.
-	script, encoded := mongoScript(map[string]string{"user": c.User, "pwd": c.Secret}, `const admin = db.getSiblingDB("admin");
+	return a.runMongoScript(ctx, map[string]string{"user": c.User, "pwd": c.Secret}, `const admin = db.getSiblingDB("admin");
 const roles = [{ role: "root", db: "admin" }];
 if (admin.getUser(p.user)) { admin.updateUser(p.user, { pwd: p.pwd, roles }); print("Updated the admin account " + p.user); }
 else { admin.createUser({ user: p.user, pwd: p.pwd, roles }); print("Created the admin account " + p.user); }
-`)
-	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret, encoded}, out)
+`, []string{c.Secret}, out)
 }
 
 func (a *Applier) applyMongoDatabase(ctx context.Context, c Change, out io.Writer) error {
@@ -453,12 +462,14 @@ func (a *Applier) applyMongoDatabase(ctx context.Context, c Change, out io.Write
 		return err
 	}
 	params := map[string]string{"admin": admin, "adminPwd": c.AdminSecret, "db": c.Database, "user": c.User, "pwd": c.Secret}
-	script, encoded := mongoScript(params, `db.getSiblingDB("admin").auth(p.admin, p.adminPwd);
+	// auth() throws on a wrong password in mongosh 2; the check covers a
+	// shell that returns a failed result instead.
+	return a.runMongoScript(ctx, params, `const login = db.getSiblingDB("admin").auth(p.admin, p.adminPwd);
+if (!login || login.ok !== 1) { throw new Error("The admin login failed: check the MongoDB admin name and password"); }
 const target = db.getSiblingDB(p.db);
 if (target.getUser(p.user)) { print("The account " + p.user + " exists; it is left as it is"); }
 else { target.createUser({ user: p.user, pwd: p.pwd, roles: [{ role: "readWrite", db: p.db }] }); print("Created the account " + p.user); }
-`)
-	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret, c.AdminSecret, encoded}, out)
+`, []string{c.Secret, c.AdminSecret}, out)
 }
 
 // redisErrorLine matches the replies redis-cli prints for a failed command
