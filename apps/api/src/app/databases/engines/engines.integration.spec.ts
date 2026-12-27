@@ -1,0 +1,205 @@
+import type { ConnectionTarget, DatabaseEngine } from './database-engine';
+import { MariadbEngine } from './mysql.engine';
+import { PostgresqlEngine } from './postgresql.engine';
+
+/**
+ * The adapters against real engines. Runs only where a database is given
+ * (CI's database-engines job starts PostgreSQL and MariaDB in containers):
+ *   DB_TEST_PG_URL=postgres://u:p@127.0.0.1:5432/db
+ *   DB_TEST_MYSQL_URL=mysql://u:p@127.0.0.1:3306/db
+ */
+
+function targetFrom(
+  url: string,
+  engine: ConnectionTarget['engine'],
+): ConnectionTarget {
+  const parsed = new URL(url);
+  return {
+    engine,
+    host: parsed.hostname,
+    port: Number(parsed.port),
+    socket: '',
+    database: parsed.pathname.slice(1),
+    username: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    tlsMode: 'disable',
+    caCert: '',
+    sqlitePath: '',
+  };
+}
+
+const ctx = { ticket: '' };
+
+// Containers on a busy CI runner can be slow to answer the first connection.
+jest.setTimeout(60_000);
+
+interface Case {
+  name: string;
+  url: string | undefined;
+  engine: () => DatabaseEngine;
+  kind: ConnectionTarget['engine'];
+  schema: (target: ConnectionTarget) => string;
+  setup: string[];
+}
+
+const cases: Case[] = [
+  {
+    name: 'PostgreSQL',
+    url: process.env.DB_TEST_PG_URL,
+    engine: () => new PostgresqlEngine(),
+    kind: 'postgresql',
+    schema: () => 'public',
+    setup: [
+      'DROP TABLE IF EXISTS panel_orders',
+      'DROP TABLE IF EXISTS panel_users',
+      'CREATE TABLE panel_users (id serial PRIMARY KEY, email text NOT NULL)',
+      'CREATE TABLE panel_orders (id serial PRIMARY KEY, user_id int REFERENCES panel_users(id), total numeric(10,2))',
+      "INSERT INTO panel_users (email) SELECT 'user' || g || '@example.com' FROM generate_series(1, 30) g",
+    ],
+  },
+  {
+    name: 'MariaDB',
+    url: process.env.DB_TEST_MYSQL_URL,
+    engine: () => new MariadbEngine(),
+    kind: 'mariadb',
+    schema: (target) => target.database,
+    setup: [
+      'DROP TABLE IF EXISTS panel_orders',
+      'DROP TABLE IF EXISTS panel_users',
+      'CREATE TABLE panel_users (id int AUTO_INCREMENT PRIMARY KEY, email varchar(200) NOT NULL)',
+      'CREATE TABLE panel_orders (id int AUTO_INCREMENT PRIMARY KEY, user_id int, total decimal(10,2), FOREIGN KEY (user_id) REFERENCES panel_users(id))',
+      "INSERT INTO panel_users (email) SELECT CONCAT('user', seq, '@example.com') FROM seq_1_to_30",
+    ],
+  },
+];
+
+for (const c of cases) {
+  const run = c.url ? describe : describe.skip;
+  run(`${c.name} adapter (real engine)`, () => {
+    const engine = c.engine();
+    const target = targetFrom(c.url ?? 'postgres://x@127.0.0.1:1/x', c.kind);
+    let pool: unknown;
+
+    beforeAll(async () => {
+      pool = await engine.open(target);
+      for (const sql of c.setup) {
+        await engine.query(pool, ctx, {
+          database: target.database,
+          sql,
+          readOnly: false,
+          timeoutMs: 10_000,
+          maxRows: 1,
+          adHoc: false,
+        });
+      }
+    });
+    afterAll(() => engine.close(pool));
+
+    it('reports a version', async () => {
+      await expect(engine.version(pool, ctx)).resolves.toMatch(/\d/);
+    });
+
+    it('lists the tables and their structure', async () => {
+      const tree = await engine.tree(pool, ctx, target.database);
+      const names = tree.schemas.flatMap((s) => s.tables.map((t) => t.name));
+      expect(names).toEqual(
+        expect.arrayContaining(['panel_users', 'panel_orders']),
+      );
+      const info = await engine.table(pool, ctx, {
+        database: target.database,
+        schema: c.schema(target),
+        table: 'panel_orders',
+      });
+      expect(info.primaryKey).toEqual(['id']);
+      expect(info.foreignKeys[0]).toMatchObject({
+        columns: ['user_id'],
+        refTable: 'panel_users',
+        refColumns: ['id'],
+      });
+      expect(info.ddl).toMatch(/CREATE TABLE/i);
+    });
+
+    it('caps rows and says there are more', async () => {
+      const result = await engine.query(pool, ctx, {
+        database: target.database,
+        sql: 'SELECT id, email FROM panel_users ORDER BY id',
+        readOnly: true,
+        timeoutMs: 10_000,
+        maxRows: 10,
+        adHoc: true,
+      });
+      expect(result.rows).toHaveLength(10);
+      expect(result.hasMore).toBe(true);
+      expect(result.columns).toEqual(['id', 'email']);
+    });
+
+    it('refuses a change on a read-only query', async () => {
+      await expect(
+        engine.query(pool, ctx, {
+          database: target.database,
+          sql: 'DELETE FROM panel_users',
+          readOnly: true,
+          timeoutMs: 10_000,
+          maxRows: 1,
+          adHoc: true,
+        }),
+      ).rejects.toMatchObject(
+        c.kind === 'postgresql' ? { code: '25006' } : { errno: 1792 },
+      );
+    });
+
+    it('refuses several statements at once', async () => {
+      await expect(
+        engine.query(pool, ctx, {
+          database: target.database,
+          sql: 'COMMIT; DELETE FROM panel_users',
+          readOnly: true,
+          timeoutMs: 10_000,
+          maxRows: 1,
+          adHoc: true,
+        }),
+      ).rejects.toBeDefined();
+      const count = await engine.query(pool, ctx, {
+        database: target.database,
+        sql: 'SELECT COUNT(*) FROM panel_users',
+        readOnly: true,
+        timeoutMs: 10_000,
+        maxRows: 1,
+        adHoc: true,
+      });
+      expect(Number(count.rows[0]?.[0])).toBe(30);
+    });
+
+    it('stops a query at its time limit', async () => {
+      const sleep =
+        c.kind === 'postgresql' ? 'SELECT pg_sleep(5)' : 'SELECT SLEEP(5)';
+      const started = Date.now();
+      const outcome = await engine
+        .query(pool, ctx, {
+          database: target.database,
+          sql: sleep,
+          readOnly: true,
+          timeoutMs: 1_000,
+          maxRows: 1,
+          adHoc: true,
+        })
+        .then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        );
+      expect(Date.now() - started).toBeLessThan(4_500);
+      // MySQL's SLEEP returns 1 when interrupted instead of failing.
+      if ('result' in outcome)
+        expect(Number(outcome.result.rows[0]?.[0])).toBe(1);
+    });
+
+    it('explains a query without running it', async () => {
+      const plan = await engine.explain(pool, ctx, {
+        database: target.database,
+        sql: 'SELECT * FROM panel_users WHERE id = 3',
+        timeoutMs: 10_000,
+      });
+      expect(plan.length).toBeGreaterThan(0);
+    });
+  });
+}

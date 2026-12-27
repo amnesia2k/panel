@@ -1,0 +1,306 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import {
+  MAX_STATEMENT_TIMEOUT_MS,
+  MIN_STATEMENT_TIMEOUT_MS,
+  SUPPORTED_ENGINES,
+  TLS_MODES,
+  type SupportedEngine,
+  type TlsMode,
+} from '../databases.constants';
+import { FILTER_OPS, type FilterOp } from '../domain/rows-query';
+
+/** Linux's PATH_MAX. */
+const MAX_PATH = 4096;
+/** A statement this long is a paste gone wrong; the body limit is 500 KB anyway. */
+const MAX_SQL_CHARS = 400_000;
+/** Identifiers in every supported engine are shorter (PostgreSQL 63, MySQL 64 bytes). */
+const MAX_IDENT = 256;
+/** A PEM chain of a few certificates. */
+const MAX_CA_CERT = 32 * 1024;
+/** A client-made id for a running query, so Cancel can find it. */
+const QUERY_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** :id of a saved connection. */
+export class ConnectionIdParamDto {
+  @IsString()
+  @Matches(/^[a-z0-9-]{8,64}$/)
+  id!: string;
+}
+
+/** :id and :queryId for cancel. */
+export class QueryIdParamDto extends ConnectionIdParamDto {
+  @IsString()
+  @Matches(QUERY_ID)
+  queryId!: string;
+}
+
+/** :id and :savedId for a saved query. */
+export class SavedQueryParamDto extends ConnectionIdParamDto {
+  @IsString()
+  @Matches(/^[a-z0-9-]{8,64}$/)
+  savedId!: string;
+}
+
+/**
+ * POST /databases/connections and /databases/connections/test. Either the
+ * fields, or a pasted connectionString that fills them (the string itself
+ * is never stored: it carries the password).
+ */
+export class SaveConnectionDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name!: string;
+
+  @IsIn(SUPPORTED_ENGINES)
+  engine!: SupportedEngine;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  connectionString?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(253)
+  host?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  port?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  socket?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  username?: string;
+
+  /** Left out on an edit: keep the saved one. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  password?: string;
+
+  /** On an edit: forget the saved password. */
+  @IsOptional()
+  @IsBoolean()
+  clearPassword?: boolean;
+
+  @IsOptional()
+  @IsIn(TLS_MODES)
+  tlsMode?: TlsMode;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_CA_CERT)
+  caCert?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  readOnly?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  allowPrivate?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  sqlitePath?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_STATEMENT_TIMEOUT_MS)
+  @Max(MAX_STATEMENT_TIMEOUT_MS)
+  statementTimeoutMs?: number;
+}
+
+/** ?engine=&mode= for the panel's access account. */
+export class AccessQueryDto {
+  @IsIn(['postgresql', 'mysql', 'mariadb'])
+  engine!: 'postgresql' | 'mysql' | 'mariadb';
+
+  @IsIn(['read', 'write'])
+  mode!: 'read' | 'write';
+}
+
+/** POST /databases/access */
+export class CreateAccessDto extends AccessQueryDto {}
+
+/** ?database= for the tree. */
+export class TreeQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+}
+
+/** ?database=&schema=&table= */
+export class TableQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  schema!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  table!: string;
+}
+
+export class RowFilterDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  column!: string;
+
+  @IsIn(FILTER_OPS)
+  op!: FilterOp;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  filterText?: string;
+}
+
+/** POST /databases/connections/:id/rows */
+export class RowsDto extends TableQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  sort?: string;
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  dir?: 'asc' | 'desc';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => RowFilterDto)
+  filters?: RowFilterDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/query */
+export class QueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  sql!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(QUERY_ID)
+  queryId?: string;
+
+  /**
+   * Run outside a READ ONLY transaction. Needs a read-write connection,
+   * an admin and the password within the last 5 minutes.
+   */
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
+}
+
+/** POST /databases/connections/:id/explain */
+export class ExplainDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  sql!: string;
+}
+
+/** POST /databases/connections/:id/export: a statement, or a whole table. */
+export class ExportDto {
+  @IsIn(['csv', 'json'])
+  format!: 'csv' | 'json';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  sql?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  schema?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  table?: string;
+}
+
+/** POST /databases/connections/:id/saved-queries */
+export class SaveQueryDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  name!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  statement!: string;
+}
+
+/** POST /databases/sqlite: open a SQLite file the helper found. */
+export class OpenSqliteDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(MAX_PATH)
+  @Matches(/^\//, { message: 'path must be an absolute path' })
+  path!: string;
+}
