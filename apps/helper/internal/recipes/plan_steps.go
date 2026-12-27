@@ -1,11 +1,14 @@
 package recipes
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"panel/helper/internal/execx"
 )
 
 // staleLists is when package lists are old enough that "nothing to
@@ -466,11 +469,17 @@ func (pl *planner) guardAdmin() error {
 }
 
 func (pl *planner) guardKeyLogin() error {
-	logins, err := pl.probe.SSHKeyLogins(pl.ctx)
+	admins, err := pl.probe.AdminUsers(pl.ctx)
 	if err != nil {
 		return err
 	}
-	admins, err := pl.probe.AdminUsers(pl.ctx)
+	logins, err := pl.probe.SSHKeyLogins(pl.ctx, admins)
+	if errors.Is(err, execx.ErrTimedOut) {
+		// The scan reads newest first, so a recent key login would have
+		// been found by now: refusing is the safe answer.
+		return &BlockedError{Reason: "Searching the last 7 days of SSH logins took too long without finding an admin's key login. " +
+			"Log in once with your key (ssh <user>@<this server>), then plan again: the newest logins are read first."}
+	}
 	if err != nil {
 		return err
 	}

@@ -26,7 +26,7 @@ func (BaseProber) User(context.Context, string) (UserInfo, error) { return UserI
 func (BaseProber) AdminUsers(context.Context) ([]string, error) { return nil, nil }
 
 // SSHKeyLogins finds none.
-func (BaseProber) SSHKeyLogins(context.Context) ([]string, error) { return nil, nil }
+func (BaseProber) SSHKeyLogins(context.Context, []string) ([]string, error) { return nil, nil }
 
 // SSHPorts is the default port.
 func (BaseProber) SSHPorts(context.Context) ([]int, error) { return []int{22}, nil }

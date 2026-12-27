@@ -39,8 +39,9 @@ type Prober interface {
 	User(ctx context.Context, name string) (UserInfo, error)
 	// AdminUsers lists the non-root members of the admin groups.
 	AdminUsers(ctx context.Context) ([]string, error)
-	// SSHKeyLogins lists users who logged in over SSH with a key recently.
-	SSHKeyLogins(ctx context.Context) ([]string, error)
+	// SSHKeyLogins lists which of users logged in over SSH with a key
+	// recently. It may stop at the first one found.
+	SSHKeyLogins(ctx context.Context, users []string) ([]string, error)
 	// SSHPorts lists the ports sshd listens on (none if it isn't installed).
 	SSHPorts(ctx context.Context) ([]int, error)
 	// PanelPort is the port the panel itself is served on.
