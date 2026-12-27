@@ -524,29 +524,28 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Guides: what a change can't undo, taking a dump before a big change, transactions
 
 ### 7.4 Health and admin (v0.11.0)
-- [ ] Overview tab:
+- [x] Overview tab (PostgreSQL, MySQL/MariaDB, SQLite):
   - version and uptime
   - size per database
   - connections in use against the limit
-  - the key health number per engine (cache or buffer hit rate, Redis memory and evictions, MongoDB opcounters)
+  - the key health number per engine (cache or buffer hit rate; SQLite free space)
   - replication state
-  - a newer minor version available, for engines the panel installed
-- [ ] Activity tab: running queries with their age, end one (previewed, re-auth, audited); slow queries:
-  - `pg_stat_statements` if installed
-  - MySQL's slow log or `performance_schema`
-  - Redis `SLOWLOG`
-  - MongoDB's profiler if on
-- [ ] Users tab: users and roles listed; create a user or change grants through the `<engine>-database` recipes
-- [ ] Alert rule "database unreachable" for saved connections and this server's databases
-- [ ] Recipe `database-container`, for any engine and version from an official image:
+- [ ] Overview for Redis (memory and evictions) and MongoDB (opcounters): with their 7.2 adapters, which implement the optional `overview` method (`engines/health.ts` lists what each returns)
+- [ ] A newer minor version available, for engines the panel installed: not built yet, it needs a cheap source of release versions
+- [x] Activity tab: running queries with their age, end one (confirmed, re-auth, recorded in the audit log as `databases.queryEnd`); slow queries from `pg_stat_statements` if installed, or `performance_schema`; refreshes every 5 s
+- [ ] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
+- [x] Users tab: users and roles listed, read-only; creating a user or changing grants links to the `<engine>-database` recipes
+- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection (engines with health support; Redis, Valkey, MongoDB and Memcached join with theirs) (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
+- [x] Recipe `database-container`, for any engine and version from an official image:
   - the image is pinned by digest
   - a named volume
   - the port on 127.0.0.1 only
-  - a generated password in a 0600 `.env`
-  - memory limits sized to the server
+  - the password in a 0600 `.env` (typed or made by the form's generator)
+  - memory capped at half the server's RAM
 
-  Shown in Docker and Databases. Undo keeps the volume unless the name is typed
-- [ ] PostgreSQL recipe: choose a major version from PostgreSQL's apt repository (PGDG), key built in
+  Shown in Docker and Databases (marked as installed by the panel). Undo keeps the volume; `database-container-remove` deletes it only when the name is typed again. Engines: PostgreSQL 14–18, MySQL 8.4, MariaDB 10.11–11.8, Redis 7.4/8, Valkey 8, MongoDB 7/8, SQL Server 2022 (amd64), ClickHouse, CouchDB, InfluxDB 2, Neo4j
+- [ ] `database-container` for Elasticsearch, OpenSearch and Cassandra: they need host settings (`vm.max_map_count`) or heavy tuning, so they come with their 7.5 recipes
+- [x] PostgreSQL recipe: choose a major version (14–18) from PostgreSQL's apt repository (PGDG), key built in; the distribution's package stays the default
 
 ### 7.5 More engines (v0.12.0)
 - [ ] HTTP adapters through `fetch` (no dependency):

@@ -16,6 +16,14 @@ import (
 //go:embed keys/docker.asc
 var dockerKey string
 
+// postgresKey is PostgreSQL's apt signing key (fingerprint B97B 0AFC AA1A
+// 47F0 44F2 44A0 7FCC 7D46 ACCC 4CF8, the one postgresql.org/download
+// publishes), from postgresql.org/media/keys/ACCC4CF8.asc. sha256
+// 0144068502a1…4e8e76.
+//
+//go:embed keys/postgresql.asc
+var postgresKey string
+
 // mongodbKey is MongoDB's apt signing key for the 9.x series, served at
 // https://pgp.mongodb.com/server-9.asc: "MongoDB 9 Release Signing Key
 // <packaging@mongodb.com>", fingerprint B3B4 2B6C 39E5 CDDE C0A2 7E3C F366
@@ -63,6 +71,21 @@ var aptRepos = map[string]aptRepo{
 		Key:         dockerKey,
 		KeyPath:     "/etc/apt/keyrings/docker.asc",
 		SourcesPath: "/etc/apt/sources.list.d/docker.sources",
+	},
+	// PGDG, PostgreSQL's own repository: every supported major version,
+	// side by side, for the postgresql recipe's version choice.
+	"pgdg": {
+		Title: "PostgreSQL's",
+		Host:  "apt.postgresql.org",
+		URLs: map[string]string{
+			"debian": "https://apt.postgresql.org/pub/repos/apt",
+			"ubuntu": "https://apt.postgresql.org/pub/repos/apt",
+		},
+		Key:         postgresKey,
+		KeyPath:     "/etc/apt/keyrings/postgresql.asc",
+		SourcesPath: "/etc/apt/sources.list.d/pgdg.sources",
+		Suite:       "%s-pgdg",
+		Components:  map[string]string{"debian": "main", "ubuntu": "main"},
 	},
 	// MongoDB 9.0 (TODO.md Phase 7.2). Checked on repo.mongodb.org in
 	// December 2026: mongodb-org-server is published for Ubuntu 22.04 and

@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { DatabasePage } from "@/features/databases/components/database-page";
 import { DATABASE_TABS, TABLE_VIEWS } from "@/features/databases/database-tabs";
+import { healthTabsQueryOptions } from "@/features/databases/database-health-hooks";
 import { connectionQueryOptions, docTreeQueryOptions, treeQueryOptions } from "@/features/databases/databases-hooks";
 import { inBackground } from "@/lib/prefetch";
 
-/** ?tab=browse|query, and in Browse the table, key or collection being looked at. */
+/** ?tab=browse|query|overview|activity|users, and in Browse the table, key or collection being looked at. */
 const searchSchema = z.object({
   tab: z.enum(DATABASE_TABS).catch("browse"),
   database: z.string().max(128).optional().catch(undefined),
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_app/databases_/$id")({
         return undefined;
       })
       .catch(() => undefined);
-    inBackground(catalog);
+    inBackground(catalog, queryClient.prefetchQuery(healthTabsQueryOptions(params.id)));
   },
   head: () => ({ meta: [{ title: "Database | Panel" }] }),
   component: DatabaseRoute,

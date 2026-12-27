@@ -14,6 +14,18 @@ import { CellCollector } from '../domain/cells';
 import { guardRows } from './data-change';
 import { jsonPlanToTree } from '../domain/explain-tree';
 import type {
+  EndQueryMode,
+  EngineActivity,
+  EngineOverview,
+  EngineUsers,
+} from './health';
+import {
+  mysqlActivity,
+  mysqlEndQuery,
+  mysqlOverview,
+  mysqlUsers,
+} from './mysql.health';
+import type {
   CallContext,
   ConnectionTarget,
   DatabaseEngine,
@@ -449,6 +461,27 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     if (!running) return false;
     await rows(running.pool, `KILL QUERY ${running.threadId}`);
     return true;
+  }
+
+  overview(pool: Pool): Promise<EngineOverview> {
+    return mysqlOverview(pool);
+  }
+
+  activity(pool: Pool): Promise<EngineActivity> {
+    return mysqlActivity(pool);
+  }
+
+  endQuery(
+    pool: Pool,
+    _ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean> {
+    return mysqlEndQuery(pool, id, mode);
+  }
+
+  users(pool: Pool): Promise<EngineUsers> {
+    return mysqlUsers(pool);
   }
 }
 

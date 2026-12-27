@@ -28,7 +28,7 @@ export class DatabaseAuditService {
 
   async record(
     session: RequestSession,
-    action: 'databases.change' | 'databases.query',
+    action: 'databases.change' | 'databases.query' | 'databases.queryEnd',
     connection: SavedConnection,
     where: string,
     /** Already redacted: literals replaced by ?, never a value. */

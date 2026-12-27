@@ -10,18 +10,22 @@ import { useSession } from "@/features/auth/auth-hooks";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
 import { dumpDownloadUrl, startDump, testSavedConnection } from "../databases-api";
-import { DATABASE_TABS, databaseTabLabel, type DatabaseTab, type TableView } from "../database-tabs";
+import { databaseTabLabel, visibleDatabaseTabs, type DatabaseTab, type TableView } from "../database-tabs";
+import { useHealthTabs } from "../database-health-hooks";
 import type { Connection } from "../databases-contracts";
 import { connectionWhere, engineLabel } from "../databases-format";
 import { useConnection } from "../databases-hooks";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
+import { ActivityTab } from "./activity-tab";
 import { DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide } from "./databases-guides";
 import { DocumentBrowse } from "./document-browse";
 import { DocumentQuery } from "./document-query";
 import { KeyValueBrowse } from "./key-value-browse";
 import { KeyValueConsole } from "./key-value-console";
+import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
+import { UsersTab } from "./users-tab";
 
 export interface DatabaseSearch {
   tab: DatabaseTab;
@@ -35,12 +39,14 @@ export interface DatabaseSearch {
   collection?: string;
 }
 
-/** One connection: Browse its data, or Query it. Which screens depends on the engine's data model. */
+/** One connection: Browse its data or Query it (the screens follow the engine's data model), and where the engine reports them its health, activity and accounts. */
 export function DatabasePage({ id, search }: { id: string; search: DatabaseSearch }) {
   const connection = useConnection(id);
+  const healthTabs = useHealthTabs(id);
+  const session = useSession();
+  const isAdmin = session.data?.role === "admin";
   const test = useMutation({ mutationFn: () => testSavedConnection(id) });
   const [tested, setTested] = useState(false);
-  const session = useSession();
   const [dumpError, setDumpError] = useState<string>();
   const [dumping, setDumping] = useState(false);
   const password = useWithPassword(setDumpError);
@@ -48,7 +54,10 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   if (connection.isPending) return <LoadingState label="Opening the connection…" />;
   if (connection.isError) return <ErrorState message={connection.error.message} />;
   const c = connection.data;
-  const canDump = session.data?.role === "admin" && c.local;
+  const tabs = visibleDatabaseTabs(healthTabs.data, isAdmin);
+  // A tab the engine or role doesn't offer (an old link) falls back to Browse.
+  const tab: DatabaseTab = tabs.includes(search.tab) || healthTabs.isPending || session.isPending ? search.tab : "browse";
+  const canDump = isAdmin && c.local;
 
   const downloadDump = () => {
     setDumpError(undefined);
@@ -119,23 +128,28 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
         }
       />
       <nav aria-label="Connection sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
-        {DATABASE_TABS.map((t) => (
+        {tabs.map((t) => (
           <Link
             key={t}
             to="/databases/$id"
             params={{ id }}
             search={{ ...search, tab: t }}
-            aria-current={t === search.tab ? "page" : undefined}
+            aria-current={t === tab ? "page" : undefined}
             className={cn(
               "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm",
-              t === search.tab ? "border-signal-strong font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              t === tab ? "border-signal-strong font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
             {databaseTabLabel(t, c.model)}
           </Link>
         ))}
       </nav>
-      <ModelTab connection={c} search={search} />
+      {tab === "browse" || tab === "query" ? <ModelTab connection={c} search={{ ...search, tab }} /> : null}
+      {tab === "overview" && tabs.includes("overview") ? <OverviewTab connection={c} isAdmin={isAdmin} /> : null}
+      {tab === "activity" && tabs.includes("activity") ? (
+        <ActivityTab connection={c} canEnd={healthTabs.data?.endQuery === true} />
+      ) : null}
+      {tab === "users" && tabs.includes("users") ? <UsersTab connection={c} /> : null}
       <ReauthDialog open={password.asking} action="download a copy of this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
     </div>
   );

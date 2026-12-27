@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const RULE_KINDS = ["disk", "cpu", "unit_failed", "container_exited", "site_down", "certificate"] as const;
+export const RULE_KINDS = ["disk", "cpu", "unit_failed", "container_exited", "site_down", "certificate", "database_down"] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
 export const CHANNEL_KINDS = ["email", "telegram", "webhook"] as const;

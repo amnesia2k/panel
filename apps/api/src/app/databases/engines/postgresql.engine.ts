@@ -9,6 +9,13 @@ import { CellCollector } from '../domain/cells';
 import { pgPlanToTree } from '../domain/explain-tree';
 import { guardRows } from './data-change';
 import type {
+  EndQueryMode,
+  EngineActivity,
+  EngineOverview,
+  EngineUsers,
+} from './health';
+import { pgActivity, pgEndQuery, pgOverview, pgUsers } from './postgresql.health';
+import type {
   CallContext,
   ConnectionTarget,
   DatabaseEngine,
@@ -480,5 +487,26 @@ export class PostgresqlEngine implements DatabaseEngine<Pool> {
       [running.pid],
     );
     return result.rows[0]?.ok === true;
+  }
+
+  overview(pool: Pool): Promise<EngineOverview> {
+    return pgOverview(pool);
+  }
+
+  activity(pool: Pool): Promise<EngineActivity> {
+    return pgActivity(pool);
+  }
+
+  endQuery(
+    pool: Pool,
+    _ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean> {
+    return pgEndQuery(pool, id, mode);
+  }
+
+  users(pool: Pool): Promise<EngineUsers> {
+    return pgUsers(pool);
   }
 }

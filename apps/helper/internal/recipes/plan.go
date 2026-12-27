@@ -83,6 +83,9 @@ type Change struct {
 	Insecure bool
 	// App (app.*) is the app being deployed or removed.
 	App *AppChange `json:",omitempty"`
+	// Container (database.container*) is the database container to start
+	// or remove. Its password is Secret, never part of it.
+	Container *ContainerChange `json:",omitempty"`
 }
 
 // BlockedError means the recipe can't run on this server as it is, for a
