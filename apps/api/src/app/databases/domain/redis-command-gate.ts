@@ -145,7 +145,7 @@ export function gateCommand(
   if (!info) {
     return {
       ok: false,
-      reason: `The server doesn't know the command "${name.toUpperCase().replace('|', ' ')}".`,
+      reason: `The server doesn't know the command "${name.toUpperCase().replaceAll('|', ' ')}".`,
     };
   }
   if (info.flags.includes('blocking')) {

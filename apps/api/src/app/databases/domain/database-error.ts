@@ -121,9 +121,12 @@ function mongoKind(driver: DriverError, raw: string): DatabaseErrorKind | null {
   return null;
 }
 
-/** Redis and Valkey answer a failed login with these, whatever the client. */
+/**
+ * Redis and Valkey answer a failed login with these, whatever the client:
+ * the reply code at the start, or the wording anywhere in a wrapped message.
+ */
 const REDIS_AUTH =
-  /^(WRONGPASS|NOAUTH)\b|invalid (username-password pair|password)/i;
+  /(?:^(?:WRONGPASS|NOAUTH)\b)|(?:invalid (?:username-password pair|password))/i;
 
 function asDriverError(error: unknown): DriverError {
   return typeof error === 'object' && error !== null ? error : {};
