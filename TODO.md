@@ -437,7 +437,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] `apps/api/src/app/databases/` module: controller, services, DTOs. `DatabaseEngine` interface (test, list namespaces, browse, page, query, cancel, preview change, apply change, stats, close) with a declared data model and capabilities; adapters registered by id in `engines/`
   - Changed from the plan: the interface has test, tree, table, rows, query, explain, cancel and close; previewing and applying changes and stats arrive with 7.3 and 7.4, which need them
 - [ ] Shared adapter contract test suite (connect, browse, page, query, cancel, read-only refusal, timeout, error mapping) that every adapter must pass against a real engine in CI
-  - In progress: `engines.integration.spec.ts` runs connect, browse, page, query, read-only refusal, timeout and error mapping against PostgreSQL 17 and MariaDB 11 (CI job `database-engines`); SQLite joins once the helper side is merged
+  - In progress: `engines.integration.spec.ts` runs connect, browse, page, query, read-only refusal, timeout and error mapping against PostgreSQL 17 and MariaDB 11, and `nosql.integration.spec.ts` against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 (CI job `database-engines`). Still missing: SQLite, which runs through the helper and has no CI test of that path yet
 - [x] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
 - [x] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
   - 10 pools open at once × 3 connections = 30. `pg` and `mysql2` are imported by their adapters (pure JS, no native add-ons)
@@ -467,7 +467,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Sidebar "Databases"; `/databases` lists this server's databases (discovered) and saved connections, with "Add connection"
 - [x] `/databases/$id` with tabs (`validateSearch`): Browse, Query, and later Overview, Activity, Users
 - [x] PostgreSQL, MySQL/MariaDB and SQLite adapters, plus the relational browser:
-  - SQLite is untested end to end until the helper side (`databases.sqliteQuery`) is merged. Clicking a foreign key opens the referenced table, not yet the exact row
+  - SQLite has not been tried end to end on a real server yet (the helper side is merged). Clicking a foreign key opens the referenced table, not yet the exact row
   - navigation: databases → schemas → tables and views, with estimated row counts
   - each table's columns, types, keys, indexes, foreign keys (clicking one opens the referenced row) and DDL
 - [x] Rows paged (keyset where there's a primary key), with sort and filter, never a whole table at once
@@ -569,10 +569,15 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
+  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run in the `database-engines` CI job; SQLite (through the helper) and the 7.5 engines don't yet
 - [ ] No saved password in any response, log line, error, audit entry or query history
-- [ ] The network guard refuses metadata, private and rebinding addresses
+  - In progress: tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), and literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`). Still missing: a test over log lines
+- [x] The network guard refuses metadata, private and rebinding addresses
+  - `network-guard.spec.ts`: metadata is never allowed, private addresses only when allowed for that connection, IPv4-mapped IPv6 is unwrapped, a name is refused if any of its addresses is, and the driver connects to the checked address with the name kept only for TLS (no second lookup to rebind)
 - [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
+  - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). `database-container` has plan tests only, and the 7.5 engines don't exist yet
 - [ ] Release check for native modules; memory budget measured with drivers loaded
+  - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1). The memory budget with drivers loaded still needs a real server
 
 - [ ] **Exit:** on a server set up by the panel, find, read and change data in PostgreSQL, MySQL or MariaDB, SQLite, Redis or Valkey, and MongoDB, here and on a remote database through a connection string, without SSH or a desktop client; install one Tier B engine and browse it
 
