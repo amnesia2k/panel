@@ -51,6 +51,28 @@ export enum ErrorCodes {
   PROVIDER_UNAVAILABLE = 4003,
   PROVIDER_INVALID_RESPONSE = 4004,
 
+  // ─── 41xx Databases (the user's own databases, Phase 7) ──
+  /** The database refused the login: ask for the right user name and password. */
+  DATABASE_WRONG_PASSWORD = 4101,
+  /** No answer from the database: check host, port, that it runs, the firewall. */
+  DATABASE_UNREACHABLE = 4102,
+  /** The database needs TLS: offer to set TLS to require or verify. */
+  DATABASE_TLS_REQUIRED = 4103,
+  /** The certificate couldn't be verified: offer a CA certificate, or "require". */
+  DATABASE_TLS_UNVERIFIED = 4104,
+  /** That database doesn't exist on the server: check its name. */
+  DATABASE_MISSING = 4105,
+  /** The network guard refused the address (private, metadata): show why. */
+  DATABASE_NETWORK_REFUSED = 4106,
+  /** The query hit the connection's time limit and was stopped. */
+  DATABASE_TIMEOUT = 4107,
+  /** The query was stopped with Cancel. Nothing to show but a note. */
+  DATABASE_CANCELLED = 4108,
+  /** A read-only connection refused a change: say so, don't retry. */
+  DATABASE_READ_ONLY = 4109,
+  /** The database refused the query (syntax, missing table): show its message. */
+  DATABASE_QUERY_FAILED = 4110,
+
   // ─── 8xxx Idempotency ────────────────────────────────────
   IDEMPOTENCY_KEY_REQUIRED = 8001,
   /** Same key, different payload: generate a new key. */

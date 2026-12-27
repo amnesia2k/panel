@@ -117,4 +117,57 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    id: 5,
+    name: 'database connections',
+    // Saved database connections (TODO.md › Phase 7.1), each account's
+    // query history and saved queries. secret_ciphertext is the password,
+    // encrypted with a key kept outside this file (DatabaseSecretsService),
+    // so a copy of panel.db alone doesn't give the logins away. No CHECK on
+    // engine, as with metrics: engines arrive in later releases and the
+    // repository skips ones it doesn't know. History keeps statements with
+    // their values replaced by ? (redactStatement), never the values.
+    sql: `
+      CREATE TABLE database_connections (
+        id                   TEXT PRIMARY KEY,
+        server_id            TEXT NOT NULL,
+        name                 TEXT NOT NULL,
+        engine               TEXT NOT NULL,
+        host                 TEXT NOT NULL DEFAULT '',
+        port                 INTEGER NOT NULL DEFAULT 0,
+        socket               TEXT NOT NULL DEFAULT '',
+        database             TEXT NOT NULL DEFAULT '',
+        username             TEXT NOT NULL DEFAULT '',
+        tls_mode             TEXT NOT NULL CHECK (tls_mode IN ('disable', 'require', 'verify')),
+        ca_cert              TEXT NOT NULL DEFAULT '',
+        read_only            INTEGER NOT NULL,
+        allow_private        INTEGER NOT NULL,
+        sqlite_path          TEXT NOT NULL DEFAULT '',
+        statement_timeout_ms INTEGER NOT NULL,
+        secret_ciphertext    TEXT NOT NULL DEFAULT '',
+        created_by           TEXT NOT NULL,
+        created_at           INTEGER NOT NULL,
+        updated_at           INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE database_query_history (
+        id                 INTEGER PRIMARY KEY,
+        connection_id      TEXT NOT NULL,
+        account            TEXT NOT NULL,
+        statement_redacted TEXT NOT NULL,
+        duration_ms        INTEGER NOT NULL,
+        row_count          INTEGER NOT NULL,
+        created_at         INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX database_query_history_account ON database_query_history (account, id);
+      CREATE TABLE database_saved_queries (
+        id            TEXT PRIMARY KEY,
+        connection_id TEXT NOT NULL,
+        account       TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        statement     TEXT NOT NULL,
+        created_at    INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX database_saved_queries_account ON database_saved_queries (account, connection_id);
+    `,
+  },
 ];

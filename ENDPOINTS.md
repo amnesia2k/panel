@@ -228,6 +228,48 @@ anything privileged. Every change is written to the helper's audit log.
 | POST | `/api/v1/docker/containers/:id/control` | admin; `remove` needs the password within 5 min (1006) | `{ action: start \| stop \| restart \| remove }` | `null`. Stop gives the container 10 seconds. Remove keeps volumes and is refused (409) for a running container |
 | DELETE | `/api/v1/docker/images/:id` | admin, password within 5 min (1006) | | `null`. Refused (409) while a container uses the image |
 
+### Databases
+
+Browse and query PostgreSQL, MySQL, MariaDB and SQLite (Phase 7.1). Saved
+connections live in SQLite (`database_connections`); their passwords are
+AES-256-GCM encrypted with a 0600 key file in the data folder and never come
+back to the browser. Every connection is read-only unless saved read-write,
+and read-only is enforced by the engine itself (`BEGIN READ ONLY`,
+`START TRANSACTION READ ONLY`, SQLite `readOnly`). Remote hosts are resolved
+and checked first (private, link-local and metadata addresses refused unless
+the connection allows private addresses; metadata always), and the API
+connects to the checked address. Data routes answer with
+`Cache-Control: no-store`. Errors: 4101 wrong password, 4102 unreachable,
+4103 TLS required, 4104 certificate not trusted, 4105 database missing,
+4106 refused by the network guard, 4107 timed out, 4108 cancelled,
+4109 refused by a read-only connection, 4110 the statement failed (with the
+engine's message, passwords scrubbed).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
+| POST | `/api/v1/databases/connections` | admin | `{ name, engine, connectionString? \| host, port, socket, database, username, password?, tlsMode?, caCert?, readOnly?, allowPrivate?, statementTimeoutMs? }` | `Connection` (never the password: `hasPassword`, `hasCaCert`). A connection string is split into fields and not stored |
+| POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code }`: a failed login is an answer, not an error |
+| GET | `/api/v1/databases/connections/:id` | viewer | | `Connection` |
+| PUT | `/api/v1/databases/connections/:id` | admin | same as create; an empty password keeps the saved one, `clearPassword` removes it | `Connection`. Open pools are closed |
+| DELETE | `/api/v1/databases/connections/:id` | admin | | `null`. The database is not touched |
+| POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code }` |
+| POST | `/api/v1/databases/sqlite` | admin | `{ path }`: a file `databases.discover` returned | `Connection` (read-only; reused if already saved) |
+| GET | `/api/v1/databases/access/preview` | admin | `engine` (postgresql, mysql, mariadb), `mode` (read, write) | `{ user, statements }`: what the helper will run as the engine's admin |
+| POST | `/api/v1/databases/access` | admin, password within 5 min (1006) | `{ engine, mode }` | `Connection`: the panel's own account, saved. Grants cover the databases that exist now; run it again after creating one (it resets the password) |
+| DELETE | `/api/v1/databases/access` | admin, password within 5 min (1006) | `engine`, `mode` | `{ dropped, removed }`: the account is dropped and its saved connection removed |
+| GET | `/api/v1/databases/connections/:id/tree` | viewer | `database?` | `{ databases, current, schemas: [{ name, tables: [{ name, kind, estimatedRows }] }] }` |
+| GET | `/api/v1/databases/connections/:id/table` | viewer | `database?`, `schema`, `table` | `{ ref, kind, columns, primaryKey, indexes, foreignKeys, ddl }` |
+| POST | `/api/v1/databases/connections/:id/rows` | viewer | `{ database?, schema, table, sort?, dir, filters: [{ column, op, filterText? }], cursor? }` | A page of up to 500 rows: `{ columns, rows, truncated, hasMore, nextCursor, rowsAffected, command, durationMs }`. Keyset paging on a single-column primary key, else OFFSET. POST so filters travel in a body |
+| POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites? }`: one statement | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
+| POST | `/api/v1/databases/connections/:id/explain` | viewer | `{ database?, sql }` | `[{ label, detail, children }]` |
+| POST | `/api/v1/databases/connections/:id/queries/:queryId/cancel` | viewer (own queries) | | `null`. PostgreSQL `pg_cancel_backend`, MySQL/MariaDB `KILL QUERY`; SQLite has no cancel (its time limit stops it) |
+| POST | `/api/v1/databases/connections/:id/export` | viewer | `{ format: csv \| json, database?, sql? \| schema, table }` | A file download, streamed, capped at 100 MB and 1,000,000 rows. CSV cells that look like formulas are prefixed with `'` |
+| GET | `/api/v1/databases/connections/:id/history` | viewer | | Your last 50 statements here (redacted): `[{ id, statement, durationMs, rowCount, createdAt }]` |
+| GET | `/api/v1/databases/connections/:id/saved-queries` | viewer | | `[{ id, name, statement, createdAt }]`: yours |
+| POST | `/api/v1/databases/connections/:id/saved-queries` | viewer | `{ name, statement }` | the saved query |
+| DELETE | `/api/v1/databases/connections/:id/saved-queries/:savedId` | viewer | | `null` |
+
 ### Logs
 
 The journal, log files and scheduled jobs (Phase 5), admin only: logs and

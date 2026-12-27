@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
+import { Route as AppDatabasesRouteImport } from './routes/_app/databases'
 import { Route as AppDockerRouteImport } from './routes/_app/docker'
 import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppFirewallRouteImport } from './routes/_app/firewall'
@@ -22,6 +23,7 @@ import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as DevComponentsRouteImport } from './routes/dev/components'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
 import { Route as AppAppsNewRouteImport } from './routes/_app/apps/new'
+import { Route as AppDatabasesIdRouteImport } from './routes/_app/databases_/$id'
 import { Route as AppFilesEditRouteImport } from './routes/_app/files_.edit'
 import { Route as AppServicesIndexRouteImport } from './routes/_app/services/index'
 import { Route as AppServicesNameRouteImport } from './routes/_app/services/$name'
@@ -64,6 +66,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAlertsRoute = AppAlertsRouteImport.update({
   id: '/alerts',
   path: '/alerts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDatabasesRoute = AppDatabasesRouteImport.update({
+  id: '/databases',
+  path: '/databases',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDockerRoute = AppDockerRouteImport.update({
@@ -109,6 +116,11 @@ const AppAppsIndexRoute = AppAppsIndexRouteImport.update({
 const AppAppsNewRoute = AppAppsNewRouteImport.update({
   id: '/apps/new',
   path: '/apps/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDatabasesIdRoute = AppDatabasesIdRouteImport.update({
+  id: '/databases_/$id',
+  path: '/databases/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFilesEditRoute = AppFilesEditRouteImport.update({
@@ -241,6 +253,7 @@ const AppToolsSettingsToolIdRoute = AppToolsSettingsToolIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/alerts': typeof AppAlertsRoute
+  '/databases': typeof AppDatabasesRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -249,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/databases/$id': typeof AppDatabasesIdRoute
   '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
   '/settings/panel-address': typeof AppSettingsPanelAddressRoute
@@ -279,6 +293,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/alerts': typeof AppAlertsRoute
+  '/databases': typeof AppDatabasesRoute
   '/docker': typeof AppDockerRoute
   '/files': typeof AppFilesRoute
   '/firewall': typeof AppFirewallRoute
@@ -287,6 +302,7 @@ export interface FileRoutesByTo {
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
+  '/databases/$id': typeof AppDatabasesIdRoute
   '/files/edit': typeof AppFilesEditRoute
   '/services/$name': typeof AppServicesNameRoute
   '/settings/panel-address': typeof AppSettingsPanelAddressRoute
@@ -319,6 +335,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_guest': typeof GuestRouteWithChildren
   '/_app/alerts': typeof AppAlertsRoute
+  '/_app/databases': typeof AppDatabasesRoute
   '/_app/docker': typeof AppDockerRoute
   '/_app/files': typeof AppFilesRoute
   '/_app/firewall': typeof AppFirewallRoute
@@ -328,6 +345,7 @@ export interface FileRoutesById {
   '/dev/components': typeof DevComponentsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/apps/new': typeof AppAppsNewRoute
+  '/_app/databases_/$id': typeof AppDatabasesIdRoute
   '/_app/files_/edit': typeof AppFilesEditRoute
   '/_app/services/$name': typeof AppServicesNameRoute
   '/_app/settings_/panel-address': typeof AppSettingsPanelAddressRoute
@@ -360,6 +378,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/alerts'
+    | '/databases'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -368,6 +387,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/dev/components'
     | '/apps/new'
+    | '/databases/$id'
     | '/files/edit'
     | '/services/$name'
     | '/settings/panel-address'
@@ -398,6 +418,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/alerts'
+    | '/databases'
     | '/docker'
     | '/files'
     | '/firewall'
@@ -406,6 +427,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/dev/components'
     | '/apps/new'
+    | '/databases/$id'
     | '/files/edit'
     | '/services/$name'
     | '/settings/panel-address'
@@ -437,6 +459,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_guest'
     | '/_app/alerts'
+    | '/_app/databases'
     | '/_app/docker'
     | '/_app/files'
     | '/_app/firewall'
@@ -446,6 +469,7 @@ export interface FileRouteTypes {
     | '/dev/components'
     | '/_app/'
     | '/_app/apps/new'
+    | '/_app/databases_/$id'
     | '/_app/files_/edit'
     | '/_app/services/$name'
     | '/_app/settings_/panel-address'
@@ -510,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAlertsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/databases': {
+      id: '/_app/databases'
+      path: '/databases'
+      fullPath: '/databases'
+      preLoaderRoute: typeof AppDatabasesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/docker': {
       id: '/_app/docker'
       path: '/docker'
@@ -571,6 +602,13 @@ declare module '@tanstack/react-router' {
       path: '/apps/new'
       fullPath: '/apps/new'
       preLoaderRoute: typeof AppAppsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/databases_/$id': {
+      id: '/_app/databases_/$id'
+      path: '/databases/$id'
+      fullPath: '/databases/$id'
+      preLoaderRoute: typeof AppDatabasesIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/files_/edit': {
@@ -753,6 +791,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
+  AppDatabasesRoute: typeof AppDatabasesRoute
   AppDockerRoute: typeof AppDockerRoute
   AppFilesRoute: typeof AppFilesRoute
   AppFirewallRoute: typeof AppFirewallRoute
@@ -760,6 +799,7 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAppsNewRoute: typeof AppAppsNewRoute
+  AppDatabasesIdRoute: typeof AppDatabasesIdRoute
   AppFilesEditRoute: typeof AppFilesEditRoute
   AppServicesNameRoute: typeof AppServicesNameRoute
   AppSettingsPanelAddressRoute: typeof AppSettingsPanelAddressRoute
@@ -790,6 +830,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
+  AppDatabasesRoute: AppDatabasesRoute,
   AppDockerRoute: AppDockerRoute,
   AppFilesRoute: AppFilesRoute,
   AppFirewallRoute: AppFirewallRoute,
@@ -797,6 +838,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAppsNewRoute: AppAppsNewRoute,
+  AppDatabasesIdRoute: AppDatabasesIdRoute,
   AppFilesEditRoute: AppFilesEditRoute,
   AppServicesNameRoute: AppServicesNameRoute,
   AppSettingsPanelAddressRoute: AppSettingsPanelAddressRoute,

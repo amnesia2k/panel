@@ -79,6 +79,14 @@ RUN set -eu; \
       \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +; \
     find /src/node_modules/.bun -mindepth 5 -maxdepth 5 -type d -path '*/node_modules/@*/*/test*' \
       \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
+# Nothing may run a compiled native module on a user's server (PLAN.md 5.9.3):
+# a database driver that slips one in (pg-native, a Mongo add-on) would
+# fail on another CPU or glibc and is code nobody reviewed. Stop the build
+# here instead of finding out on a server.
+RUN set -eu; \
+    native="$(find /src/node_modules /src/apps/api/node_modules /src/packages/language-servers/node_modules \
+      \( -name '*.node' -o -name binding.gyp \) -print 2>/dev/null || true)"; \
+    if [ -n "$native" ]; then echo "native modules in the release:"; echo "$native"; exit 1; fi
 
 # ── private Node runtime ──
 FROM ${UBUNTU_IMAGE} AS node

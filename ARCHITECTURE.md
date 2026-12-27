@@ -172,6 +172,22 @@ Shared data rules:
 - Strip secrets on the way out (`select: false`, `toJSON` transforms, explicit
   `select` lists).
 
+> **Panel's Databases module** (`apps/api/src/app/databases/`, Phase 7) is
+> the other direction: it reads *users'* databases, not the panel's own.
+> Each engine is an adapter behind the `DatabaseEngine` interface
+> (`engines/`), registered under the `DATABASE_ENGINES` token and declaring
+> its data model and capabilities (schemas, cancel, explain, a pool per
+> database). PostgreSQL uses `pg`, MySQL/MariaDB `mysql2` (both pure JS, no
+> native add-ons); SQLite goes through the helper's `databases.sqliteQuery`
+> so the file is opened as its owner. Pools are lazy, closed after 5 idle
+> minutes, at most 3 connections each and 10 pools open at once (30 connections)
+> (`database-pools.service.ts`). Saved passwords are AES-256-GCM encrypted
+> with a key file in the data folder (`database-secrets.service.ts`). The
+> network guard (`domain/network-guard.ts`) resolves a host, refuses
+> private, link-local and metadata addresses unless allowed, and the driver
+> connects to the checked address with the name kept for TLS. Read-only is
+> the engine's own read-only transaction, never a parse of the SQL.
+
 ## 4. Background work
 
 | Need | Use |

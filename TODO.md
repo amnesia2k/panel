@@ -434,21 +434,29 @@ This covers this server's databases and any reached by a connection string. It c
 ### 7.1 Foundation and SQL (v0.9.0)
 
 #### Module and adapters (S)
-- [ ] `apps/api/src/app/databases/` module: controller, services, DTOs. `DatabaseEngine` interface (test, list namespaces, browse, page, query, cancel, preview change, apply change, stats, close) with a declared data model and capabilities; adapters registered by id in `engines/`
+- [x] `apps/api/src/app/databases/` module: controller, services, DTOs. `DatabaseEngine` interface (test, list namespaces, browse, page, query, cancel, preview change, apply change, stats, close) with a declared data model and capabilities; adapters registered by id in `engines/`
+  - Changed from the plan: the interface has test, tree, table, rows, query, explain, cancel and close; previewing and applying changes and stats arrive with 7.3 and 7.4, which need them
 - [ ] Shared adapter contract test suite (connect, browse, page, query, cancel, read-only refusal, timeout, error mapping) that every adapter must pass against a real engine in CI
-- [ ] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
-- [ ] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
-- [ ] Release check: the build fails if any `.node` file or `binding.gyp` lands in the release; measure the API's memory with `pg`, `mysql2`, `ioredis` and `mongodb` loaded and record it in `PLAN.md` 2.4
+  - In progress: `engines.integration.spec.ts` runs connect, browse, page, query, read-only refusal, timeout and error mapping against PostgreSQL 17 and MariaDB 11 (CI job `database-engines`); SQLite joins once the helper side is merged
+- [x] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
+- [x] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
+  - 10 pools open at once × 3 connections = 30. `pg` and `mysql2` are imported by their adapters (pure JS, no native add-ons)
+- [x] Release check: the release build (`installer/release/Dockerfile`) fails if any `.node` file or `binding.gyp` lands in the API's dependencies
+- [ ] Measure the API's memory with `pg`, `mysql2`, `ioredis` and `mongodb` loaded and record it in `PLAN.md` 2.4 (on a real server, after 7.2 adds the last two)
 
 #### Connections and secrets (S)
-- [ ] Migration: `database_connections` (engine, host, port, database, user, TLS mode, CA certificate, read-only or read-write, private-address allowance, encrypted secret, created by, `server_id`), `database_query_history`, `database_saved_queries`
-- [ ] Secrets: AES-256-GCM, key file created on first use in the API's state folder (mode 0600, owner `panel`), outside the database; passwords never returned to the browser, never logged, never in an error
-- [ ] Connection string parser for `postgres://`, `mysql://`, `redis://`/`rediss://`, `mongodb://`/`mongodb+srv://`, `clickhouse://`, `https://`, `sqlserver://`, `neo4j://`/`bolt://`, splitting it into fields; checked before saving
-- [ ] Network guard: resolve the host, refuse loopback (other than this server), private, link-local and cloud-metadata addresses (169.254.169.254, `fd00:ec2::254`) unless allowed for that connection; connect to the checked address (no DNS rebinding); remote hosts need an admin
-- [ ] TLS verified by default for remote hosts; CA certificate upload; "don't verify" only with a warning
-- [ ] Read-only by default, enforced by the engine (`BEGIN READ ONLY`, `START TRANSACTION READ ONLY`, SQLite `readOnly`); viewers always read-only
-- [ ] Limits: statement timeout (30 s default, up to 5 min per connection), 500 rows per page, 64 KB per displayed value with "download full value", 100 MB export cap
-- [ ] Test-connection button
+- [x] Migration: `database_connections` (engine, host, port, database, user, TLS mode, CA certificate, read-only or read-write, private-address allowance, encrypted secret, created by, `server_id`), `database_query_history`, `database_saved_queries`
+  - Migration 5
+- [x] Secrets: AES-256-GCM, key file created on first use in the API's state folder (mode 0600, owner `panel`), outside the database; passwords never returned to the browser, never logged, never in an error
+- [x] Connection string parser for `postgres://`, `mysql://`, `redis://`/`rediss://`, `mongodb://`/`mongodb+srv://`, `clickhouse://`, `https://`, `sqlserver://`, `neo4j://`/`bolt://`, splitting it into fields; checked before saving
+- [x] Network guard: resolve the host, refuse loopback (other than this server), private, link-local and cloud-metadata addresses (169.254.169.254, `fd00:ec2::254`) unless allowed for that connection; connect to the checked address (no DNS rebinding); remote hosts need an admin
+  - Every resolved address is checked, IPv4-mapped IPv6 is unwrapped, and the driver connects to the checked address with the name kept for TLS. Adding or changing a connection is admin-only
+- [x] TLS verified by default for remote hosts; CA certificate upload; "don't verify" only with a warning
+- [x] Read-only by default, enforced by the engine (`BEGIN READ ONLY`, `START TRANSACTION READ ONLY`, SQLite `readOnly`); viewers always read-only
+  - SQLite `readOnly` is passed to the helper, which forces it for non-admins
+- [x] Limits: statement timeout (30 s default, up to 5 min per connection), 500 rows per page, 64 KB per displayed value with "download full value", 100 MB export cap
+  - SQLite is capped at 25 s by the helper
+- [x] Test-connection button
 
 #### This server's databases (H)
 - [x] Helper `databases.discover` (read-only): listening sockets (`ss`) and Unix sockets matched to their process, running Docker containers from known images with a published port, SQLite files by header under `/var/www`, `/srv` and `/home` (depth 6, 20,000 entries, `node_modules`/`.git` skipped, links never followed); engine, version (from dpkg, never by logging in), port, installed by the panel or not (from the change journal)
@@ -456,16 +464,17 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Helper `databases.sqliteQuery`: one statement per call, run by a short-lived worker as the file's owner (the panel's Node with `node:sqlite` under `systemd-run`: no network, 512 MB, stopped at the time limit), never for a root-owned file or one reached through a link, read-only for viewers whatever the API asks, busy timeout so a running app isn't blocked
 
 #### Relational screens (W)
-- [ ] Sidebar "Databases"; `/databases` lists this server's databases (discovered) and saved connections, with "Add connection"
-- [ ] `/databases/$id` with tabs (`validateSearch`): Browse, Query, and later Overview, Activity, Users
-- [ ] PostgreSQL, MySQL/MariaDB and SQLite adapters, plus the relational browser:
+- [x] Sidebar "Databases"; `/databases` lists this server's databases (discovered) and saved connections, with "Add connection"
+- [x] `/databases/$id` with tabs (`validateSearch`): Browse, Query, and later Overview, Activity, Users
+- [x] PostgreSQL, MySQL/MariaDB and SQLite adapters, plus the relational browser:
+  - SQLite is untested end to end until the helper side (`databases.sqliteQuery`) is merged. Clicking a foreign key opens the referenced table, not yet the exact row
   - navigation: databases → schemas → tables and views, with estimated row counts
   - each table's columns, types, keys, indexes, foreign keys (clicking one opens the referenced row) and DDL
-- [ ] Rows paged (keyset where there's a primary key), with sort and filter, never a whole table at once
-- [ ] Query editor: the Monaco editor from Phase 6 with SQL completion from the schema, the time taken, the row count, `EXPLAIN` as a tree, a Cancel button (`pg_cancel_backend`, `KILL QUERY`)
-- [ ] Export the current result as CSV or JSON (capped); responses sent with `Cache-Control: no-store`
-- [ ] Guides: adding a connection, this server vs a connection string, the panel's access account, read-only vs read-write, the SSH tunnel for a desktop client
-- [ ] ENDPOINTS, ARCHITECTURE updated as each piece ships
+- [x] Rows paged (keyset where there's a primary key), with sort and filter, never a whole table at once
+- [x] Query editor: the Monaco editor from Phase 6 with SQL completion from the schema, the time taken, the row count, `EXPLAIN` as a tree, a Cancel button (`pg_cancel_backend`, `KILL QUERY`)
+- [x] Export the current result as CSV or JSON (capped); responses sent with `Cache-Control: no-store`
+- [x] Guides: adding a connection, this server vs a connection string, the panel's access account, read-only vs read-write, the SSH tunnel for a desktop client
+- [x] ENDPOINTS, ARCHITECTURE updated as each piece ships
 
 ### 7.2 NoSQL (v0.10.0)
 - [ ] Redis/Valkey adapter and key-value screens:

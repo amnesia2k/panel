@@ -41,6 +41,8 @@ const OPAQUE_FIELDS = new Set([
   'secret',
   // A Git host's access token (app recipe).
   'token',
+  // A database connection string carries its password (Databases).
+  'connectionstring',
 ]);
 
 /**
@@ -73,6 +75,13 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // reads like markup. Shown as React text, written only into the
   // account's own ~/.bashrc, single-quoted.
   'aliases',
+  // SQL from the Databases query editor and saved queries (`a < b`,
+  // `'<p>'` as a value), and a value typed into a row filter. Shown only
+  // in the editor or as React text, sent to the database as a statement
+  // or a bound parameter, never written into a page.
+  'sql',
+  'statement',
+  'filtertext',
 ]);
 
 /**

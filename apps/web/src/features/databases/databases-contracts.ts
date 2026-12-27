@@ -1,0 +1,168 @@
+import { z } from "zod";
+
+/** Engines the API can open in Phase 7.1. */
+export const ENGINES = ["postgresql", "mysql", "mariadb", "sqlite"] as const;
+export type Engine = (typeof ENGINES)[number];
+
+export const TLS_MODES = ["disable", "require", "verify"] as const;
+export type TlsMode = (typeof TLS_MODES)[number];
+
+const capabilitiesSchema = z.object({
+  schemas: z.boolean(),
+  poolPerDatabase: z.boolean(),
+  cancel: z.boolean(),
+  explain: z.boolean(),
+  listDatabases: z.boolean(),
+});
+
+export const connectionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  engine: z.enum(ENGINES),
+  engineLabel: z.string(),
+  host: z.string(),
+  port: z.number(),
+  socket: z.string(),
+  database: z.string(),
+  username: z.string(),
+  tlsMode: z.enum(TLS_MODES),
+  hasCaCert: z.boolean(),
+  hasPassword: z.boolean(),
+  readOnly: z.boolean(),
+  allowPrivate: z.boolean(),
+  sqlitePath: z.string(),
+  statementTimeoutMs: z.number(),
+  local: z.boolean(),
+  capabilities: capabilitiesSchema,
+  createdBy: z.string(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+export type Connection = z.infer<typeof connectionSchema>;
+
+export const discoveredSchema = z.object({
+  engine: z.string(),
+  version: z.string(),
+  host: z.string(),
+  port: z.number(),
+  socket: z.string(),
+  path: z.string(),
+  owner: z.string(),
+  source: z.enum(["process", "docker", "file"]),
+  container: z.string(),
+  installedByPanel: z.boolean(),
+  connectionIds: z.array(z.string()),
+  supported: z.boolean(),
+  canCreateAccess: z.boolean(),
+});
+export type Discovered = z.infer<typeof discoveredSchema>;
+
+export const overviewSchema = z.object({
+  canManage: z.boolean(),
+  engines: z.array(z.object({ id: z.enum(ENGINES), label: z.string(), defaultPort: z.number(), capabilities: capabilitiesSchema })),
+  connections: z.array(connectionSchema),
+  discovered: z.array(discoveredSchema),
+  discoverError: z.string().nullable(),
+});
+export type DatabasesOverview = z.infer<typeof overviewSchema>;
+
+export const testResultSchema = z.object({
+  ok: z.boolean(),
+  version: z.string(),
+  durationMs: z.number(),
+  message: z.string(),
+  code: z.number().nullable(),
+});
+export type TestResult = z.infer<typeof testResultSchema>;
+
+export const accessPreviewSchema = z.object({ user: z.string(), statements: z.array(z.string()) });
+export type AccessPreview = z.infer<typeof accessPreviewSchema>;
+
+const tableKindSchema = z.enum(["table", "view", "materialized-view", "foreign-table"]);
+export const treeSchema = z.object({
+  databases: z.array(z.string()),
+  current: z.string(),
+  schemas: z.array(
+    z.object({
+      name: z.string(),
+      tables: z.array(z.object({ name: z.string(), kind: tableKindSchema, estimatedRows: z.number().nullable() })),
+    }),
+  ),
+});
+export type DatabaseTree = z.infer<typeof treeSchema>;
+
+export const tableInfoSchema = z.object({
+  ref: z.object({ database: z.string(), schema: z.string(), table: z.string() }),
+  kind: tableKindSchema,
+  columns: z.array(z.object({ name: z.string(), type: z.string(), nullable: z.boolean(), defaultValue: z.string().nullable() })),
+  primaryKey: z.array(z.string()),
+  indexes: z.array(z.object({ name: z.string(), columns: z.array(z.string()), unique: z.boolean(), primary: z.boolean(), definition: z.string() })),
+  foreignKeys: z.array(
+    z.object({ name: z.string(), columns: z.array(z.string()), refSchema: z.string(), refTable: z.string(), refColumns: z.array(z.string()) }),
+  ),
+  ddl: z.string(),
+});
+export type TableInfo = z.infer<typeof tableInfoSchema>;
+
+export const cellSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export type Cell = z.infer<typeof cellSchema>;
+
+const queryResultShape = {
+  columns: z.array(z.string()),
+  rows: z.array(z.array(cellSchema)),
+  truncated: z.array(z.tuple([z.number(), z.number()])),
+  hasMore: z.boolean(),
+  rowsAffected: z.number().nullable(),
+  command: z.string(),
+};
+
+export const rowsPageSchema = z.object({ ...queryResultShape, nextCursor: z.string().nullable(), durationMs: z.number() });
+export type RowsPage = z.infer<typeof rowsPageSchema>;
+
+export const queryRunSchema = z.object({ ...queryResultShape, durationMs: z.number(), wrote: z.boolean() });
+export type QueryRun = z.infer<typeof queryRunSchema>;
+
+export interface ExplainNode {
+  label: string;
+  detail: string;
+  children: ExplainNode[];
+}
+export const explainNodeSchema: z.ZodType<ExplainNode> = z.lazy(() =>
+  z.object({ label: z.string(), detail: z.string(), children: z.array(explainNodeSchema) }),
+);
+
+export const historySchema = z.array(
+  z.object({ id: z.number(), statement: z.string(), durationMs: z.number(), rowCount: z.number(), createdAt: z.number() }),
+);
+export type HistoryEntry = z.infer<typeof historySchema>[number];
+
+export const savedQuerySchema = z.object({ id: z.string(), name: z.string(), statement: z.string(), createdAt: z.number() });
+export type SavedQuery = z.infer<typeof savedQuerySchema>;
+
+export const FILTER_OPS = ["eq", "ne", "lt", "le", "gt", "ge", "contains", "null", "notnull"] as const;
+export type FilterOp = (typeof FILTER_OPS)[number];
+export interface RowFilter {
+  column: string;
+  op: FilterOp;
+  filterText?: string;
+}
+
+/** The connection form, as the API takes it (POST/PUT /databases/connections). */
+export interface ConnectionInput {
+  name: string;
+  engine: Engine;
+  connectionString?: string;
+  host?: string;
+  port?: number;
+  socket?: string;
+  database?: string;
+  username?: string;
+  password?: string;
+  clearPassword?: boolean;
+  tlsMode?: TlsMode;
+  caCert?: string;
+  readOnly?: boolean;
+  allowPrivate?: boolean;
+  sqlitePath?: string;
+  statementTimeoutMs?: number;
+}
