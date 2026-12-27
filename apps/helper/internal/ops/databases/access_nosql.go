@@ -427,6 +427,11 @@ func SystemAdminCLI(ctx context.Context, engine protocol.DatabaseAccessEngine, p
 				bin = valkeyCliBin
 			}
 		}
+		if _, err := os.Stat(bin); err != nil {
+			// No client on the server: a Redis in a Docker container keeps
+			// its client in the image. Speak to the published port directly.
+			return respRun(ctx, port, script)
+		}
 		cmd = execx.Cmd{Path: bin, Args: []string{"-h", "127.0.0.1", "-p", strconv.Itoa(port)}}
 	}
 	cmd.Dir, cmd.Timeout, cmd.MaxOutput, cmd.Stdin = "/", adminCLITimeout, maxAdminOutput, []byte(script)

@@ -182,7 +182,7 @@ func TestDropKeepsObjectsAndReportsMissingAccounts(t *testing.T) {
 func TestAccessRefusesOtherEngines(t *testing.T) {
 	var events []audit.Event
 	s := newAccess(&fakeServer{}, &events)
-	_, err := s.AccessPreview(context.Background(), rpc.Caller{}, protocol.DatabasesAccessPreviewParams{Engine: "redis", Mode: protocol.DatabaseAccessModeRead})
+	_, err := s.AccessPreview(context.Background(), rpc.Caller{}, protocol.DatabasesAccessPreviewParams{Engine: "sqlite", Mode: protocol.DatabaseAccessModeRead})
 	var rerr *rpc.Error
 	if !errors.As(err, &rerr) || rerr.Code != protocol.RpcErrorCodeBadRequest {
 		t.Fatalf("err = %v", err)
