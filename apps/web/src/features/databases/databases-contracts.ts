@@ -166,3 +166,33 @@ export interface ConnectionInput {
   sqlitePath?: string;
   statementTimeoutMs?: number;
 }
+
+/** A change's statement, shown before it runs (POST .../changes/preview). */
+export const changePreviewSchema = z.object({ statement: z.string(), destructive: z.boolean(), reason: z.string().optional() });
+export type ChangePreview = z.infer<typeof changePreviewSchema>;
+
+export const appliedChangeSchema = z.object({ rowsChanged: z.number(), statement: z.string() });
+export type AppliedChange = z.infer<typeof appliedChangeSchema>;
+
+export const dumpStartedSchema = z.object({ dumpId: z.string(), filename: z.string() });
+export type DumpStarted = z.infer<typeof dumpStartedSchema>;
+
+/** One column's value in a change. Named cellValue: the API lets that field hold HTML. */
+export interface CellValueInput {
+  column: string;
+  cellValue: Cell;
+}
+
+interface ChangeTarget {
+  database?: string;
+  schema: string;
+  table: string;
+}
+
+/** A change to rows, as the API takes it (POST .../changes). */
+export type ChangeRequest = ChangeTarget &
+  (
+    | { kind: "row.update"; key: CellValueInput[]; set: CellValueInput[] }
+    | { kind: "row.insert"; set: CellValueInput[] }
+    | { kind: "row.delete"; rows: { key: CellValueInput[] }[] }
+  );

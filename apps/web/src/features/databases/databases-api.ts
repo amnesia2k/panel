@@ -1,11 +1,15 @@
 import { isAxiosError } from "axios";
 import { z } from "zod";
 import { api } from "@/lib/api/clients";
+import { basePath } from "@/lib/base-path";
 import { apiErrorSchema } from "@/lib/api/contracts";
 import { ApiRequestError, requestData } from "@/lib/api/request";
 import {
   accessPreviewSchema,
+  appliedChangeSchema,
+  changePreviewSchema,
   connectionSchema,
+  dumpStartedSchema,
   explainNodeSchema,
   historySchema,
   overviewSchema,
@@ -16,7 +20,11 @@ import {
   testResultSchema,
   treeSchema,
   type AccessPreview,
+  type AppliedChange,
+  type ChangePreview,
+  type ChangeRequest,
   type Connection,
+  type DumpStarted,
   type ConnectionInput,
   type DatabasesOverview,
   type DatabaseTree,
@@ -118,7 +126,7 @@ export function getRows(id: string, request: RowsRequest, timeoutMs: number, sig
 
 export function runQuery(
   id: string,
-  body: { database?: string; sql: string; queryId: string; allowWrites?: boolean },
+  body: { database?: string; sql: string; queryId: string; allowWrites?: boolean; confirm?: string },
   timeoutMs: number,
 ): Promise<QueryRun> {
   return requestData(api.post<unknown>(`${connectionPath(id)}/query`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), queryRunSchema);
@@ -185,4 +193,27 @@ export async function exportResult(id: string, request: ExportRequest, timeoutMs
     }
     throw new ApiRequestError(0, "The export failed. Check your connection.");
   }
+}
+
+/** The exact statement a change would run. */
+export function previewChange(id: string, change: ChangeRequest, timeoutMs: number): Promise<ChangePreview> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/changes/preview`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), changePreviewSchema);
+}
+
+/** Runs a change (read-write connection, admin, password within 5 minutes). */
+export function applyChange(id: string, change: ChangeRequest & { confirm?: string }, timeoutMs: number): Promise<AppliedChange> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/changes`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), appliedChangeSchema);
+}
+
+/** Starts a dump of this server's database (asks for the password: 1006). */
+export function startDump(id: string, database?: string): Promise<DumpStarted> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/dumps`, database ? { database } : {}, { timeout: 30_000 }), dumpStartedSchema);
+}
+
+/**
+ * The dump's download address. A plain link, so the browser streams the
+ * file to disk; a fetch would hold the whole dump in memory first.
+ */
+export function dumpDownloadUrl(dumpId: string): string {
+  return `${basePath()}/api/v1/databases/dumps/${encodeURIComponent(dumpId)}`;
 }

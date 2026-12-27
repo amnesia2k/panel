@@ -1,5 +1,6 @@
 import type { SupportedEngine, TlsMode } from '../databases.constants';
 import type { Cell } from '../domain/cells';
+import type { ChangePreview, ChangeResult, DataChange } from './data-change';
 
 /**
  * The one shape every database adapter fills (PLAN.md 5.9.3). Screens
@@ -109,9 +110,14 @@ export interface TableInfo {
 export interface QueryRequest {
   database: string;
   sql: string;
-  params?: Array<string | number | null>;
+  params?: Array<string | number | boolean | null>;
   /** Enforced by the engine itself (a READ ONLY transaction, a read-only file). */
   readOnly: boolean;
+  /**
+   * For a change the API built: roll back, and throw ChangeGuardError,
+   * if the statement changed more rows than this.
+   */
+  maxRowsAffected?: number;
   timeoutMs: number;
   /** Rows kept; more are read and dropped, and hasMore says so. */
   maxRows: number;
@@ -184,6 +190,22 @@ export interface DatabaseEngine<Pool = unknown> {
   ): Promise<ExplainNode[]>;
   /** Stops a running query; false when it had already finished. */
   cancel(pool: Pool, queryId: string): Promise<boolean>;
+
+  /**
+   * Structured changes (Phase 7.3) for models whose statements the API
+   * can't build from a SqlDialect (documents, keys). Relational engines
+   * leave these out: the changes service builds their SQL itself.
+   */
+  previewChange?(
+    pool: Pool,
+    ctx: CallContext,
+    change: DataChange,
+  ): Promise<ChangePreview>;
+  applyChange?(
+    pool: Pool,
+    ctx: CallContext,
+    change: DataChange,
+  ): Promise<ChangeResult>;
 }
 
 /** DI token for the list of adapters. */

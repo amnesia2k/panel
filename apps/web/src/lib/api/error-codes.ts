@@ -16,5 +16,9 @@ export const API_ERROR_CODES = {
   notFound: 3001,
   /** Clashes with the server's state (another job running, or the server changed since the preview). */
   conflict: 3003,
+  /** A statement that may destroy data: type details.confirmName and send it again with `confirm`. */
+  databaseConfirmRequired: 4111,
+  /** A change would have touched more rows than it named, so it was rolled back. */
+  databaseChangeGuard: 4112,
   rateLimited: 9001,
 } as const;

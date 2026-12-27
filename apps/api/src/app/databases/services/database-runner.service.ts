@@ -25,6 +25,7 @@ import {
   type Lookup,
 } from '../domain/network-guard';
 import { RowsQueryError } from '../domain/rows-query';
+import { ChangeGuardError, ChangeRefusedError } from '../engines/data-change';
 import {
   DATABASE_ENGINES,
   type CallContext,
@@ -223,6 +224,18 @@ export class DatabaseRunnerService {
     }
     if (error instanceof RowsQueryError)
       return new BadRequestException(error.message);
+    if (error instanceof ChangeRefusedError) {
+      return new HttpException(
+        { message: error.message, code: ErrorCodes.DATABASE_CHANGE_REFUSED },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (error instanceof ChangeGuardError) {
+      return new HttpException(
+        { message: error.message, code: ErrorCodes.DATABASE_CHANGE_GUARD },
+        HttpStatus.CONFLICT,
+      );
+    }
     if (error instanceof SecretsKeyError)
       return new InternalServerErrorException(error.message);
     return databaseHttpException(toDatabaseError(error, secrets));

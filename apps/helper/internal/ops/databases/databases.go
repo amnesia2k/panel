@@ -7,6 +7,8 @@ package databases
 
 import (
 	"context"
+	"io"
+	"sync"
 
 	"panel/helper/internal/audit"
 	"panel/helper/internal/protocol"
@@ -50,6 +52,15 @@ type Service struct {
 	LookupUser func(uid uint32) (name, home string, err error)
 
 	Audit func(audit.Event)
+
+	// DumpDir holds dumps while they're read back (root only). "" means
+	// a folder in the system's temp directory, for tests.
+	DumpDir string
+	// RunDump runs one dump command into w; nil means SystemDump.
+	RunDump func(ctx context.Context, spec DumpSpec, w io.Writer) error
+
+	dumpOnce sync.Once
+	dumpJobs *dumps
 }
 
 // Register adds the databases.* methods.
@@ -59,6 +70,9 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodDatabasesAccessCreate, s.AccessCreate)
 	rpc.Register(srv, protocol.MethodDatabasesAccessDrop, s.AccessDrop)
 	rpc.Register(srv, protocol.MethodDatabasesSqliteQuery, s.SqliteQuery)
+	rpc.Register(srv, protocol.MethodDatabasesDumpStart, s.DumpStart)
+	rpc.Register(srv, protocol.MethodDatabasesDumpRead, s.DumpRead)
+	rpc.Register(srv, protocol.MethodDatabasesDumpDelete, s.DumpDelete)
 }
 
 func (s *Service) record(e audit.Event) {

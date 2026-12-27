@@ -58,7 +58,7 @@ func (p SystemProber) Upgradable(ctx context.Context) ([]string, time.Duration, 
 	if pkgs, ok := cachedUpgradable(stamp); ok {
 		return slices.Clone(pkgs), p.listsAge(), nil
 	}
-	out, err := p.run(ctx, aptGet, "-s", "-q", "upgrade")
+	out, err := p.run(ctx, aptGet, "-s", "-q", "-o", neverPhased, "upgrade")
 	if err != nil {
 		return nil, 0, err
 	}
