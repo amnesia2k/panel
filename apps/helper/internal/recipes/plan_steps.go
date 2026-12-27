@@ -59,7 +59,7 @@ func (pl *planner) service(s Step) {
 // enabling a service doesn't: it then already runs with the new settings.
 func (pl *planner) settingsChanged() bool {
 	return slices.ContainsFunc(pl.plan.Changes, func(c Change) bool {
-		return c.Kind != StepServiceEnable && c.Kind != StepServiceReload && c.Kind != StepServiceRestart
+		return c.Kind != StepServiceEnable && c.Kind != StepServiceReload && c.Kind != StepServiceRestart && c.Kind != StepServiceReconfigure
 	})
 }
 

@@ -486,11 +486,11 @@ This covers this server's databases and any reached by a connection string. It c
   - documents paged as JSON or a table of the top fields, with a filter, sort and projection
   - `find` and `aggregate` in the editor; `$out`/`$merge` refused on read-only connections
 - [ ] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
-- [ ] Recipe `mongodb`: MongoDB's apt repository, key built in, 127.0.0.1 only, authorization on, admin password shown once, refused with the reason where MongoDB publishes no packages (check Debian 13 and arm64)
-- [ ] Recipe `mongodb-database`: a database and a `readWrite` account for one app; the connection string is shown once; undo leaves both in place
-- [ ] Recipe `valkey` (distribution package where one exists, otherwise refused and the container route offered); recipe `redis-user` (an ACL user per app, for Redis and Valkey)
-- [ ] Recipes `mysql` (Ubuntu's package; MySQL's apt repository on Debian), `memcached`, `sqlite` (the command-line tool)
-- [ ] Catalog entries under Software › Databases and a guide for every recipe and screen
+- [x] Recipe `mongodb`: MongoDB 9.0 from MongoDB's apt repository (key `server-9.asc` built in), 127.0.0.1 only, logins required (a systemd drop-in adds `--auth --bind_ip 127.0.0.1`; `/etc/mongod.conf` stays the package's), an admin account the person names and sets a password for. Refused with the reason where MongoDB publishes no `mongodb-org-server`: published for Ubuntu 22.04/24.04 on amd64 and arm64, Debian 12/13 on amd64 only (checked December 2026). An existing MongoDB set up without the panel is left alone
+- [x] Recipe `mongodb-database`: an account with `readWrite` on one database, made by logging in as the admin (whose password is asked for and not kept); an existing account is left as it is; undo leaves it in place. The password is typed by the person, like `postgres-database`, not generated and shown once
+- [x] Recipe `valkey` (Debian 13 and Ubuntu 24.04 and later; refused on Debian 12 and Ubuntu 22.04, and next to Redis, which uses the same port); recipe `redis-user` (an ACL account per app for Redis or Valkey: password sent as its SHA-256, no admin or dangerous commands, optionally only keys starting with `<name>:`, saved with `CONFIG REWRITE` or `ACL SAVE`; undo deletes it)
+- [x] Recipes `mysql` (Ubuntu's package; refused on Debian, which packages MariaDB instead, rather than MySQL's apt repository, whose setup package asks questions nobody can answer), `mysql-database`, `memcached` (127.0.0.1, memory size through a systemd drop-in), `sqlite` (the command-line tool). New step kinds: `guard.packaged`, `service.reconfigure` (daemon-reload then restart), `mongodb.admin`, `mongodb.database`, `redis.user`, `mysql.database`
+- [ ] Catalog entries under Software › Databases and a guide for every recipe and screen (recipes done: catalog group and guides for all of them; screens come with the adapters)
 
 ### 7.3 Editing (v0.10.0)
 - [ ] Structured edits built on the server as parameterized statements:

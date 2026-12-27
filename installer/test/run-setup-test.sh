@@ -154,6 +154,28 @@ check "Redis answers" sh -c "docker exec $NAME redis-cli ping | grep -qx PONG"
 for r in node pm2 go postgresql postgres-database mariadb mariadb-database redis; do
   check "$r is done" [ "$(api state admin "$r")" = done ]
 done
+# Phase 7.2: the other engines. MySQL and Valkey can't sit next to the
+# MariaDB and Redis above, so only their refusals are checked here.
+applied admin sqlite '{}' >/dev/null
+check "sqlite3 is installed" box test -x /usr/bin/sqlite3
+applied admin memcached '{"memory":32}' >/dev/null
+check "Memcached uses the size given" sh -c "docker exec $NAME pgrep -a memcached | grep -q -- '-m 32 '"
+check "Memcached only listens here" sh -c "docker exec $NAME ss -ltn | grep ':11211 ' | grep -q '127.0.0.1:11211'"
+REDISUSER=$(applied admin redis-user '{"user":"shop","password":"db test password 3"}')
+check "the Redis account works on its own keys" sh -c "docker exec $NAME redis-cli --user shop --pass 'db test password 3' --no-auth-warning set shop:a 1 | grep -qx OK"
+check "and nowhere else" sh -c "docker exec $NAME redis-cli --user shop --pass 'db test password 3' --no-auth-warning set other 1 | grep -q NOPERM"
+check "undo the Redis account" [ "$(api undo admin "$REDISUSER" | cut -d' ' -f1)" = succeeded ]
+check "the Redis account is gone" sh -c "! docker exec $NAME redis-cli ACL LIST | grep -q 'user shop '"
+blocked() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" '{}' | python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin).get("blocked"))'; }
+check "Valkey next to Redis is refused" blocked valkey
+check "MySQL next to MariaDB is refused" blocked mysql
+applied admin mongodb '{"admin_user":"admin","admin_password":"db test password 4"}' >/dev/null
+check "MongoDB asks for a login" sh -c "docker exec $NAME mongosh --quiet --norc --eval 'db.getSiblingDB(\"admin\").getUsers()' mongodb://127.0.0.1:27017/admin 2>&1 | grep -qi 'requires authentication\|Unauthorized'"
+applied admin mongodb-database '{"database":"shop","user":"shop","password":"db test password 5","admin_user":"admin","admin_password":"db test password 4"}' >/dev/null
+check "the MongoDB account writes to its database" sh -c "docker exec $NAME mongosh --quiet --norc 'mongodb://shop:db%20test%20password%205@127.0.0.1:27017/shop' --eval 'db.t.insertOne({a: 1}).acknowledged' | grep -qx true"
+for r in sqlite memcached mongodb; do
+  check "$r is done" [ "$(api state admin "$r")" = done ]
+done
 check "no database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'db test password' /var/lib/panel"
 # The fixture has no sshd; a real server always does. Installing it here
 # also covers Ubuntu 24.04's socket-activated sshd (ssh.socket).

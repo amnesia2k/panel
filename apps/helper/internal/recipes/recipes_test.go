@@ -73,19 +73,28 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"user-rename":       {"user": "alice", "name": "ada"},
 		"zsh-setup":         {"user": "alice"},
 		"terminal-profile":  {"user": "alice", "aliases": "ll=ls -alF"},
+		"mongodb":           {"admin_user": "admin", "admin_password": "correct horse battery"},
+		"mongodb-database":  {"database": "shop", "user": "shop", "password": "correct horse battery", "admin_password": "another horse battery"},
+		"redis-user":        {"user": "shop", "password": "correct horse battery"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
 	m.packages["postgresql"] = true
 	m.packages["mariadb-server"] = true
+	m.packages["mongodb-org-server"] = true // for mongodb-database; mongodb itself plans its own install below
+	m.packages["redis-server"] = true
 	m.packages["nginx"] = true
 	m.packages["git"] = true // git-config sets git's settings
 	m.files["/home/alice/.nvm/alias/default"] = "26"
 	for _, r := range c.All() {
-		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" || r.ID == "htop-config" || r.ID == "panel-domain" {
+		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" || r.ID == "htop-config" || r.ID == "panel-domain" ||
+			r.ID == "mongodb" || r.ID == "mysql" || r.ID == "mysql-database" || r.ID == "valkey" {
 			// They need an app or a site first (app_test.go, site_test.go),
 			// a repository to read (terminal_test.go), an htoprc htop wrote
 			// (htop_test.go), or a domain pointing here (panel_domain_test.go).
+			// MongoDB, MySQL and Valkey are planned per distribution in
+			// database_engines_test.go (this machine is Debian 12, with
+			// MariaDB, which MySQL can't sit next to).
 			continue
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})

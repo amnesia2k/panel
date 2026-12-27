@@ -131,6 +131,9 @@ func (a *Applier) applyDatabase(ctx context.Context, c Change, out io.Writer) (U
 		}
 		return undo, a.Exec.RunAs(ctx, "postgres", []string{psqlBin, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres"}, []byte(sql), out)
 	}
+	if c.Kind == StepMySQLDatabase {
+		return undo, a.runScrubbed(ctx, []string{mysqlBin}, mysqlSQL(c), []string{c.Secret}, out)
+	}
 	return undo, a.Exec.RunInput(ctx, []string{mariadbBin}, []byte(mariadbSQL(c)), out)
 }
 
