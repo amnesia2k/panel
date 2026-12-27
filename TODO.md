@@ -441,7 +441,8 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
 - [x] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
   - 10 pools open at once × 3 connections = 30. `pg` and `mysql2` are imported by their adapters (pure JS, no native add-ons)
-- [ ] Release check: the build fails if any `.node` file or `binding.gyp` lands in the release; measure the API's memory with `pg`, `mysql2`, `ioredis` and `mongodb` loaded and record it in `PLAN.md` 2.4
+- [x] Release check: the release build (`installer/release/Dockerfile`) fails if any `.node` file or `binding.gyp` lands in the API's dependencies
+- [ ] Measure the API's memory with `pg`, `mysql2`, `ioredis` and `mongodb` loaded and record it in `PLAN.md` 2.4 (on a real server, after 7.2 adds the last two)
 
 #### Connections and secrets (S)
 - [x] Migration: `database_connections` (engine, host, port, database, user, TLS mode, CA certificate, read-only or read-write, private-address allowance, encrypted secret, created by, `server_id`), `database_query_history`, `database_saved_queries`
