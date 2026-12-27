@@ -85,7 +85,9 @@ function checkKey(info: TableInfo, key: RowValues): void {
     );
   }
   const names = Object.keys(key);
-  const missing = info.primaryKey.filter((column) => !(column in key));
+  const missing = info.primaryKey.filter(
+    (column) => !Object.hasOwn(key, column),
+  );
   if (missing.length > 0 || names.length !== info.primaryKey.length) {
     throw new ChangeRefusedError(
       `A row is picked by its whole primary key (${info.primaryKey.join(', ')}).`,

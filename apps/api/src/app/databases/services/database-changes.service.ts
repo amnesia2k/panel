@@ -9,6 +9,7 @@ import {
   ChangeRefusedError,
   type ChangePreview,
   type DataChange,
+  type CellValue,
   type RowValues,
 } from '../engines/data-change';
 import type { CellValueDto, ChangeDto } from '../dtos/databases.dto';
@@ -25,16 +26,37 @@ export interface AppliedChange {
   statement: string;
 }
 
-/** Turns [{column, cellValue}] into a map, refusing a column named twice. */
+/**
+ * Names that would reach Object.prototype if written as plain properties.
+ * Column names come from the browser, so they are collected in a Map and
+ * these are refused outright; the builder then checks every name against
+ * the table's real columns.
+ */
+const RESERVED_COLUMN_NAMES = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+/** Turns [{column, cellValue}] into values, refusing a column named twice. */
 function toValues(cells: CellValueDto[] | undefined): RowValues {
-  const values: RowValues = {};
+  const values = new Map<string, CellValue>();
   for (const cell of cells ?? []) {
-    if (Object.prototype.hasOwnProperty.call(values, cell.column)) {
+    if (RESERVED_COLUMN_NAMES.has(cell.column)) {
+      throw new ChangeRefusedError(
+        `A column named ${cell.column} can't be changed from the panel. Use the Query tab.`,
+      );
+    }
+    if (values.has(cell.column)) {
       throw new ChangeRefusedError(`The column ${cell.column} is named twice.`);
     }
-    values[cell.column] = cell.cellValue;
+    values.set(cell.column, cell.cellValue);
   }
-  return values;
+  // A prototype-less object, so a lookup never finds an inherited name.
+  return Object.assign(
+    Object.create(null) as RowValues,
+    Object.fromEntries(values),
+  );
 }
 
 /**

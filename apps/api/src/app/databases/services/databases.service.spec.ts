@@ -503,5 +503,22 @@ describe('Databases services', () => {
         code: ErrorCodes.DATABASE_CHANGE_REFUSED,
       });
     });
+
+    it('refuses a column name that would reach the object prototype', async () => {
+      const writable = await save({ name: 'RW', readOnly: false });
+      for (const column of ['__proto__', 'constructor', 'prototype']) {
+        const error = await changes
+          .preview(admin, writable.id, {
+            kind: 'row.insert',
+            schema: 'public',
+            table: 't',
+            set: [{ column, cellValue: '1' }],
+          })
+          .catch((e: unknown) => e);
+        expect((error as HttpException).getResponse()).toMatchObject({
+          code: ErrorCodes.DATABASE_CHANGE_REFUSED,
+        });
+      }
+    });
   });
 });
