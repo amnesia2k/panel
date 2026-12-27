@@ -1,4 +1,6 @@
+import { buildRowChange } from '../domain/row-change';
 import type { ConnectionTarget, DatabaseEngine } from './database-engine';
+import { ChangeGuardError } from './data-change';
 import { MariadbEngine } from './mysql.engine';
 import { PostgresqlEngine } from './postgresql.engine';
 
@@ -191,6 +193,60 @@ for (const c of cases) {
       // MySQL's SLEEP returns 1 when interrupted instead of failing.
       if ('result' in outcome)
         expect(Number(outcome.result.rows[0]?.[0])).toBe(1);
+    });
+
+    it('applies a built change and rolls back one that touches too many rows', async () => {
+      const count = async (where: string) =>
+        Number(
+          (
+            await engine.query(pool, ctx, {
+              database: target.database,
+              sql: `SELECT COUNT(*) FROM panel_users WHERE ${where}`,
+              readOnly: true,
+              timeoutMs: 10_000,
+              maxRows: 1,
+              adHoc: true,
+            })
+          ).rows[0]?.[0],
+        );
+      const ref = {
+        database: target.database,
+        schema: c.schema(target),
+        table: 'panel_users',
+      };
+      const info = await engine.table(pool, ctx, ref);
+      const built = buildRowChange(engine.dialect, c.kind, info, {
+        kind: 'row.update',
+        target: ref,
+        key: { id: 3 },
+        set: { email: "o'brien@example.com" },
+      });
+      const result = await engine.query(pool, ctx, {
+        database: target.database,
+        sql: built.sql,
+        params: built.params,
+        readOnly: false,
+        maxRowsAffected: built.expected,
+        timeoutMs: 10_000,
+        maxRows: 1,
+        adHoc: false,
+      });
+      expect(result.rowsAffected).toBe(1);
+      expect(await count("email = 'o''brien@example.com'")).toBe(1);
+
+      // Pretend the key wasn't unique: an UPDATE of 30 rows expecting 1.
+      await expect(
+        engine.query(pool, ctx, {
+          database: target.database,
+          sql: "UPDATE panel_users SET email = 'same@example.com'",
+          readOnly: false,
+          maxRowsAffected: 1,
+          timeoutMs: 10_000,
+          maxRows: 1,
+          adHoc: false,
+        }),
+      ).rejects.toBeInstanceOf(ChangeGuardError);
+      expect(await count("email = 'same@example.com'")).toBe(0);
     });
 
     it('explains a query without running it', async () => {

@@ -91,7 +91,7 @@ export class SqliteEngine implements DatabaseEngine<SqliteHandle> {
     ctx: CallContext,
     sql: string,
     options: {
-      params?: Array<string | number | null>;
+      params?: Array<string | number | boolean | null>;
       readOnly: boolean;
       maxRows: number;
       timeoutMs: number;
@@ -103,7 +103,10 @@ export class SqliteEngine implements DatabaseEngine<SqliteHandle> {
         {
           path: handle.path,
           sql,
-          params: options.params ?? [],
+          // SQLite has no boolean type: TRUE is 1.
+          params: (options.params ?? []).map((value) =>
+            typeof value === 'boolean' ? (value ? 1 : 0) : value,
+          ),
           readOnly: options.readOnly,
           maxRows: Math.min(Math.max(1, options.maxRows), MAX_SQLITE_ROWS),
           timeoutMs: Math.min(options.timeoutMs, MAX_SQLITE_TIMEOUT_MS),

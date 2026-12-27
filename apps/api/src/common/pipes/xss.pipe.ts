@@ -82,6 +82,10 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   'sql',
   'statement',
   'filtertext',
+  // A value typed into a cell or a new row (Databases › Browse): a column
+  // may hold HTML on purpose. Sent only as a bound parameter, shown as
+  // React text in the grid and the preview, never written into a page.
+  'cellvalue',
 ]);
 
 /**

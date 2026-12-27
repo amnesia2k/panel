@@ -16,7 +16,10 @@ import type {
 } from '../engines/database-engine';
 import { pgDialect } from '../engines/postgresql.engine';
 import { SqliteDatabasesRepository } from '../repositories/sqlite-databases.repository';
+import { ChangeGuardError, guardRows } from '../engines/data-change';
+import { DatabaseAuditService } from './database-audit.service';
 import { DatabaseBrowserService } from './database-browser.service';
+import { DatabaseChangesService } from './database-changes.service';
 import { DatabaseConnectionsService } from './database-connections.service';
 import { DatabasePoolsService } from './database-pools.service';
 import { DatabaseRunnerService } from './database-runner.service';
@@ -64,6 +67,8 @@ class FakeEngine implements DatabaseEngine<{ password: string }> {
   };
   readonly queries: QueryRequest[] = [];
   failWith?: Error;
+  /** What the next query answers (and the guard reads), instead of EMPTY. */
+  nextResult?: QueryResult;
 
   open(target: { password: string; host: string }) {
     this.openedHosts.push(target.host);
@@ -96,7 +101,17 @@ class FakeEngine implements DatabaseEngine<{ password: string }> {
   query(_pool: unknown, _ctx: unknown, request: QueryRequest) {
     this.queries.push(request);
     if (this.failWith) return Promise.reject(this.failWith);
-    return Promise.resolve(EMPTY);
+    const result = this.nextResult ?? EMPTY;
+    // Like the real engines: a change that touched too many rows throws
+    // before COMMIT.
+    try {
+      guardRows(request, result);
+    } catch (error) {
+      return Promise.reject(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    }
+    return Promise.resolve(result);
   }
   explain() {
     return Promise.resolve([]);
@@ -114,6 +129,7 @@ describe('Databases services', () => {
   let pools: DatabasePoolsService;
   let connections: DatabaseConnectionsService;
   let browser: DatabaseBrowserService;
+  let changes: DatabaseChangesService;
   let repo: SqliteDatabasesRepository;
   let lastAuthAt: string;
 
@@ -133,6 +149,7 @@ describe('Databases services', () => {
         setupOnly: false,
       }))
       .on('databases.discover', () => ({ databases: [] }))
+      .on('audit.record', () => ({}))
       .on('databases.accessCreate', () => ({
         user: 'panel_ro',
         password: PASSWORD,
@@ -162,7 +179,9 @@ describe('Databases services', () => {
       secrets,
       pools,
     );
-    browser = new DatabaseBrowserService(repo, connections, runner);
+    const audit = new DatabaseAuditService(helper);
+    browser = new DatabaseBrowserService(repo, connections, runner, audit);
+    changes = new DatabaseChangesService(connections, runner, audit);
   });
 
   afterEach(async () => {
@@ -352,6 +371,137 @@ describe('Databases services', () => {
       sql: 'SELECT * FROM "public"."t" ORDER BY "id" ASC LIMIT 501',
       readOnly: true,
       adHoc: false,
+    });
+  });
+
+  describe('changes (7.3)', () => {
+    const audits = () =>
+      helper.calls.filter((call) => call.method === 'audit.record');
+
+    it('asks for the database name before a destructive statement, and audits without values', async () => {
+      const writable = await save({ name: 'RW', readOnly: false });
+      const refused = await browser
+        .query(admin, writable.id, { sql: 'DELETE FROM t', allowWrites: true })
+        .catch((error: unknown) => error);
+      expect((refused as HttpException).getResponse()).toMatchObject({
+        code: ErrorCodes.DATABASE_CONFIRM_REQUIRED,
+        details: { confirmName: 'app' },
+      });
+      expect(engine.queries).toHaveLength(0);
+
+      engine.nextResult = { ...EMPTY, rowsAffected: 3, command: 'UPDATE' };
+      await browser.query(admin, writable.id, {
+        sql: "UPDATE t SET name = 'Ada' WHERE id = 7",
+        allowWrites: true,
+      });
+      await browser.query(admin, writable.id, {
+        sql: 'DELETE FROM t',
+        allowWrites: true,
+        confirm: 'app',
+      });
+      const [first, second] = audits();
+      expect(first).toMatchObject({
+        ticket: 'ticket-admin',
+        params: {
+          action: 'databases.query',
+          detail: 'UPDATE t SET name = ? WHERE id = ?',
+          rows: 3,
+        },
+      });
+      expect(JSON.stringify(first)).not.toContain('Ada');
+      expect(second?.params).toMatchObject({ detail: 'DELETE FROM t' });
+    });
+
+    it('previews and applies a cell edit by primary key, in a guarded transaction', async () => {
+      const writable = await save({ name: 'RW', readOnly: false });
+      const dto = {
+        kind: 'row.update' as const,
+        schema: 'public',
+        table: 't',
+        key: [{ column: 'id', cellValue: 5 }],
+        set: [{ column: 'id', cellValue: "O'Brien" }],
+      };
+      const preview = await changes.preview(admin, writable.id, dto);
+      expect(preview).toEqual({
+        statement: `UPDATE "public"."t" SET "id" = 'O''Brien' WHERE "id" = 5`,
+        destructive: false,
+      });
+      expect(engine.queries).toHaveLength(0);
+
+      engine.nextResult = { ...EMPTY, rowsAffected: 1, command: 'UPDATE' };
+      const applied = await changes.apply(admin, writable.id, dto);
+      expect(applied.rowsChanged).toBe(1);
+      expect(engine.queries.at(-1)).toMatchObject({
+        sql: 'UPDATE "public"."t" SET "id" = $1 WHERE "id" = $2',
+        params: ["O'Brien", 5],
+        readOnly: false,
+        maxRowsAffected: 1,
+      });
+      expect(audits().at(-1)?.params).toMatchObject({
+        action: 'databases.change',
+        detail: 'UPDATE "public"."t" SET "id" = $1 WHERE "id" = $2',
+        rows: 1,
+      });
+      expect(JSON.stringify(audits())).not.toContain('Brien');
+    });
+
+    it('rolls back a change that touches more rows than it named', async () => {
+      const writable = await save({ name: 'RW', readOnly: false });
+      engine.nextResult = { ...EMPTY, rowsAffected: 4, command: 'DELETE' };
+      const error = await changes
+        .apply(admin, writable.id, {
+          kind: 'row.delete',
+          schema: 'public',
+          table: 't',
+          rows: [{ key: [{ column: 'id', cellValue: 1 }] }],
+        })
+        .catch((e: unknown) => e);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: ErrorCodes.DATABASE_CHANGE_GUARD,
+      });
+      expect(audits()).toHaveLength(0);
+      expect(new ChangeGuardError(1, 4).message).toMatch(/nothing was changed/);
+    });
+
+    it('refuses changes from viewers, on read-only connections and without a fresh password', async () => {
+      const readOnly = await save();
+      const writable = await save({ name: 'RW', readOnly: false });
+      const dto = {
+        kind: 'row.insert' as const,
+        schema: 'public',
+        table: 't',
+        set: [{ column: 'id', cellValue: 1 }],
+      };
+      await expect(changes.apply(viewer, writable.id, dto)).rejects.toThrow(
+        /Only admins/,
+      );
+      await expect(changes.apply(admin, readOnly.id, dto)).rejects.toThrow(
+        /read-only/,
+      );
+      lastAuthAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const stale = await changes
+        .apply(admin, writable.id, dto)
+        .catch((e: unknown) => e);
+      expect((stale as HttpException).getResponse()).toMatchObject({
+        code: ErrorCodes.REAUTH_REQUIRED,
+      });
+      expect(engine.queries).toHaveLength(0);
+    });
+
+    it('refuses an edit that does not name the whole primary key', async () => {
+      const writable = await save({ name: 'RW', readOnly: false });
+      const error = await changes
+        .preview(admin, writable.id, {
+          kind: 'row.update',
+          schema: 'public',
+          table: 't',
+          key: [],
+          set: [{ column: 'id', cellValue: 2 }],
+        })
+        .catch((e: unknown) => e);
+      expect((error as HttpException).getResponse()).toMatchObject({
+        code: ErrorCodes.DATABASE_CHANGE_REFUSED,
+      });
     });
   });
 });
