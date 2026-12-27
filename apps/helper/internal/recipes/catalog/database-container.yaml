@@ -1,0 +1,29 @@
+id: database-container
+title: Database in a container
+description: Run a database engine and version of your choice in Docker, from its official image pinned by digest. For a version your distribution doesn't ship, two versions side by side, or an engine with no package here. It listens on 127.0.0.1 only, keeps its data in a named volume, and its memory is capped at half the server's RAM. Undo stops it and keeps the data.
+group: software
+instance: true
+inputs:
+  - name: image
+    label: Engine and version
+    help: Official images from Docker Hub (SQL Server from Microsoft's registry, amd64 servers only).
+    type: choice
+    options: ["postgres:18", "postgres:17", "postgres:16", "postgres:15", "postgres:14", "mysql:8.4", "mariadb:11.8", "mariadb:11.4", "mariadb:10.11", "redis:8", "redis:7.4", "valkey:8", "mongo:8.0", "mongo:7.0", "mssql:2022", "clickhouse:25.8", "couchdb:3", "influxdb:2", "neo4j:5"]
+    default: "postgres:17"
+  - name: name
+    label: Name
+    help: Names its folder (/srv/panel-databases/<name>) and its Docker project (panel-db-<name>). Lower-case letters, digits and dashes, like shop-db.
+    type: slug
+  - name: port
+    label: Port on this server
+    help: 0 picks the engine's usual port, or the first free one after it (5433 when 5432 is taken).
+    type: integer
+    min: 0
+    max: 65535
+    default: 0
+  - name: password
+    label: Admin password
+    help: For the database's admin account. Save it in a password manager; the panel keeps it only in the container's root-only .env file.
+    type: password
+steps:
+  - kind: database.container

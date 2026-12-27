@@ -116,9 +116,10 @@ func TestFromDocker(t *testing.T) {
 {"Names":"old","Image":"mysql:8","State":"exited","Ports":""}
 {"Names":"hidden","Image":"mongo:7","State":"running","Ports":"27017/tcp"}
 {"Names":"web","Image":"nginx:1.27","State":"running","Ports":"0.0.0.0:80->80/tcp"}
-{"Names":"sql","Image":"mcr.microsoft.com/mssql/server:2022-latest","State":"running","Ports":"127.0.0.1:1433->1433/tcp"}`
+{"Names":"sql","Image":"mcr.microsoft.com/mssql/server:2022-latest","State":"running","Ports":"127.0.0.1:1433->1433/tcp"}
+{"Names":"panel-db-cache-db-1","Image":"redis:8@sha256:1a83","State":"running","Ports":"127.0.0.1:6381->6379/tcp","Labels":"com.docker.compose.project=panel-db-cache,panel.managed=database-container"}`
 	got := FromDocker([]byte(out))
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("got %+v", got)
 	}
 	if got[0].Engine != protocol.DatabaseEnginePostgresql || got[0].Port != 5433 || got[0].Host != "127.0.0.1" || got[0].Version != "16" || got[0].Container != "shop-db-1" {
@@ -127,8 +128,11 @@ func TestFromDocker(t *testing.T) {
 	if got[1].Engine != protocol.DatabaseEngineRedis || got[1].Port != 6380 || got[1].Version != "" {
 		t.Errorf("redis picked the wrong port: %+v", got[1])
 	}
-	if got[2].Engine != protocol.DatabaseEngineMssql || got[2].Version != "2022" {
+	if got[2].Engine != protocol.DatabaseEngineMssql || got[2].Version != "2022" || got[2].InstalledByPanel {
 		t.Errorf("mssql = %+v", got[2])
+	}
+	if got[3].Port != 6381 || got[3].Version != "8" || !got[3].InstalledByPanel {
+		t.Errorf("the panel's own container = %+v", got[3])
 	}
 }
 

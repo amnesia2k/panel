@@ -113,6 +113,7 @@ export const SETUP_SECTIONS: readonly SetupSection[] = [
       { id: "mariadb", need: "optional" },
       { id: "mariadb-database", need: "optional" },
       { id: "redis", need: "optional" },
+      { id: "database-container", need: "optional" },
     ],
   },
 ];

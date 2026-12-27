@@ -56,6 +56,12 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 		return checkAppChoices(inputs)
 	case StepAppRemove:
 		return checkInputSet(inputs, appRemoveInputTypes)
+	case StepPostgresInstall:
+		return requireVersions("version", s.Version, inputs, knownPostgresVersion)
+	case StepDatabaseContainer:
+		return checkContainerInputs(inputs)
+	case StepDatabaseContainerRemove:
+		return checkInputSet(inputs, containerRemoveInputTypes)
 	case StepFileSymlink:
 		if err := checkLiteralPath(s.Path, symlinkPrefixes); err != nil {
 			return err
@@ -177,6 +183,12 @@ func (pl *planner) stepMore(s Step) (bool, error) {
 		return true, pl.appRemove(s)
 	case StepDockerSwitch:
 		return true, pl.dockerSwitch()
+	case StepPostgresInstall:
+		return true, pl.postgresInstall(s)
+	case StepDatabaseContainer:
+		return true, pl.databaseContainer()
+	case StepDatabaseContainerRemove:
+		return true, pl.databaseContainerRemove()
 	}
 	return false, nil
 }
@@ -485,6 +497,12 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 	case StepDockerSwitch:
 		undo, err := a.applyDockerSwitch(ctx, c, out)
 		return undo, true, err
+	case StepDatabaseContainer:
+		undo, err := a.applyDatabaseContainer(ctx, c, out)
+		return undo, true, err
+	case StepDatabaseContainerRemove:
+		undo, err := a.applyDatabaseContainerRemove(ctx, c, out)
+		return undo, true, err
 	case StepCertbotRenew:
 		undo := Undo{Kind: undoNone, Summary: "A renewed certificate stays: the one it replaced is no longer kept"}
 		return undo, true, a.Exec.Run(ctx, []string{certbotBin, "renew", "--cert-name", c.Domain, "--force-renewal", "--non-interactive"}, out)
@@ -596,6 +614,8 @@ func (a *Applier) revertMore(ctx context.Context, u Undo, out io.Writer) (bool, 
 		return true, a.Exec.Chown(u.Path, u.User)
 	case undoSysctlRestore:
 		return true, a.sysctlWrite(ctx, u.Settings, out)
+	case undoContainerDown:
+		return true, a.revertDatabaseContainer(ctx, u, out)
 	case undoSymlinkCreate:
 		return true, a.Exec.Symlink(u.Target, u.Path)
 	case undoCertDelete:

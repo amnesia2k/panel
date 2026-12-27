@@ -34,11 +34,18 @@ const MARIADB: Engine = {
   backup: (user, db) => `mariadb-dump -u ${user} -p ${db} > ${db}-$(date +%F).sql`,
 };
 
-function ServerGuide({ engine, next }: { engine: Engine; next: string }) {
+function ServerGuide({ engine, next, versions }: { engine: Engine; next: string; versions?: boolean }) {
   return (
     <HelpGuide title={"Need help? What you get, and what to do next"}>
+      {versions && (
+        <Note>
+          Keep <code>distribution</code> unless an app needs a particular major version. A number adds PostgreSQL's own repository
+          (apt.postgresql.org, its key built into the panel) and installs that version; on a server that already has one, the new
+          one listens on port 5433.
+        </Note>
+      )}
       <p>
-        The {engine.name} server, from your distribution, started now and at every boot. It only accepts connections from
+        The {engine.name} server, started now and at every boot. It only accepts connections from
         this server itself (port {engine.port} on 127.0.0.1), which is what you want: your apps run here, and the database
         is not reachable from the internet.
       </p>
@@ -58,7 +65,7 @@ function ServerGuide({ engine, next }: { engine: Engine; next: string }) {
 }
 
 export function PostgresqlGuide() {
-  return <ServerGuide engine={POSTGRES} next="PostgreSQL database" />;
+  return <ServerGuide engine={POSTGRES} next="PostgreSQL database" versions />;
 }
 
 export function MariadbGuide() {

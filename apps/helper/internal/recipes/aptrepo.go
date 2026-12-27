@@ -14,6 +14,14 @@ import (
 //go:embed keys/docker.asc
 var dockerKey string
 
+// postgresKey is PostgreSQL's apt signing key (fingerprint B97B 0AFC AA1A
+// 47F0 44F2 44A0 7FCC 7D46 ACCC 4CF8, the one postgresql.org/download
+// publishes), from postgresql.org/media/keys/ACCC4CF8.asc. sha256
+// 0144068502a1…4e8e76.
+//
+//go:embed keys/postgresql.asc
+var postgresKey string
+
 // aptRepo is a third-party repository the helper knows how to add.
 type aptRepo struct {
 	Title string
@@ -25,6 +33,10 @@ type aptRepo struct {
 	KeyPath string
 	// SourcesPath is a deb822 file, the format apt documents since 2.x.
 	SourcesPath string
+	// SuiteSuffix follows the codename ("-pgdg": bookworm-pgdg), and
+	// Component is the one section used, "stable" when empty.
+	SuiteSuffix string
+	Component   string
 }
 
 var aptRepos = map[string]aptRepo{
@@ -38,6 +50,21 @@ var aptRepos = map[string]aptRepo{
 		Key:         dockerKey,
 		KeyPath:     "/etc/apt/keyrings/docker.asc",
 		SourcesPath: "/etc/apt/sources.list.d/docker.sources",
+	},
+	// PGDG, PostgreSQL's own repository: every supported major version,
+	// side by side, for the postgresql recipe's version choice.
+	"pgdg": {
+		Title: "PostgreSQL's",
+		Host:  "apt.postgresql.org",
+		URLs: map[string]string{
+			"debian": "https://apt.postgresql.org/pub/repos/apt",
+			"ubuntu": "https://apt.postgresql.org/pub/repos/apt",
+		},
+		Key:         postgresKey,
+		KeyPath:     "/etc/apt/keyrings/postgresql.asc",
+		SourcesPath: "/etc/apt/sources.list.d/pgdg.sources",
+		SuiteSuffix: "-pgdg",
+		Component:   "main",
 	},
 }
 
@@ -61,7 +88,11 @@ func (pl *planner) repo(s Step) error {
 		pl.unchanged(fmt.Sprintf("%s package repository is already set up in %s", repo.Title, others[0]))
 		return nil
 	}
-	sources := fmt.Sprintf("Types: deb\nURIs: %s\nSuites: %s\nComponents: stable\nSigned-By: %s\n", url, osr.Codename, repo.KeyPath)
+	component := repo.Component
+	if component == "" {
+		component = "stable"
+	}
+	sources := fmt.Sprintf("Types: deb\nURIs: %s\nSuites: %s%s\nComponents: %s\nSigned-By: %s\n", url, osr.Codename, repo.SuiteSuffix, component, repo.KeyPath)
 	for _, f := range []struct {
 		step Step
 		body string
