@@ -318,7 +318,15 @@ func (a *Applier) applyDatabaseEngine(ctx context.Context, c Change, out io.Writ
 	switch c.Kind {
 	case StepServiceReconfigure:
 		undo := Undo{Kind: undoServiceReconfigure, Unit: c.Unit, Summary: "Reload systemd's unit files and restart " + c.Unit + " with the restored settings"}
-		return undo, true, a.reconfigure(ctx, c.Unit, out)
+		if err := a.reconfigure(ctx, c.Unit, out); err != nil {
+			return undo, true, err
+		}
+		// systemd reports mongod started before it listens (a few seconds
+		// on a small server); the job, and the next recipe, need it ready.
+		if c.Unit == mongodUnit {
+			return undo, true, a.waitForMongo(ctx, out)
+		}
+		return undo, true, nil
 	case StepMongoAdmin:
 		undo := Undo{Kind: undoNone, Summary: "The admin account stays in MongoDB's data folder (/var/lib/mongodb), which removing MongoDB's packages keeps."}
 		return undo, true, a.applyMongoAdmin(ctx, c, out)
@@ -440,6 +448,9 @@ func (a *Applier) applyMongoDatabase(ctx context.Context, c Change, out io.Write
 	admin := c.Settings["admin_user"]
 	if !identifierPattern.MatchString(c.User) || !identifierPattern.MatchString(c.Database) || !identifierPattern.MatchString(admin) {
 		return fmt.Errorf("bad database or account name")
+	}
+	if err := a.waitForMongo(ctx, out); err != nil {
+		return err
 	}
 	params := map[string]string{"admin": admin, "adminPwd": c.AdminSecret, "db": c.Database, "user": c.User, "pwd": c.Secret}
 	script, encoded := mongoScript(params, `db.getSiblingDB("admin").auth(p.admin, p.adminPwd);

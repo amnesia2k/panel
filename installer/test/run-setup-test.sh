@@ -170,7 +170,16 @@ blocked() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" '{}' 
 check "Valkey next to Redis is refused" blocked valkey
 check "MySQL next to MariaDB is refused" blocked mysql
 applied admin mongodb '{"admin_user":"admin","admin_password":"db test password 4"}' >/dev/null
-check "MongoDB asks for a login" sh -c "docker exec $NAME mongosh --quiet --norc --eval 'db.getSiblingDB(\"admin\").getUsers()' mongodb://127.0.0.1:27017/admin 2>&1 | grep -qi 'requires authentication\|Unauthorized'"
+# Ping needs no login; reading the accounts does, now that --auth is on.
+mongo_login_required() {
+  for _ in $(seq 1 30); do
+    out=$(docker exec "$NAME" mongosh --quiet --norc --eval 'db.getSiblingDB("admin").getUsers()' mongodb://127.0.0.1:27017/admin 2>&1 || true)
+    case "$out" in *"requires authentication"*|*Unauthorized*) return 0 ;; *ECONNREFUSED*) sleep 1 ;; *) break ;; esac
+  done
+  echo "$out" >&2; box systemctl cat mongod.service >&2 || true; box pgrep -a mongod >&2 || true
+  return 1
+}
+check "MongoDB asks for a login" mongo_login_required
 applied admin mongodb-database '{"database":"shop","user":"shop","password":"db test password 5","admin_user":"admin","admin_password":"db test password 4"}' >/dev/null
 check "the MongoDB account writes to its database" sh -c "docker exec $NAME mongosh --quiet --norc 'mongodb://shop:db%20test%20password%205@127.0.0.1:27017/shop' --eval 'db.t.insertOne({a: 1}).acknowledged' | grep -qx true"
 for r in sqlite memcached mongodb; do
