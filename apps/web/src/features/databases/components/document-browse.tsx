@@ -1,17 +1,22 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileJson, Search } from "lucide-react";
+import { FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
 import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
-import type { DocFindRequest } from "../databases-api";
-import type { Connection, DocItem } from "../databases-contracts";
+import { applyDocChange, previewDocChange, type DocFindRequest } from "../databases-api";
+import type { Connection, DocChangeRequest, DocItem } from "../databases-contracts";
+import { databasesKeys } from "../databases-keys";
 import { formatEstimate } from "../databases-format";
 import { useDocCollection, useDocTree, useDocuments } from "../databases-hooks";
-import { documentCell, documentColumns, jsonProblem, parseDocument, prettyDocument } from "../nosql-format";
+import { changedText, documentCell, documentColumns, jsonProblem, parseDocument, prettyDocument } from "../nosql-format";
+import { ChangeDialog } from "./change-dialogs";
+import { DocumentEditorDialog } from "./document-editor-dialog";
 import type { DatabaseSearch } from "./database-page";
 import { ResultsGrid } from "./results-grid";
 
@@ -99,6 +104,41 @@ function DocumentsView({ connection, database, collection }: { connection: Conne
   };
   const documents = useDocuments(connection.id, request, connection.statementTimeoutMs);
   const items = documents.data?.pages.flatMap((p) => p.documents) ?? [];
+  const session = useSession();
+  const queryClient = useQueryClient();
+  // Views and time-series collections aren't changed document by document.
+  const canEdit = session.data?.role === "admin" && !connection.readOnly && info.data?.kind === "collection";
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [editing, setEditing] = useState<{ doc?: DocItem }>();
+  const [change, setChange] = useState<{ request: DocChangeRequest; title: string; danger: boolean; actionLabel: string }>();
+  const [notice, setNotice] = useState<string>();
+  const target = { ...(database ? { database } : {}), collection };
+  const toggle = (index: number) =>
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  const deleteSelected = () => {
+    const ids = [...selected].map((i) => items[i]?.id).filter((id): id is string => id !== undefined);
+    if (ids.length === 0) return;
+    setChange({
+      request: { ...target, kind: "document.delete", documentIds: ids },
+      title: `Delete ${ids.length} ${ids.length === 1 ? "document" : "documents"}`,
+      danger: true,
+      actionLabel: "Delete",
+    });
+  };
+  const onEdited = (json: string) => {
+    const doc = editing?.doc;
+    setEditing(undefined);
+    setChange(
+      doc
+        ? { request: { ...target, kind: "document.replace", documentId: doc.id, documentJson: json }, title: "Save the document", danger: false, actionLabel: "Save" }
+        : { request: { ...target, kind: "document.insert", documentJson: json }, title: "Insert the document", danger: false, actionLabel: "Insert" },
+    );
+  };
   const problems = {
     filter: jsonProblem(draft.filter, "object"),
     sort: jsonProblem(draft.sort, "object"),
@@ -108,7 +148,10 @@ function DocumentsView({ connection, database, collection }: { connection: Conne
 
   const onApply = (event: FormEvent) => {
     event.preventDefault();
-    if (!invalid) setApplied(draft);
+    if (!invalid) {
+      setApplied(draft);
+      setSelected(new Set());
+    }
   };
 
   return (
@@ -154,14 +197,82 @@ function DocumentsView({ connection, database, collection }: { connection: Conne
           Apply
         </Button>
       </form>
+      {canEdit ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setEditing({})}>
+            <Plus aria-hidden className="h-3.5 w-3.5" />
+            New document
+          </Button>
+          {selected.size > 0 ? (
+            <Button size="sm" variant="danger" onClick={deleteSelected}>
+              <Trash2 aria-hidden className="h-3.5 w-3.5" />
+              Delete {selected.size}
+            </Button>
+          ) : null}
+          <span className="text-xs text-muted-foreground">Tick documents to delete them; Edit opens one as JSON.</span>
+        </div>
+      ) : null}
+      {notice ? (
+        <p role="status" className="rounded-md bg-signal-soft px-3 py-2 text-sm">
+          {notice}
+        </p>
+      ) : null}
       {documents.isPending ? <LoadingState label="Reading documents…" /> : null}
       {documents.isError ? <InlineError>{documents.error.message}</InlineError> : null}
       {documents.isSuccess && items.length === 0 ? <p className="text-sm text-muted-foreground">No documents match.</p> : null}
-      {items.length > 0 ? (layout === "json" ? <DocumentCards items={items} /> : <DocumentTable items={items} />) : null}
+      {items.length > 0 ? (
+        layout === "json" ? (
+          <DocumentCards items={items} {...(canEdit ? { editing: { selected, onToggle: toggle, onEdit: (doc: DocItem) => setEditing({ doc }) } } : {})} />
+        ) : (
+          <DocumentTable
+            items={items}
+            {...(canEdit
+              ? {
+                  selection: {
+                    selected,
+                    onToggle: toggle,
+                    onToggleAll: () => setSelected((previous) => (previous.size === items.length ? new Set() : new Set(items.map((_, i) => i)))),
+                  },
+                }
+              : {})}
+          />
+        )
+      ) : null}
       {documents.hasNextPage ? (
         <Button size="sm" variant="outline" className="self-start" isPending={documents.isFetchingNextPage} pendingLabel="Loading…" onClick={() => void documents.fetchNextPage()}>
           Next 100
         </Button>
+      ) : null}
+      {editing ? (
+        <DocumentEditorDialog
+          title={editing.doc ? "Edit the document" : `New document in ${collection}`}
+          description={
+            editing.doc
+              ? "The whole document is replaced by what you save; its _id stays the same. Plain whole numbers are saved as 32-bit integers: write {\"$numberLong\": \"…\"} for one that must stay 64-bit."
+              : "Leave out _id and MongoDB makes one. Dates and ids are written as {\"$date\": \"…\"} and {\"$oid\": \"…\"}."
+          }
+          initial={editing.doc ? prettyDocument(editing.doc) : "{\n  \n}"}
+          onNext={onEdited}
+          onCancel={() => setEditing(undefined)}
+        />
+      ) : null}
+      {change ? (
+        <ChangeDialog
+          previewKey={[connection.id, change.request]}
+          loadPreview={() => previewDocChange(connection.id, change.request, connection.statementTimeoutMs)}
+          apply={(confirm) => applyDocChange(connection.id, { ...change.request, ...(confirm !== undefined ? { confirm } : {}) }, connection.statementTimeoutMs)}
+          title={change.title}
+          actionLabel={change.actionLabel}
+          danger={change.danger}
+          onCancel={() => setChange(undefined)}
+          onDone={(count) => {
+            setChange(undefined);
+            setSelected(new Set());
+            setNotice(changedText(count, "document"));
+            void queryClient.invalidateQueries({ queryKey: [...databasesKeys.connection(connection.id), "doc-find"] });
+            void queryClient.invalidateQueries({ queryKey: databasesKeys.docCollection(connection.id, database, collection) });
+          }}
+        />
       ) : null}
     </Panel>
   );
@@ -195,11 +306,37 @@ function CriteriaInput({ label, placeholder, value, problem, onChange, list }: C
   );
 }
 
-function DocumentCards({ items }: { items: DocItem[] }) {
+function DocumentCards({
+  items,
+  editing,
+}: {
+  items: DocItem[];
+  /** An admin on a read-write connection: pick documents, edit one. */
+  editing?: { selected: ReadonlySet<number>; onToggle: (index: number) => void; onEdit: (doc: DocItem) => void };
+}) {
   return (
     <ul className="flex max-h-[65vh] flex-col gap-2 overflow-auto">
       {items.map((doc, i) => (
-        <li key={`${doc.id}-${String(i)}`} className="rounded-md border border-border bg-muted/40">
+        <li
+          key={`${doc.id}-${String(i)}`}
+          className={cn("rounded-md border border-border bg-muted/40", editing?.selected.has(i) && "border-signal-strong bg-signal-soft")}
+        >
+          {editing ? (
+            <div className="flex items-center gap-3 border-b border-border px-3 py-1.5 text-xs">
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" checked={editing.selected.has(i)} onChange={() => editing.onToggle(i)} />
+                Select
+              </label>
+              {doc.truncated ? (
+                <span className="text-muted-foreground">Too large to edit here</span>
+              ) : (
+                <button type="button" className="flex items-center gap-1 hover:underline" onClick={() => editing.onEdit(doc)}>
+                  <Pencil aria-hidden className="h-3 w-3" />
+                  Edit
+                </button>
+              )}
+            </div>
+          ) : null}
           <pre className="overflow-auto p-3 font-mono text-xs whitespace-pre-wrap break-all">{prettyDocument(doc)}</pre>
           {doc.truncated ? <p className="border-t border-border px-3 py-1 text-xs text-muted-foreground">Cut short: this document is too large to show whole.</p> : null}
         </li>
@@ -208,7 +345,13 @@ function DocumentCards({ items }: { items: DocItem[] }) {
   );
 }
 
-function DocumentTable({ items }: { items: DocItem[] }) {
+function DocumentTable({
+  items,
+  selection,
+}: {
+  items: DocItem[];
+  selection?: { selected: ReadonlySet<number>; onToggle: (row: number) => void; onToggleAll: () => void };
+}) {
   const { columns, rows } = useMemo(() => {
     const cols = documentColumns(items);
     const rows = items.map((doc) => {
@@ -217,5 +360,5 @@ function DocumentTable({ items }: { items: DocItem[] }) {
     });
     return { columns: cols, rows };
   }, [items]);
-  return <ResultsGrid columns={columns} rows={rows} truncated={[]} />;
+  return <ResultsGrid columns={columns} rows={rows} truncated={[]} {...(selection ? { selection } : {})} />;
 }

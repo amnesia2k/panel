@@ -11,8 +11,9 @@ export function sqlFlavour(engine: SavedConnection['engine']): SqlFlavour {
 
 /**
  * What to type to confirm a destructive statement: the database it runs
- * in (the SQLite file's name for SQLite), so the confirmation is about
- * where, not a reflex "yes".
+ * in (the SQLite file's name for SQLite; the connection's name for a
+ * key-value store, whose databases are only numbers), so the
+ * confirmation is about where, not a reflex "yes".
  */
 export function confirmName(
   connection: Pick<
@@ -21,6 +22,13 @@ export function confirmName(
   >,
   database: string | undefined,
 ): string {
+  if (
+    connection.engine === 'redis' ||
+    connection.engine === 'valkey' ||
+    connection.engine === 'memcached'
+  ) {
+    return connection.name;
+  }
   if (connection.engine === 'sqlite') {
     return (
       connection.sqlitePath.split('/').filter(Boolean).pop() ?? connection.name

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { InlineError } from "@/components/ui/inline-error";
 import { LoadingState } from "@/components/ui/state-panels";
+import { TextField } from "@/components/ui/text-field";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
 import { cn } from "@/lib/cn";
@@ -32,6 +33,10 @@ export function AccessDialog({ found, onClose }: { found: Discovered; onClose: (
   const drop = useDropAccess();
   const password = useWithPassword(setError);
   const exists = found.connectionIds.length > 0;
+  // A MongoDB or Redis that asks for a login: the administrator's, typed
+  // now, sent once and kept nowhere.
+  const [adminUser, setAdminUser] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
   const preview = useQuery({
     queryKey: ["databases", "access-preview", found.engine, mode],
     queryFn: () => getAccessPreview(found.engine, mode),
@@ -42,7 +47,11 @@ export function AccessDialog({ found, onClose }: { found: Discovered; onClose: (
     setError(undefined);
     setDoing("create the panel's database account");
     void password.run(async () => {
-      const connection = await create.mutateAsync({ engine: found.engine, mode });
+      const connection = await create.mutateAsync({
+        engine: found.engine,
+        mode,
+        ...(preview.data?.adminLogin ? { adminLogin: { adminUser: adminUser.trim(), adminPassword } } : {}),
+      });
       onClose();
       void navigate({ to: "/databases/$id", params: { id: connection.id }, search: { tab: "browse", view: "rows" } });
     });
@@ -81,7 +90,12 @@ export function AccessDialog({ found, onClose }: { found: Discovered; onClose: (
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button isPending={create.isPending} pendingLabel="Creating…" disabled={!preview.data} onClick={onCreate}>
+          <Button
+            isPending={create.isPending}
+            pendingLabel="Creating…"
+            disabled={!preview.data || (preview.data.adminLogin && adminPassword === "")}
+            onClick={onCreate}
+          >
             {exists ? "Re-create access" : "Create the account"}
           </Button>
         </>
@@ -124,6 +138,29 @@ export function AccessDialog({ found, onClose }: { found: Discovered; onClose: (
             </pre>
           ) : null}
         </div>
+        {preview.data?.adminLogin ? (
+          <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
+            <legend className="px-1 font-medium">{engineLabel(found.engine)} asks for a login</legend>
+            <p className="text-muted-foreground">
+              Type its administrator&apos;s login (the one you set when you turned on its password). The panel uses it once to create
+              its own account and doesn&apos;t keep it.
+            </p>
+            <TextField
+              label={found.engine === "mongodb" ? "Administrator user" : "User (leave empty for the default user)"}
+              value={adminUser}
+              onChange={(e) => setAdminUser(e.target.value)}
+              autoComplete="off"
+              placeholder={found.engine === "mongodb" ? "admin" : "default"}
+            />
+            <TextField
+              label="Password"
+              type="password"
+              value={adminPassword}
+              onChange={(e) => setAdminPassword(e.target.value)}
+              autoComplete="off"
+            />
+          </fieldset>
+        ) : null}
         {error ? <InlineError>{error}</InlineError> : null}
       </div>
       <ReauthDialog

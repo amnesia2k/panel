@@ -9,12 +9,14 @@ import {
   VALUE_ITEMS_PAGE,
 } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import { buildKeyCommand, keysChanged } from '../domain/key-change';
 import {
   commandName,
   gateCommand,
   parseCommandInfo,
   type RedisCommandInfo,
 } from '../domain/redis-command-gate';
+import type { BuiltPreview, ChangeResult, KeyChange } from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
 import {
   bytesToText,
@@ -363,9 +365,12 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         )) as [Buffer, Buffer[]];
         const entries: KvEntry[] = [];
         for (let i = 0; i + 1 < flat.length; i += 2) {
+          const field = display(flat[i]);
+          const value = display(flat[i + 1]);
           entries.push({
-            field: display(flat[i]).text,
-            value: display(flat[i + 1]).text,
+            field: field.text,
+            value: value.text,
+            binary: field.binary || value.binary,
             score: null,
             fields: null,
           });
@@ -391,12 +396,16 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         return {
           ...base,
           length,
-          entries: members.map((m) => ({
-            field: null,
-            value: display(m).text,
-            score: null,
-            fields: null,
-          })),
+          entries: members.map((m) => {
+            const member = display(m);
+            return {
+              field: null,
+              value: member.text,
+              binary: member.binary,
+              score: null,
+              fields: null,
+            };
+          }),
           cursor: nextCursor === '0' ? null : nextCursor,
         };
       }
@@ -411,12 +420,16 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         return {
           ...base,
           length,
-          entries: items.map((item, i) => ({
-            field: String(start + i),
-            value: display(item).text,
-            score: null,
-            fields: null,
-          })),
+          entries: items.map((item, i) => {
+            const value = display(item);
+            return {
+              field: String(start + i),
+              value: value.text,
+              binary: value.binary,
+              score: null,
+              fields: null,
+            };
+          }),
           cursor: end < length ? String(end) : null,
         };
       }
@@ -430,9 +443,11 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         );
         const entries: KvEntry[] = [];
         for (let i = 0; i + 1 < flat.length; i += 2) {
+          const member = display(flat[i]);
           entries.push({
             field: String(start + i / 2),
-            value: display(flat[i]).text,
+            value: member.text,
+            binary: member.binary,
             score: text(flat[i + 1]),
             fields: null,
           });
@@ -539,6 +554,36 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         return { error: message };
       throw error;
     }
+  }
+
+  previewChange(change: KeyChange): BuiltPreview {
+    const { statement, destructive, reason, audited } = buildKeyCommand(change);
+    return { statement, destructive, audited, ...(reason ? { reason } : {}) };
+  }
+
+  /**
+   * One command per change, so Redis applies it atomically; nothing else
+   * runs between the preview's command and this one.
+   */
+  async applyChange(
+    pool: RedisPool,
+    _ctx: CallContext,
+    change: KeyChange,
+    timeoutMs: number,
+  ): Promise<ChangeResult> {
+    const built = buildKeyCommand(change);
+    const client = await this.client(pool);
+    const [command, ...args] = built.argv;
+    const reply: unknown = await withTimeout(
+      client.callBuffer(String(command), ...args),
+      timeoutMs,
+    );
+    return {
+      rowsChanged: keysChanged(
+        built.count,
+        Buffer.isBuffer(reply) ? reply.toString('utf8') : reply,
+      ),
+    };
   }
 }
 

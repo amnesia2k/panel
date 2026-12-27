@@ -200,20 +200,28 @@ Shared data rules:
 > Keys travel as base64 (they are bytes); documents as Extended JSON text.
 > The helper's `databases.accessCreate` makes the panel's own Redis/Valkey
 > ACL user or MongoDB user through `redis-cli`/`mongosh` on the loopback
-> port, and refuses when the server needs a password rather than read a
-> database's password files.
+> port. When the server needs a password it never reads a database's
+> password files: the admin types a login in the access dialog, the helper
+> sends it on stdin, scrubs it from output and forgets it.
 >
 > Changing data (7.3) never takes SQL from the browser for row edits: the
 > browser sends a `DataChange` (`engines/data-change.ts`) naming the row by
 > its whole primary key, and `domain/row-change.ts` builds the parameterized
 > statement against a fresh read of the table. It runs in a transaction with
 > `maxRowsAffected`, so a change that would touch more rows than expected
-> rolls back (`guardRows`). `domain/destructive.ts` tokenizes SQL (and Redis
-> and MongoDB commands, for 7.2's adapters) to ask for the database's name
-> before `DROP`, `TRUNCATE` or an unfiltered `DELETE`/`UPDATE`; that is a
+> rolls back (`guardRows`). Keys and documents are addressed differently, so
+> they have their own change types (`KeyChange`, `DocumentChange`) and
+> routes: `domain/key-change.ts` builds the Redis argv (`RENAMENX`, never a
+> plain rename), and the MongoDB adapter parses documents as canonical
+> Extended JSON by `_id`. Each adapter's `previewChange` returns the shown
+> statement and a redacted copy for the audit log. `domain/destructive.ts`
+> tokenizes SQL, Redis commands and MongoDB stages to ask for the database's name
+> before `DROP`, `TRUNCATE`, an unfiltered `DELETE`/`UPDATE`, `FLUSHDB`/`FLUSHALL`
+> or `$out`; that is a
 > confirmation step, while read-only connections stay the boundary. The
 > API checks access first and records each change in the helper's audit log
-> afterwards (`database-audit.service.ts`, helper `audit.record`). Dumps run
+> afterwards (`database-audit.service.ts`, helper `audit.record`); console
+> writes in the Redis and MongoDB editors are recorded the same way. Dumps run
 > in the helper as the engine's or file's owner, gzip to a 0600 file, and
 > the API streams it to the browser in chunks while it is written
 > (`database-dumps.service.ts`), since helper calls don't stream.

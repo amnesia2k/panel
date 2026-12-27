@@ -488,7 +488,7 @@ This covers this server's databases and any reached by a connection string. It c
   - `mongodb+srv://` is refused (it needs DNS SRV lookups past the network guard): paste the standard `mongodb://host1,host2/` form. The connection goes straight to the checked address, so a replica set member that is a secondary answers reads (`primaryPreferred`)
 - [x] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
 - [x] Helper access accounts for Redis/Valkey (ACL user, `ACL SAVE` or `CONFIG REWRITE`) and MongoDB (`readAnyDatabase`/`readWriteAnyDatabase`), through `redis-cli`/`mongosh` on the loopback port; refused with the reason when the server needs a password (the panel never reads a database's password files)
-  - A MongoDB with authorization on (as the `mongodb` recipe installs it) always needs a password, so access there is refused today; the recipe could create the panel's account at install time
+  - Where the server needs a login (a MongoDB with authorization on, as the `mongodb` recipe installs it, or a Redis with `requirepass`), the access dialog asks for an admin login that is used once to create the account and never stored or logged. Dropping the account there still refuses (it takes no admin login yet)
 - [x] Integration tests against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 in the CI `database-engines` job (`nosql.integration.spec.ts`)
 - [x] Recipe `mongodb`: MongoDB 9.0 from MongoDB's apt repository (key `server-9.asc` built in), 127.0.0.1 only, logins required (a systemd drop-in adds `--auth --bind_ip 127.0.0.1`; `/etc/mongod.conf` stays the package's), an admin account the person names and sets a password for. Refused with the reason where MongoDB publishes no `mongodb-org-server`: published for Ubuntu 22.04/24.04 on amd64 and arm64, Debian 12/13 on amd64 only (checked December 2026). An existing MongoDB set up without the panel is left alone
 - [x] Recipe `mongodb-database`: an account with `readWrite` on one database, made by logging in as the admin (whose password is asked for and not kept); an existing account is left as it is; undo leaves it in place. The password is typed by the person, like `postgres-database`, not generated and shown once
@@ -497,11 +497,14 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Catalog entries under Software › Databases and a guide for every recipe and screen
 
 ### 7.3 Editing (v0.10.0)
-- [ ] Structured edits built on the server as parameterized statements:
+- [x] Structured edits built on the server as parameterized statements:
   - relational: edit a cell, insert a row, delete rows
   - document: edit (validated JSON), insert, delete
   - key-value: set a value or TTL, rename, delete, add fields or members
-  - In progress: relational is done (PostgreSQL, MySQL/MariaDB, SQLite; tables with a primary key only, up to 500 rows per delete). The `document.*` and `key.*` change kinds are reserved in `engines/data-change.ts` for 7.2's adapters to implement with `previewChange`/`applyChange`
+  - Relational: PostgreSQL, MySQL/MariaDB, SQLite; tables with a primary key only, up to 500 rows per delete
+  - Document (MongoDB): replace by `_id` (canonical EJSON, checked on the server; a changed `_id` is refused), insert, delete up to 500 by `_id`. Plain whole numbers are saved as Int32 (the editor warns)
+  - Key-value (Redis/Valkey): set a value and TTL, expiry, rename (`RENAMENX`, never overwrites), delete, hash/list/set/sorted-set items. Memcached: set and delete only. Binary or cut-off values are not editable; removing a list item is left to the console
+  - Not yet tried on a real server
 - [x] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
 - [x] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
 - [x] Destructive statements need the database's name typed to confirm:
@@ -511,7 +514,7 @@ This covers this server's databases and any reached by a connection string. It c
   - deleting by time range
 
   A per-adapter tokenizer flags them; it is a confirmation step, while read-only mode is the security boundary
-  - SQL is checked in the query editor and on the server; the Redis and MongoDB classifiers exist in `domain/destructive.ts` for 7.2's adapters to call. Deleting by time range waits for those adapters
+  - SQL is checked in the query editor and on the server; Redis console writes (`FLUSHDB`/`FLUSHALL`) and MongoDB `$out` are confirmed through `domain/destructive.ts`, and console writes go to the audit log. Deleting by time range is not done yet
 - [x] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
 - [x] Query history (per account, values left out) and saved queries
 - [ ] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
@@ -520,7 +523,7 @@ This covers this server's databases and any reached by a connection string. It c
   - `mongodump --archive`
   - `redis-cli --rdb`
   - `sqlite3 .backup` as the file's owner
-  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB and SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner). MongoDB and Redis join with 7.2's adapters. Not yet tried on a real server
+  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB, SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner) and MongoDB (`mongodump --archive`, only when the server needs no login: the panel never reads password files). Redis is not done: `redis-cli --rdb` writes to a file, not a stream. Not yet tried on a real server
 - [x] Guides: what a change can't undo, taking a dump before a big change, transactions
 
 ### 7.4 Health and admin (v0.11.0)

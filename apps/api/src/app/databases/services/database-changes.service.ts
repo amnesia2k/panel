@@ -109,20 +109,7 @@ export class DatabaseChangesService {
     change: DataChange,
   ) {
     const { engine, pool, ctx } = scope;
-    if (engine.model !== 'relational') {
-      if (!engine.previewChange)
-        throw new ChangeRefusedError(
-          `${engine.label} data can't be changed from the panel yet.`,
-        );
-      const preview = await engine.previewChange(pool, ctx, change);
-      return { preview, built: undefined };
-    }
-    if (
-      (change.kind !== 'row.update' &&
-        change.kind !== 'row.insert' &&
-        change.kind !== 'row.delete') ||
-      !isRowEngine(connection.engine)
-    ) {
+    if (!isRowEngine(connection.engine)) {
       throw new ChangeRefusedError(
         'That kind of change is for another kind of database.',
       );
@@ -201,26 +188,19 @@ export class DatabaseChangesService {
             confirmName(connection, ref.database),
           );
           statement = preview.statement;
-          if (built) {
-            const result = await scope.engine.query(scope.pool, scope.ctx, {
-              database: scope.database,
-              sql: built.sql,
-              params: built.params,
-              readOnly: false,
-              maxRowsAffected: built.expected,
-              timeoutMs: connection.statementTimeoutMs,
-              maxRows: 1,
-              adHoc: false,
-            });
-            rowsChanged = result.rowsAffected ?? 0;
-            // The placeholder form: the audit log keeps the shape, never a value.
-            audited = redactStatement(built.sql);
-          } else if (scope.engine.applyChange) {
-            rowsChanged = (
-              await scope.engine.applyChange(scope.pool, scope.ctx, change)
-            ).rowsChanged;
-            audited = redactStatement(preview.statement);
-          }
+          const result = await scope.engine.query(scope.pool, scope.ctx, {
+            database: scope.database,
+            sql: built.sql,
+            params: built.params,
+            readOnly: false,
+            maxRowsAffected: built.expected,
+            timeoutMs: connection.statementTimeoutMs,
+            maxRows: 1,
+            adHoc: false,
+          });
+          rowsChanged = result.rowsAffected ?? 0;
+          // The placeholder form: the audit log keeps the shape, never a value.
+          audited = redactStatement(built.sql);
         },
       );
     } catch (error) {

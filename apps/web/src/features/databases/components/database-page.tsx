@@ -27,6 +27,9 @@ import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
 import { UsersTab } from "./users-tab";
 
+/** Engines the helper can dump (Redis, Valkey and Memcached have no dump yet). */
+const DUMP_ENGINES = new Set(["postgresql", "mysql", "mariadb", "sqlite", "mongodb"]);
+
 export interface DatabaseSearch {
   tab: DatabaseTab;
   database?: string;
@@ -57,7 +60,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   const tabs = visibleDatabaseTabs(healthTabs.data, isAdmin);
   // A tab the engine or role doesn't offer (an old link) falls back to Browse.
   const tab: DatabaseTab = tabs.includes(search.tab) || healthTabs.isPending || session.isPending ? search.tab : "browse";
-  const canDump = isAdmin && c.local;
+  const canDump = isAdmin && c.local && DUMP_ENGINES.has(c.engine);
 
   const downloadDump = () => {
     setDumpError(undefined);

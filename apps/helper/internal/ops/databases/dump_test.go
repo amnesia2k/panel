@@ -215,3 +215,47 @@ func TestPgConnNameQuotesConnectionSettings(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestMongoDumpOnlyWithoutALogin(t *testing.T) {
+	s, _, specs := newDumper(t, func(_ context.Context, _ DumpSpec, w io.Writer) error {
+		_, err := io.WriteString(w, "archive")
+		return err
+	})
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/usr/bin", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root+mongodumpBin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.Root = root
+	cli := &fakeCLI{}
+	s.AdminCLI = cli.run
+	c := rpc.Caller{User: "a"}
+	start := func(db string) (protocol.DatabasesDumpStartResult, error) {
+		return s.DumpStart(context.Background(), c, protocol.DatabasesDumpStartParams{Engine: protocol.DatabaseDumpEngineMongodb, Database: str(db)})
+	}
+	res, err := start("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.Filename, "shop-") || !strings.HasSuffix(res.Filename, ".archive.gz") {
+		t.Fatalf("filename %q", res.Filename)
+	}
+	if plain, failed := readAll(t, s, c, res.DumpID); failed != "" || string(plain) != "archive" {
+		t.Fatalf("got %q, error %q", plain, failed)
+	}
+	argv := (*specs)[0].Argv
+	if argv[0] != mongodumpBin || !slices.Contains(argv, "--archive") || !slices.Contains(argv, "--db=shop") || !slices.Contains(argv, "--port=27017") {
+		t.Fatalf("argv %v", argv)
+	}
+	for _, bad := range []string{"-x", "a/b", "a b", "$x"} {
+		if _, err := start(bad); err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	cli.locked = true
+	if _, err := start("shop"); err == nil || !strings.Contains(err.Error(), "never gives mongodump a password") {
+		t.Fatalf("locked: %v", err)
+	}
+}

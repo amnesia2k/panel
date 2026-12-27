@@ -1,3 +1,4 @@
+import type { BuiltPreview, ChangeResult, DocumentChange } from './data-change';
 import type { CallContext, EngineBase } from './database-engine';
 
 /**
@@ -112,4 +113,15 @@ export interface DocumentEngine<Pool = unknown> extends EngineBase<Pool> {
     ctx: CallContext,
     request: DocQueryRequest,
   ): Promise<DocQueryResult>;
+  /**
+   * Structured changes (7.3): parses and checks the Extended JSON, and
+   * shows the exact call; then makes it, one document operation each.
+   */
+  previewChange(change: DocumentChange): Promise<BuiltPreview>;
+  applyChange(
+    pool: Pool,
+    ctx: CallContext,
+    change: DocumentChange,
+    timeoutMs: number,
+  ): Promise<ChangeResult>;
 }

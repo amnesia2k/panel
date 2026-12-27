@@ -140,3 +140,42 @@ export function prettyDocument(doc: DocItem): string {
     return doc.json;
   }
 }
+
+/** A key typed as text, as the ref the API takes: its UTF-8 bytes in base64. */
+export function refFromName(name: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(name)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/** The longest expiry the API takes: ten years, in seconds. */
+const MAX_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
+
+/** Seconds typed for an expiry: a whole number from 1 to ten years, else undefined. */
+export function ttlSeconds(text: string): number | undefined {
+  if (!/^\d+$/.test(text.trim())) return undefined;
+  const n = Number(text.trim());
+  return n >= 1 && n <= MAX_TTL_SECONDS ? n : undefined;
+}
+
+/** An expiry field's draft ("keep", "none" or seconds as text) as the API takes it; undefined while the seconds aren't valid. */
+export function ttlFromDraft(draft: string): "keep" | "none" | number | undefined {
+  if (draft === "keep" || draft === "none") return draft;
+  return ttlSeconds(draft);
+}
+
+/** "1 key changed", "3 documents changed". */
+export function changedText(count: number, noun: "key" | "document"): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"} changed`;
+}
+
+/** Types whose items the Browse tab can change, and how. */
+export const EDITABLE_KV_TYPES = ["string", "hash", "list", "set", "zset"] as const;
+
+/**
+ * A value that can be edited in place: text, shown whole. A value cut for
+ * display or not UTF-8 would be saved as what is on screen, not as it is.
+ */
+export function canEditText(value: { type: string; binary: boolean; truncated: boolean }): boolean {
+  return value.type === "string" && !value.binary && !value.truncated;
+}

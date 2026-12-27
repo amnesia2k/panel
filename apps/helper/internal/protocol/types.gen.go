@@ -572,6 +572,7 @@ const DatabaseAccessModeWrite DatabaseAccessMode = "write"
 type DatabaseDumpEngine string
 
 const DatabaseDumpEngineMariadb DatabaseDumpEngine = "mariadb"
+const DatabaseDumpEngineMongodb DatabaseDumpEngine = "mongodb"
 const DatabaseDumpEngineMysql DatabaseDumpEngine = "mysql"
 const DatabaseDumpEnginePostgresql DatabaseDumpEngine = "postgresql"
 const DatabaseDumpEngineSqlite DatabaseDumpEngine = "sqlite"
@@ -596,6 +597,14 @@ const DatabaseEngineSqlite DatabaseEngine = "sqlite"
 const DatabaseEngineValkey DatabaseEngine = "valkey"
 
 type DatabasesAccessCreateParams struct {
+	// That administrator's password: used for this one call, given to the engine's
+	// client on stdin, never stored or logged.
+	AdminPassword *string `json:"adminPassword,omitempty"`
+
+	// MongoDB, Redis, Valkey when they ask for a login: the administrator, typed by
+	// the admin now. Empty for Redis's default user.
+	AdminUser *string `json:"adminUser,omitempty"`
+
 	// Engine corresponds to the JSON schema field "engine".
 	Engine DatabaseAccessEngine `json:"engine"`
 
@@ -642,6 +651,10 @@ type DatabasesAccessPreviewParams struct {
 }
 
 type DatabasesAccessPreviewResult struct {
+	// MongoDB, Redis, Valkey: the server asks for a login, so creating the account
+	// needs adminUser and adminPassword.
+	AdminLogin bool `json:"adminLogin"`
+
 	// The exact statements, with the password shown as ********.
 	Statements []string `json:"statements"`
 
@@ -683,7 +696,8 @@ type DatabasesDumpReadResult struct {
 }
 
 type DatabasesDumpStartParams struct {
-	// The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server.
+	// The database to dump (PostgreSQL, MySQL/MariaDB, MongoDB). It must exist on
+	// this server; empty dumps every MongoDB database.
 	Database *string `json:"database,omitempty"`
 
 	// Engine corresponds to the JSON schema field "engine".

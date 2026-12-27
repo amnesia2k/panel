@@ -1,3 +1,4 @@
+import type { BuiltPreview, ChangeResult, KeyChange } from './data-change';
 import type { CallContext, EngineBase } from './database-engine';
 
 /**
@@ -56,6 +57,8 @@ export interface KvValueRequest {
 export interface KvEntry {
   /** A hash field, a stream entry's id, a sorted set member's position... */
   field: string | null;
+  /** The field or value isn't UTF-8 (shown approximately), so it can't be changed by its text. */
+  binary?: boolean;
   value: string;
   /** Sorted sets. */
   score: string | null;
@@ -115,6 +118,18 @@ export interface KeyValueEngine<Pool = unknown> extends EngineBase<Pool> {
     ctx: CallContext,
     request: KvCommandRequest,
   ): Promise<KvReply>;
+  /**
+   * Structured changes (7.3): the exact command, built without a server
+   * round trip, then running it. ChangeRefusedError for a change this
+   * engine can't make.
+   */
+  previewChange(change: KeyChange): BuiltPreview;
+  applyChange(
+    pool: Pool,
+    ctx: CallContext,
+    change: KeyChange,
+    timeoutMs: number,
+  ): Promise<ChangeResult>;
 }
 
 /** Decodes bytes as UTF-8 when they are, and says when they aren't. */

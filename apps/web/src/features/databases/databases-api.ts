@@ -32,6 +32,8 @@ import {
   type ChangePreview,
   type ChangeRequest,
   type Connection,
+  type DocChangeRequest,
+  type KeyChangeRequest,
   type DumpStarted,
   type ConnectionInput,
   type DatabasesOverview,
@@ -96,8 +98,9 @@ export function getAccessPreview(engine: string, mode: "read" | "write"): Promis
   return requestData(api.get<unknown>("/databases/access/preview", { params: { engine, mode } }), accessPreviewSchema);
 }
 
-export function createAccess(engine: string, mode: "read" | "write"): Promise<Connection> {
-  return requestData(api.post<unknown>("/databases/access", { engine, mode }, { timeout: 30_000 }), connectionSchema);
+/** adminLogin: a MongoDB/Redis administrator typed for this one call; the API passes it on and keeps nothing. */
+export function createAccess(engine: string, mode: "read" | "write", adminLogin?: { adminUser: string; adminPassword: string }): Promise<Connection> {
+  return requestData(api.post<unknown>("/databases/access", { engine, mode, ...adminLogin }, { timeout: 30_000 }), connectionSchema);
 }
 
 /** Removes the panel's own login from this server's engine (and its saved connection). */
@@ -235,7 +238,7 @@ export function getKvValue(id: string, request: { database: number; ref: string;
 
 export function runKvCommand(
   id: string,
-  body: { database: number; command: string; allowWrites?: boolean },
+  body: { database: number; command: string; allowWrites?: boolean; confirm?: string },
   timeoutMs: number,
 ): Promise<KvCommandRun> {
   return requestData(api.post<unknown>(`${connectionPath(id)}/kv/command`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), kvCommandRunSchema);
@@ -280,7 +283,7 @@ export function findDocuments(id: string, request: DocFindRequest, timeoutMs: nu
 
 export function runDocQuery(
   id: string,
-  body: { database?: string; collection: string; operation: DocOperation; body: string; allowWrites?: boolean },
+  body: { database?: string; collection: string; operation: DocOperation; body: string; allowWrites?: boolean; confirm?: string },
   timeoutMs: number,
 ): Promise<DocQueryRun> {
   return requestData(api.post<unknown>(`${connectionPath(id)}/documents/query`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), docQueryRunSchema);
@@ -307,4 +310,22 @@ export function startDump(id: string, database?: string): Promise<DumpStarted> {
  */
 export function dumpDownloadUrl(dumpId: string): string {
   return `${basePath()}/api/v1/databases/dumps/${encodeURIComponent(dumpId)}`;
+}
+
+// Changes to keys and documents (7.3).
+
+export function previewKvChange(id: string, change: KeyChangeRequest, timeoutMs: number): Promise<ChangePreview> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/kv/changes/preview`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), changePreviewSchema);
+}
+
+export function applyKvChange(id: string, change: KeyChangeRequest & { confirm?: string }, timeoutMs: number): Promise<AppliedChange> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/kv/changes`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), appliedChangeSchema);
+}
+
+export function previewDocChange(id: string, change: DocChangeRequest, timeoutMs: number): Promise<ChangePreview> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/documents/changes/preview`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), changePreviewSchema);
+}
+
+export function applyDocChange(id: string, change: DocChangeRequest & { confirm?: string }, timeoutMs: number): Promise<AppliedChange> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/documents/changes`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), appliedChangeSchema);
 }

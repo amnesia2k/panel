@@ -186,6 +186,24 @@ export function classifyRedisCommand(argv: readonly string[]): Classification {
   return { destructive: false };
 }
 
+/**
+ * A pipeline's writing stage: $out replaces the whole target collection
+ * with the results, so whatever it held before is gone; $merge only adds
+ * or updates documents.
+ */
+export function classifyMongoPipeline(
+  writingStage: string | null,
+): Classification {
+  if (writingStage === '$out') {
+    return {
+      destructive: true,
+      reason:
+        '$out replaces its target collection with the results: every document it held before is gone.',
+    };
+  }
+  return { destructive: false };
+}
+
 /** MongoDB operations that drop or empty a collection or database. */
 export function classifyMongoOperation(
   operation: string,

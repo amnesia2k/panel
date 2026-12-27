@@ -7,30 +7,38 @@ import { LoadingState } from "@/components/ui/state-panels";
 import { TextField } from "@/components/ui/text-field";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
-import { applyChange, previewChange } from "../databases-api";
-import type { Cell, ChangeRequest, Connection, TableInfo } from "../databases-contracts";
+import type { AppliedChange, Cell, ChangePreview, TableInfo } from "../databases-contracts";
 import { cellText, confirmFromError } from "../databases-format";
 
 /**
- * Shows the exact statement a change will run, then runs it after the
- * password (and the database's name, if the API says it is destructive).
+ * Shows the exact statement or command a change will run, then runs it
+ * after the password (and the name, if the API says it is destructive).
+ * Rows, keys and documents each pass their own preview and apply calls.
  */
 export function ChangeDialog({
-  connection,
-  change,
+  previewKey,
+  loadPreview,
+  apply,
   title,
+  actionLabel = "Save",
+  danger = false,
   onDone,
   onCancel,
 }: {
-  connection: Connection;
-  change: ChangeRequest;
+  /** Identifies the change, so its preview isn't mixed up with another's. */
+  previewKey: readonly unknown[];
+  loadPreview: () => Promise<ChangePreview>;
+  /** confirm: the name typed after the API asked for it. */
+  apply: (confirm: string | undefined) => Promise<AppliedChange>;
   title: string;
+  actionLabel?: string;
+  danger?: boolean;
   onDone: (rowsChanged: number) => void;
   onCancel: () => void;
 }) {
   const preview = useQuery({
-    queryKey: ["databases", "change-preview", connection.id, change],
-    queryFn: () => previewChange(connection.id, change, connection.statementTimeoutMs),
+    queryKey: ["databases", "change-preview", ...previewKey],
+    queryFn: loadPreview,
     gcTime: 0,
     retry: false,
   });
@@ -45,7 +53,7 @@ export function ChangeDialog({
     void password.run(async () => {
       setSaving(true);
       try {
-        const result = await applyChange(connection.id, { ...change, ...(confirm ? { confirm: typed } : {}) }, connection.statementTimeoutMs);
+        const result = await apply(confirm ? typed.trim() : undefined);
         onDone(result.rowsChanged);
       } catch (e: unknown) {
         const needed = confirmFromError(e);
@@ -74,13 +82,13 @@ export function ChangeDialog({
               Cancel
             </Button>
             <Button
-              variant={change.kind === "row.delete" || confirm ? "danger" : "primary"}
+              variant={danger || confirm ? "danger" : "primary"}
               onClick={save}
               isPending={saving}
               pendingLabel="Saving…"
               disabled={!preview.data || (confirm !== undefined && typed.trim() !== confirm.confirmName)}
             >
-              {change.kind === "row.delete" ? "Delete" : "Save"}
+              {actionLabel}
             </Button>
           </>
         }
@@ -90,6 +98,9 @@ export function ChangeDialog({
           {preview.isError ? <InlineError>{preview.error.message}</InlineError> : null}
           {preview.data ? (
             <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-all">{preview.data.statement}</pre>
+          ) : null}
+          {preview.data?.destructive && !confirm ? (
+            <p className="rounded-md bg-danger-soft p-3 text-sm">{preview.data.reason}</p>
           ) : null}
           {confirm ? (
             <div className="flex flex-col gap-2 rounded-md bg-danger-soft p-3 text-sm">

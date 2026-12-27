@@ -82,7 +82,8 @@ export const testResultSchema = z.object({
 });
 export type TestResult = z.infer<typeof testResultSchema>;
 
-export const accessPreviewSchema = z.object({ user: z.string(), statements: z.array(z.string()) });
+/** adminLogin: the engine asks for a login, so creating the account needs the administrator's (MongoDB, Redis). */
+export const accessPreviewSchema = z.object({ user: z.string(), statements: z.array(z.string()), adminLogin: z.boolean().default(false) });
 export type AccessPreview = z.infer<typeof accessPreviewSchema>;
 
 const tableKindSchema = z.enum(["table", "view", "materialized-view", "foreign-table"]);
@@ -196,6 +197,8 @@ export type KvScan = z.infer<typeof kvScanSchema>;
 
 const kvEntrySchema = z.object({
   field: z.string().nullable(),
+  /** The field or value isn't UTF-8: shown approximately, so it isn't offered for editing. */
+  binary: z.boolean().optional(),
   value: z.string(),
   score: z.string().nullable(),
   fields: z.record(z.string(), z.string()).nullable(),
@@ -294,3 +297,27 @@ export type ChangeRequest = ChangeTarget &
     | { kind: "row.insert"; set: CellValueInput[] }
     | { kind: "row.delete"; rows: { key: CellValueInput[] }[] }
   );
+
+/** A key's expiry after a change: kept, removed, or seconds from now. */
+export type KeyTtl = "keep" | "none" | number;
+
+/** A change to a key, as the API takes it (POST .../kv/changes). Keys are base64 refs; values are cellValue(s). */
+export type KeyChangeRequest = { database: number } & (
+  | { kind: "key.set"; ref: string; cellValue: string; ttl: KeyTtl }
+  | { kind: "key.expire"; ref: string; ttl: "none" | number }
+  | { kind: "key.rename"; ref: string; newRef: string }
+  | { kind: "key.delete"; refs: string[] }
+  | { kind: "key.hashSet"; ref: string; field: string; cellValue: string }
+  | { kind: "key.hashDelete"; ref: string; fields: string[] }
+  | { kind: "key.listPush"; ref: string; cellValue: string; end: "head" | "tail" }
+  | { kind: "key.listSet"; ref: string; index: number; cellValue: string }
+  | { kind: "key.setAdd" | "key.setRemove" | "key.zsetRemove"; ref: string; cellValues: string[] }
+  | { kind: "key.zsetAdd"; ref: string; cellValue: string; score: number }
+);
+
+/** A change to documents, as the API takes it (POST .../documents/changes). Documents and ids are Extended JSON. */
+export type DocChangeRequest = { database?: string; collection: string } & (
+  | { kind: "document.replace"; documentId: string; documentJson: string }
+  | { kind: "document.insert"; documentJson: string }
+  | { kind: "document.delete"; documentIds: string[] }
+);
