@@ -31,7 +31,11 @@ import {
 } from '../domain/connection-string';
 import { toDiscoveredView, type DiscoveredView } from '../domain/discovered';
 import type { DataModel, EngineCapabilities } from '../engines/database-engine';
-import type { AccessQueryDto, SaveConnectionDto } from '../dtos/databases.dto';
+import type {
+  AccessQueryDto,
+  CreateAccessDto,
+  SaveConnectionDto,
+} from '../dtos/databases.dto';
 import {
   DATABASES_REPOSITORY,
   type DatabasesRepository,
@@ -453,13 +457,24 @@ export class DatabaseConnectionsService {
    */
   async createAccess(
     session: RequestSession,
-    dto: AccessQueryDto,
+    dto: CreateAccessDto,
   ): Promise<ConnectionView> {
     let result;
     try {
+      // An administrator login typed for this call (MongoDB, Redis with a
+      // password) goes to the helper and nowhere else: not saved, not logged.
       result = await this.helper.call(
         'databases.accessCreate',
-        { engine: dto.engine, mode: dto.mode },
+        {
+          engine: dto.engine,
+          mode: dto.mode,
+          ...(dto.adminPassword
+            ? {
+                adminUser: dto.adminUser ?? '',
+                adminPassword: dto.adminPassword,
+              }
+            : {}),
+        },
         session.helperTicket,
       );
     } catch (error) {

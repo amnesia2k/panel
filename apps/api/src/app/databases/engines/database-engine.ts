@@ -1,6 +1,5 @@
 import type { SupportedEngine, TlsMode } from '../databases.constants';
 import type { Cell } from '../domain/cells';
-import type { ChangePreview, ChangeResult, DataChange } from './data-change';
 
 /**
  * The shapes database adapters fill (PLAN.md 5.9.3). Screens and services
@@ -199,22 +198,6 @@ export interface DatabaseEngine<Pool = unknown> extends EngineBase<Pool> {
   ): Promise<ExplainNode[]>;
   /** Stops a running query; false when it had already finished. */
   cancel(pool: Pool, queryId: string): Promise<boolean>;
-
-  /**
-   * Structured changes (Phase 7.3) for models whose statements the API
-   * can't build from a SqlDialect (documents, keys). Relational engines
-   * leave these out: the changes service builds their SQL itself.
-   */
-  previewChange?(
-    pool: Pool,
-    ctx: CallContext,
-    change: DataChange,
-  ): Promise<ChangePreview>;
-  applyChange?(
-    pool: Pool,
-    ctx: CallContext,
-    change: DataChange,
-  ): Promise<ChangeResult>;
 }
 
 /** DI token for the list of adapters (every model). */

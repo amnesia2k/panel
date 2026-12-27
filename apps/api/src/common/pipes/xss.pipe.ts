@@ -43,6 +43,9 @@ const OPAQUE_FIELDS = new Set([
   'token',
   // A database connection string carries its password (Databases).
   'connectionstring',
+  // A database administrator's login, typed once to create the panel's
+  // own account (Databases › Let the panel log in).
+  'adminpassword',
 ]);
 
 /**
@@ -86,6 +89,12 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // may hold HTML on purpose. Sent only as a bound parameter, shown as
   // React text in the grid and the preview, never written into a page.
   'cellvalue',
+  // The same for key-value stores (a cached HTML fragment, set members)
+  // and a document typed as Extended JSON (a field may hold HTML). Sent
+  // to the database as a command argument or a parsed document, shown
+  // as text in the preview and the editor.
+  'cellvalues',
+  'documentjson',
 ]);
 
 /**

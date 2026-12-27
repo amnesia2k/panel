@@ -77,6 +77,8 @@ for (const c of redisCases) {
         'panel:z',
         'panel:x',
         'panel:set',
+        'panel:c',
+        'panel:c2',
       ]);
       await run(['SET', 'panel:s', 'hello', 'PX', '600000']);
       await run(['HSET', 'panel:h', 'a', '1', 'b', '2']);
@@ -150,6 +152,95 @@ for (const c of redisCases) {
       expect(await run(['HGET', 'panel:s', 'a'], true)).toEqual({
         error: expect.stringMatching(/WRONGTYPE/) as unknown,
       });
+    });
+
+    it('applies structured changes and never renames over a key', async () => {
+      const ref = (k: string) => Buffer.from(k).toString('base64');
+      const apply = (change: Parameters<RedisEngine['applyChange']>[2]) =>
+        engine.applyChange(pool, ctx, change, 5000);
+      const db = { database: 3 };
+      await apply({
+        ...db,
+        kind: 'key.set',
+        ref: ref('panel:c'),
+        value: 'v1',
+        ttl: 600,
+      });
+      await apply({
+        ...db,
+        kind: 'key.set',
+        ref: ref('panel:c'),
+        value: 'v2',
+        ttl: 'keep',
+      });
+      expect(await run(['GET', 'panel:c'])).toBe('v2');
+      expect(await run(['TTL', 'panel:c'])).toBeGreaterThan(500);
+      await apply({
+        ...db,
+        kind: 'key.set',
+        ref: ref('panel:c2'),
+        value: 'x',
+        ttl: 'none',
+      });
+      await expect(
+        apply({
+          ...db,
+          kind: 'key.rename',
+          ref: ref('panel:c'),
+          newRef: ref('panel:c2'),
+        }),
+      ).rejects.toThrow(/already exists/);
+      expect(await run(['GET', 'panel:c2'])).toBe('x');
+      await apply({
+        ...db,
+        kind: 'key.hashSet',
+        ref: ref('panel:h'),
+        field: 'c',
+        value: '3',
+      });
+      expect(
+        (
+          await apply({
+            ...db,
+            kind: 'key.hashDelete',
+            ref: ref('panel:h'),
+            fields: ['a', 'zz'],
+          })
+        ).rowsChanged,
+      ).toBe(1);
+      await apply({
+        ...db,
+        kind: 'key.listSet',
+        ref: ref('panel:l'),
+        index: 0,
+        value: 'X',
+      });
+      await apply({
+        ...db,
+        kind: 'key.zsetAdd',
+        ref: ref('panel:z'),
+        member: 'one',
+        score: 9,
+      });
+      expect(await run(['ZSCORE', 'panel:z', 'one'])).toBe('9');
+      await expect(
+        apply({
+          ...db,
+          kind: 'key.hashSet',
+          ref: ref('panel:s'),
+          field: 'f',
+          value: 'v',
+        }),
+      ).rejects.toThrow(/WRONGTYPE/);
+      expect(
+        (
+          await apply({
+            ...db,
+            kind: 'key.delete',
+            refs: [ref('panel:c'), ref('panel:c2'), ref('panel:none')],
+          })
+        ).rowsChanged,
+      ).toBe(2);
     });
   });
 }
@@ -262,6 +353,53 @@ for (const c of redisCases) {
         }),
       ).rejects.toMatchObject({ kind: 'read_only' });
     });
+
+    it('inserts, replaces by _id and deletes documents', async () => {
+      const target = { database: 'panel_test', collection: 'edits' };
+      await pool.client.db('panel_test').collection('edits').deleteMany({});
+      await engine.applyChange(
+        pool,
+        ctx,
+        {
+          ...target,
+          kind: 'document.insert',
+          document: '{"_id": "a", "n": {"$numberLong": "1"}}',
+        },
+        5000,
+      );
+      const replaced = await engine.applyChange(
+        pool,
+        ctx,
+        {
+          ...target,
+          kind: 'document.replace',
+          id: '"a"',
+          document: '{"n": 2, "when": {"$date": "2026-01-01T00:00:00Z"}}',
+        },
+        5000,
+      );
+      expect(replaced.rowsChanged).toBe(1);
+      const stored = await pool.client
+        .db('panel_test')
+        .collection('edits')
+        .findOne({ _id: 'a' as never });
+      expect(stored?.when).toBeInstanceOf(Date);
+      await expect(
+        engine.applyChange(
+          pool,
+          ctx,
+          { ...target, kind: 'document.replace', id: '"gone"', document: '{}' },
+          5000,
+        ),
+      ).rejects.toThrow(/gone/);
+      const deleted = await engine.applyChange(
+        pool,
+        ctx,
+        { ...target, kind: 'document.delete', ids: ['"a"', '"missing"'] },
+        5000,
+      );
+      expect(deleted.rowsChanged).toBe(1);
+    });
   },
 );
 
@@ -298,6 +436,26 @@ for (const c of redisCases) {
       expect(page.unsupported ?? page.keys.map((k) => k.name)).toContain(
         'panel:k',
       );
+      const ref = Buffer.from('panel:k').toString('base64');
+      await engine.applyChange(
+        pool,
+        ctx,
+        { database: 0, kind: 'key.set', ref, value: 'changed', ttl: 600 },
+        5000,
+      );
+      expect(
+        (await engine.value(pool, ctx, { database: 0, ref, cursor: '' })).text,
+      ).toBe('changed');
+      expect(
+        (
+          await engine.applyChange(
+            pool,
+            ctx,
+            { database: 0, kind: 'key.delete', refs: [ref] },
+            5000,
+          )
+        ).rowsChanged,
+      ).toBe(1);
     });
   },
 );

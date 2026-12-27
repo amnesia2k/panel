@@ -1,20 +1,34 @@
 import { Injectable } from '@nestjs/common';
-import type { Document, MongoClient, MongoClientOptions, Sort } from 'mongodb';
+import type {
+  Document,
+  Filter,
+  MongoClient,
+  MongoClientOptions,
+  Sort,
+} from 'mongodb';
 import {
   CONNECT_TIMEOUT_MS,
   MAX_DISPLAY_VALUE_CHARS,
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import { classifyMongoOperation } from '../domain/destructive';
 import {
   commonFields,
   decodeCursor,
   encodeCursor,
   findWritingStage,
   MongoQueryError,
+  redactJson,
   requireObject,
   requirePipeline,
 } from '../domain/mongo-query';
+import {
+  ChangeRefusedError,
+  type BuiltPreview,
+  type ChangeResult,
+  type DocumentChange,
+} from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
 import type {
   CollectionKind,
@@ -36,6 +50,8 @@ type MongoModule = typeof import('mongodb');
 const COUNTED_COLLECTIONS = 200;
 /** Documents sampled for the table view's columns. */
 const FIELD_SAMPLE = 50;
+/** Documents one delete may name. */
+const MAX_DOCUMENTS_PER_DELETE = 500;
 /** Databases MongoDB keeps for itself, listed last. */
 const SYSTEM_DATABASES = new Set(['admin', 'config', 'local']);
 
@@ -401,5 +417,143 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
       hasMore: docs.length > limit,
       count: null,
     };
+  }
+
+  /**
+   * A change parsed and checked: canonical Extended JSON (relaxed: false)
+   * keeps a value's type ({"$numberLong": ...}, {"$date": ...}) as the
+   * page wrote it, rather than guessing from the number.
+   */
+  private async plan(
+    change: DocumentChange,
+  ): Promise<
+    BuiltPreview &
+      (
+        | { op: 'replace'; id: unknown; document: Document }
+        | { op: 'insert'; document: Document }
+        | { op: 'delete'; ids: unknown[] }
+      )
+  > {
+    const EJSON = await this.ejson();
+    const parse = (text: string, what: string): unknown => {
+      try {
+        return EJSON.parse(text, { relaxed: false });
+      } catch (error) {
+        throw new ChangeRefusedError(
+          `The ${what} isn't valid Extended JSON: ${(error as Error).message}`,
+        );
+      }
+    };
+    const show = (value: unknown, indent?: number): string =>
+      EJSON.stringify(value, undefined, indent, { relaxed: true });
+    const target = `db.getCollection(${JSON.stringify(change.collection)})`;
+    const documentOf = (text: string): Document => {
+      try {
+        return requireObject(parse(text, 'document'), 'document');
+      } catch (error) {
+        if (error instanceof MongoQueryError)
+          throw new ChangeRefusedError(error.message);
+        throw error;
+      }
+    };
+    switch (change.kind) {
+      case 'document.replace': {
+        const id = parse(change.id, '_id');
+        const document = documentOf(change.document);
+        if (
+          '_id' in document &&
+          EJSON.stringify(document._id, { relaxed: false }) !==
+            EJSON.stringify(id, { relaxed: false })
+        ) {
+          throw new ChangeRefusedError(
+            "A document's _id can't change. Insert a copy with the new _id, then delete this one.",
+          );
+        }
+        const filter = { _id: id };
+        return {
+          op: 'replace',
+          id,
+          document,
+          statement: `${target}.replaceOne(${show(filter)}, ${show(document, 2)})`,
+          destructive: false,
+          audited: `replaceOne ${change.collection} ${redactJson(show(filter))}`,
+        };
+      }
+      case 'document.insert': {
+        const document = documentOf(change.document);
+        return {
+          op: 'insert',
+          document,
+          statement: `${target}.insertOne(${show(document, 2)})`,
+          destructive: false,
+          audited: `insertOne ${change.collection} ${redactJson(show(document))}`,
+        };
+      }
+      case 'document.delete': {
+        const seen = new Map<string, unknown>();
+        for (const text of change.ids) {
+          const id = parse(text, '_id');
+          seen.set(EJSON.stringify(id, { relaxed: false }), id);
+        }
+        if (seen.size === 0 || seen.size > MAX_DOCUMENTS_PER_DELETE) {
+          throw new ChangeRefusedError(
+            `Delete between 1 and ${MAX_DOCUMENTS_PER_DELETE} documents at a time.`,
+          );
+        }
+        const ids = [...seen.values()];
+        const filter = { _id: { $in: ids } };
+        const classification = classifyMongoOperation('deleteMany', filter);
+        return {
+          op: 'delete',
+          ids,
+          statement: `${target}.deleteMany(${show(filter)})`,
+          destructive: classification.destructive,
+          ...(classification.reason ? { reason: classification.reason } : {}),
+          audited: `deleteMany ${change.collection} ${redactJson(show(filter))}`,
+        };
+      }
+    }
+  }
+
+  async previewChange(change: DocumentChange): Promise<BuiltPreview> {
+    const { statement, destructive, reason, audited } = await this.plan(change);
+    return { statement, destructive, audited, ...(reason ? { reason } : {}) };
+  }
+
+  /** One operation each: MongoDB applies a single-document write atomically. */
+  async applyChange(
+    pool: MongoPool,
+    _ctx: CallContext,
+    change: DocumentChange,
+    timeoutMs: number,
+  ): Promise<ChangeResult> {
+    const plan = await this.plan(change);
+    const collection = pool.client
+      .db(this.databaseName(pool, change.database))
+      .collection(change.collection);
+    const options = { maxTimeMS: timeoutMs };
+    if (plan.op === 'replace') {
+      // _id may be any BSON value (an ObjectId, a string, a number).
+      const result = await collection.replaceOne(
+        { _id: plan.id } as Filter<Document>,
+        plan.document,
+        options,
+      );
+      if (result.matchedCount === 0) {
+        throw new ChangeRefusedError(
+          'That document is gone: it was deleted or its _id changed since the page read it.',
+        );
+      }
+      return { rowsChanged: result.matchedCount };
+    }
+    if (plan.op === 'insert') {
+      await collection.insertOne(plan.document, options);
+      return { rowsChanged: 1 };
+    }
+    const result = await collection.deleteMany(
+      { _id: { $in: plan.ids } } as Filter<Document>,
+      options,
+    );
+    return { rowsChanged: result.deletedCount };
   }
 }

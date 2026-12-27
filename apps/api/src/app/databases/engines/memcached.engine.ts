@@ -3,6 +3,7 @@ import { connect as netConnect, type Socket } from 'node:net';
 import { connect as tlsConnect, type ConnectionOptions } from 'node:tls';
 import { KEYS_PAGE, MAX_DISPLAY_VALUE_CHARS } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import { keyBytes, MAX_KEYS_PER_CHANGE, quoteArg } from '../domain/key-change';
 import {
   checkKey,
   getComplete,
@@ -13,6 +14,12 @@ import {
   parseStats,
   replyComplete,
 } from '../domain/memcached-protocol';
+import {
+  ChangeRefusedError,
+  type BuiltPreview,
+  type ChangeResult,
+  type KeyChange,
+} from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
 import {
   bytesToText,
@@ -35,6 +42,8 @@ const MAX_REPLY_BYTES = 32 * 1024 * 1024;
 const MAX_METADUMP_BYTES = 8 * 1024 * 1024;
 /** Simple reads (version, stats, get) get this long. */
 const READ_TIMEOUT_MS = 10_000;
+/** Memcached reads an expiry past 30 days as a Unix date, so a change stays under it. */
+const MAX_MEMCACHED_TTL = 30 * 24 * 60 * 60;
 
 export interface MemcachedPool {
   socket: string;
@@ -272,6 +281,116 @@ export class MemcachedEngine implements KeyValueEngine<MemcachedPool> {
       entries: null,
       cursor: null,
     };
+  }
+
+  /** A key from its ref: Memcached keys are text, checked like the console's. */
+  private changeKey(ref: string): string {
+    const bytes = keyBytes(ref);
+    const key = bytes.toString('utf8');
+    try {
+      if (!Buffer.from(key, 'utf8').equals(bytes)) throw new Error('');
+      checkKey(key);
+    } catch (error) {
+      throw new ChangeRefusedError(
+        (error as Error).message || 'That key is not text Memcached accepts.',
+      );
+    }
+    return key;
+  }
+
+  /** Memcached has plain values only: set (with an expiry) and delete. */
+  private plan(
+    change: KeyChange,
+  ):
+    | { kind: 'set'; key: string; value: string; ttl: number }
+    | { kind: 'delete'; keys: string[] } {
+    if (change.kind === 'key.set') {
+      if (change.ttl === 'keep') {
+        throw new ChangeRefusedError(
+          "Memcached can't keep a key's expiry when it is set again: choose no expiry or a number of seconds.",
+        );
+      }
+      const ttl = change.ttl === 'none' ? 0 : change.ttl;
+      if (!Number.isInteger(ttl) || ttl < 0 || ttl > MAX_MEMCACHED_TTL) {
+        throw new ChangeRefusedError(
+          'A Memcached expiry is a whole number of seconds, at most 30 days.',
+        );
+      }
+      return {
+        kind: 'set',
+        key: this.changeKey(change.ref),
+        value: change.value,
+        ttl,
+      };
+    }
+    if (change.kind === 'key.delete') {
+      const refs = [...new Set(change.refs)];
+      if (refs.length === 0 || refs.length > MAX_KEYS_PER_CHANGE) {
+        throw new ChangeRefusedError(
+          `Delete between 1 and ${MAX_KEYS_PER_CHANGE} keys at a time.`,
+        );
+      }
+      return { kind: 'delete', keys: refs.map((ref) => this.changeKey(ref)) };
+    }
+    throw new ChangeRefusedError(
+      'Memcached keeps plain values: a key can only be set or deleted.',
+    );
+  }
+
+  previewChange(change: KeyChange): BuiltPreview {
+    const plan = this.plan(change);
+    if (plan.kind === 'set') {
+      return {
+        statement: `set ${quoteArg(plan.key)} ${quoteArg(plan.value)} ${plan.ttl}`,
+        destructive: false,
+        audited: 'set ? ? ?',
+      };
+    }
+    return {
+      statement: plan.keys.map((key) => `delete ${quoteArg(key)}`).join('\n'),
+      destructive: false,
+      audited: `delete ? (${plan.keys.length} ${plan.keys.length === 1 ? 'key' : 'keys'})`,
+    };
+  }
+
+  async applyChange(
+    pool: MemcachedPool,
+    _ctx: CallContext,
+    change: KeyChange,
+    timeoutMs: number,
+  ): Promise<ChangeResult> {
+    const plan = this.plan(change);
+    if (plan.kind === 'set') {
+      const data = Buffer.from(plan.value, 'utf8');
+      const { reply } = await this.request(
+        pool,
+        Buffer.concat([
+          Buffer.from(`set ${plan.key} 0 ${plan.ttl} ${data.length}\r\n`),
+          data,
+          Buffer.from('\r\n'),
+        ]),
+        'line',
+        timeoutMs,
+      );
+      const line = reply.toString('utf8').trim();
+      if (line !== 'STORED')
+        throw new DatabaseError('query_failed', `Memcached answered: ${line}`);
+      return { rowsChanged: 1 };
+    }
+    let deleted = 0;
+    for (const key of plan.keys) {
+      const { reply } = await this.request(
+        pool,
+        Buffer.from(`delete ${key}\r\n`),
+        'line',
+        timeoutMs,
+      );
+      const line = reply.toString('utf8').trim();
+      if (line === 'DELETED') deleted += 1;
+      else if (line !== 'NOT_FOUND')
+        throw new DatabaseError('query_failed', `Memcached answered: ${line}`);
+    }
+    return { rowsChanged: deleted };
   }
 
   /**

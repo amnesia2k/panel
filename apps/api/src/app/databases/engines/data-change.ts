@@ -1,10 +1,8 @@
 /**
- * The changes the Databases page can make without free-text SQL
- * (Phase 7.3). Structured, so the API builds the statement itself, with
- * every value bound as a parameter, and can say exactly what will run.
- *
- * Only the row kinds are built in 7.3. The document and key kinds are
- * here so the MongoDB and Redis adapters (7.2) fill the same shape.
+ * The changes the Databases page can make without free-text statements
+ * (Phase 7.3). Structured, so the API (or the adapter) builds the
+ * statement itself, with every value bound or quoted by the driver, and
+ * can say exactly what will run.
  */
 export type CellValue = string | number | boolean | null;
 
@@ -17,6 +15,7 @@ export interface RowTarget {
 
 export type RowValues = Record<string, CellValue>;
 
+/** Rows of a SQL table, keyed by the whole primary key: built by domain/row-change.ts. */
 export type DataChange =
   | {
       kind: 'row.update';
@@ -26,24 +25,60 @@ export type DataChange =
       set: RowValues;
     }
   | { kind: 'row.insert'; target: RowTarget; set: RowValues }
-  | { kind: 'row.delete'; target: RowTarget; keys: RowValues[] }
-  // Reserved for the document model (MongoDB): built by its adapter.
+  | { kind: 'row.delete'; target: RowTarget; keys: RowValues[] };
+
+/**
+ * Documents of a MongoDB collection, by _id. Documents and ids travel as
+ * Extended JSON text, parsed (and so checked) by the adapter, which has
+ * the driver's EJSON.
+ */
+export type DocumentChange =
   | {
-      kind: 'document.replace' | 'document.insert' | 'document.delete';
+      kind: 'document.replace';
       database: string;
       collection: string;
-      id?: CellValue;
-      document?: unknown;
+      /** The _id as canonical Extended JSON (DocItem.id). */
+      id: string;
+      document: string;
     }
-  // Reserved for the key-value model (Redis, Valkey): built by its adapter.
   | {
-      kind: 'key.set' | 'key.delete' | 'key.rename' | 'key.expire';
+      kind: 'document.insert';
       database: string;
-      key: string;
-      value?: unknown;
-      newKey?: string;
-      ttlSeconds?: number | null;
+      collection: string;
+      document: string;
+    }
+  | {
+      kind: 'document.delete';
+      database: string;
+      collection: string;
+      ids: string[];
     };
+
+/**
+ * What a key's expiry becomes: kept as it is, removed, or set to this
+ * many seconds from now.
+ */
+export type KeyTtl = 'keep' | 'none' | number;
+
+/**
+ * Keys of a key-value store (Redis, Valkey; Memcached sets and deletes
+ * only). Keys are their bytes in base64 (KvKey.ref), so a key that isn't
+ * UTF-8 can still be changed; values, fields and members are text.
+ */
+export type KeyChange = { database: number } & (
+  | { kind: 'key.set'; ref: string; value: string; ttl: KeyTtl }
+  | { kind: 'key.expire'; ref: string; ttl: 'none' | number }
+  | { kind: 'key.rename'; ref: string; newRef: string }
+  | { kind: 'key.delete'; refs: string[] }
+  | { kind: 'key.hashSet'; ref: string; field: string; value: string }
+  | { kind: 'key.hashDelete'; ref: string; fields: string[] }
+  | { kind: 'key.listPush'; ref: string; value: string; end: 'head' | 'tail' }
+  | { kind: 'key.listSet'; ref: string; index: number; value: string }
+  | { kind: 'key.setAdd'; ref: string; members: string[] }
+  | { kind: 'key.setRemove'; ref: string; members: string[] }
+  | { kind: 'key.zsetAdd'; ref: string; member: string; score: number }
+  | { kind: 'key.zsetRemove'; ref: string; members: string[] }
+);
 
 export interface ChangePreview {
   /** Exactly what will run, with the values written in for reading. */
@@ -54,7 +89,13 @@ export interface ChangePreview {
 }
 
 export interface ChangeResult {
+  /** Rows, documents or keys the change touched. */
   rowsChanged: number;
+}
+
+/** A preview with what goes into the audit log: its shape, never a value. */
+export interface BuiltPreview extends ChangePreview {
+  audited: string;
 }
 
 /**
@@ -72,7 +113,7 @@ export class ChangeGuardError extends Error {
   }
 }
 
-/** The change can't be built: no primary key, a view, an unknown column. */
+/** The change can't be built: no primary key, a view, an unknown column, a key that exists. */
 export class ChangeRefusedError extends Error {}
 
 /**
