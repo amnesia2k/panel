@@ -23,6 +23,9 @@ import { KeyValueBrowse } from "./key-value-browse";
 import { KeyValueConsole } from "./key-value-console";
 import { QueryTab } from "./query-tab";
 
+/** Engines the helper can dump (Redis, Valkey and Memcached have no dump yet). */
+const DUMP_ENGINES = new Set(["postgresql", "mysql", "mariadb", "sqlite", "mongodb"]);
+
 export interface DatabaseSearch {
   tab: DatabaseTab;
   database?: string;
@@ -48,7 +51,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   if (connection.isPending) return <LoadingState label="Opening the connection…" />;
   if (connection.isError) return <ErrorState message={connection.error.message} />;
   const c = connection.data;
-  const canDump = session.data?.role === "admin" && c.local;
+  const canDump = session.data?.role === "admin" && c.local && DUMP_ENGINES.has(c.engine);
 
   const downloadDump = () => {
     setDumpError(undefined);

@@ -84,10 +84,16 @@ export function AccessGuide() {
       <GuideHeading>Redis, Valkey and MongoDB</GuideHeading>
       <p>
         The panel makes an ACL user on Redis/Valkey (read: <code>+@read</code>; write adds <code>+@write</code>, never admin
-        commands) or a MongoDB user with <code>readAnyDatabase</code> / <code>readWriteAnyDatabase</code>. This only works
-        while the server lets local logins in without a password. If yours asks for one, the panel says so and stops: it never
-        reads a database&apos;s own password files. Use <em>Add connection</em> with your own login instead.
+        commands) or a MongoDB user with <code>readAnyDatabase</code> / <code>readWriteAnyDatabase</code>. When the server
+        asks for a login (MongoDB installed by the panel has authorization on; Redis with <code>requirepass</code>), the dialog
+        asks for the administrator&apos;s user and password. The panel uses them once, to create its own account, and keeps
+        nothing: it never reads a database&apos;s own password files either.
       </p>
+      <Note>
+        MongoDB&apos;s administrator is the user you made when you turned authorization on (often <code>admin</code>, in the{" "}
+        <code>admin</code> database). For Redis, leave the user empty to log in as the default user with the{" "}
+        <code>requirepass</code> password.
+      </Note>
       <GuideHeading>Doing it yourself over SSH (PostgreSQL)</GuideHeading>
       <Command text={"sudo -u postgres psql -c \"CREATE ROLE panel_reader LOGIN PASSWORD 'choose-one'\""} />
       <Command text={"sudo -u postgres psql -d DBNAME -c \"GRANT pg_read_all_data TO panel_reader\""} />
@@ -186,12 +192,32 @@ export function KeyValueGuide({ engine, port }: { engine: string; port: number }
       <p>
         The console checks every command against the server&apos;s own command table and only runs ones marked read-only, so a
         mistyped <code>DEL</code> or <code>FLUSHALL</code> can&apos;t run. On a read-write connection, admins can tick{" "}
-        <em>Allow changes</em> and confirm their password.
+        <em>Allow changes</em> and confirm their password. <code>FLUSHDB</code> and <code>FLUSHALL</code> also ask you to type
+        the connection&apos;s name.
       </p>
+      <GuideHeading>Changing keys from Browse</GuideHeading>
+      <p>
+        Admins on a read-write connection get <em>New key</em>, <em>Edit value</em>, <em>Expiry</em>, <em>Rename</em> and{" "}
+        <em>Delete</em> on a key, and can add, edit (double-click) and remove the items of a hash, list, set or sorted set.
+        Each change shows the exact command first, then asks for your password, and is written to the audit log (Settings ›
+        Audit log) with its values left out.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <em>Rename</em> uses <code>RENAMENX</code>: if a key already has the new name, nothing happens, so nothing is overwritten.
+        </li>
+        <li>Saving a value keeps the key&apos;s expiry unless you choose another one.</li>
+        <li>Values that aren&apos;t text, or are too long to show whole, are changed from the console instead.</li>
+      </ul>
+      <Warning>
+        A cache your apps write to can change under you: an edit here may be overwritten seconds later, and a deleted key can come
+        back. There is no undo: on a store that matters, save a copy first (<code>redis-cli --rdb backup.rdb</code> over SSH).
+      </Warning>
       {memcached ? (
         <Note>
           Memcached can only list keys when its <code>lru_crawler</code> is on (the default since 1.5). Values are read with{" "}
-          <code>get</code>; changes use <code>set key value [seconds]</code> and <code>delete key</code>.
+          <code>get</code>; changes use <code>set key value [seconds]</code> and <code>delete key</code>, which is all Browse
+          offers too. Memcached can&apos;t keep an expiry when a value is saved again, so choose one each time.
         </Note>
       ) : null}
       <GuideHeading>Connecting your app</GuideHeading>
@@ -234,8 +260,31 @@ export function DocumentDatabaseGuide({ port }: { port: number }) {
       <p>
         Reads only run <code>find</code>, <code>aggregate</code> and <code>count</code>. A pipeline with <code>$out</code> or{" "}
         <code>$merge</code> writes into a collection, so it is refused unless the connection is read-write, you are an admin,
-        you tick the box and confirm your password.
+        you tick the box and confirm your password. <code>$out</code> replaces its target collection, so it also asks you to
+        type the database&apos;s name. Both are written to the audit log.
       </p>
+      <GuideHeading>Changing documents from Browse</GuideHeading>
+      <p>
+        Admins on a read-write connection get <em>New document</em>, <em>Edit</em> on each document (the whole document, as
+        JSON) and <em>Delete</em> for the ticked ones. Each change shows the exact call first, then asks for your password, and
+        goes to the audit log with its values left out.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          Types are written as Extended JSON: <code>{'{"$oid": "…"}'}</code> for an id, <code>{'{"$date": "2026-01-31T10:00:00Z"}'}</code>{" "}
+          for a date, <code>{'{"$numberLong": "…"}'}</code> for a 64-bit integer. A plain whole number is saved as a 32-bit one.
+        </li>
+        <li>A document&apos;s <code>_id</code> can&apos;t change: insert a copy with the new one, then delete the old.</li>
+        <li>Views and time-series collections are read here only.</li>
+      </ul>
+      <GuideHeading>Dumps: keeping a copy</GuideHeading>
+      <p>
+        <em>Download dump</em> runs <code>mongodump --archive</code> on this server, gzipped. It only works while MongoDB lets
+        local clients in without a login; with authorization on, run it yourself over SSH:
+      </p>
+      <Command text={"mongodump --archive --gzip -u admin --authenticationDatabase admin > backup.archive.gz"} />
+      <p>Restore a dump from the panel with:</p>
+      <Command text={"gunzip -c shop-2026-01-31-10-00-00.archive.gz | mongorestore --archive"} />
       <GuideHeading>Connecting your app</GuideHeading>
       <Command text={`mongodb://USER:PASSWORD@127.0.0.1:${where}/DBNAME?authSource=admin`} />
       <Warning>

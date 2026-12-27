@@ -8,7 +8,9 @@ import { useWithPassword } from "@/features/auth/use-with-password";
 import { cn } from "@/lib/cn";
 import { runKvCommand } from "../databases-api";
 import type { Connection, KvReply } from "../databases-contracts";
+import { confirmFromError } from "../databases-format";
 import { consoleLines, isReplyError, kvDatabaseNumber, replyText } from "../nosql-format";
+import { TypeToConfirmDialog } from "./change-dialogs";
 
 /** Lines kept in the output; older ones scroll away. */
 const MAX_OUTPUT = 200;
@@ -36,24 +38,46 @@ export function KeyValueConsole({ connection, database: databaseParam }: { conne
   const password = useWithPassword(setError);
   const nextId = useRef(0);
   const canWrite = !connection.readOnly && session.data?.role === "admin";
+  // FLUSHDB/FLUSHALL: the API asks for the connection's name; the batch
+  // waits on that command and carries on from it once it is typed.
+  const [confirm, setConfirm] = useState<{ reason: string; confirmName: string; resume: (typed: string) => void }>();
 
   const run = () => {
     const lines = consoleLines(text);
     if (lines.length === 0 || running) return;
     setError(undefined);
+    runFrom(lines, 0, undefined);
+  };
+
+  const runFrom = (lines: string[], start: number, typed: string | undefined) => {
     // Where the batch is: after the password prompt it carries on from the
     // command that asked for it, so nothing before it runs twice.
-    const progress = { next: 0 };
+    const progress = { next: start, typed };
     void password.run(async () => {
       setRunning(true);
       try {
         while (progress.next < lines.length) {
           const command = lines[progress.next] ?? "";
-          const result = await runKvCommand(
-            connection.id,
-            { database, command, ...(canWrite && allowWrites ? { allowWrites: true } : {}) },
-            connection.statementTimeoutMs,
-          );
+          let result;
+          try {
+            result = await runKvCommand(
+              connection.id,
+              {
+                database,
+                command,
+                ...(canWrite && allowWrites ? { allowWrites: true } : {}),
+                ...(progress.typed !== undefined ? { confirm: progress.typed } : {}),
+              },
+              connection.statementTimeoutMs,
+            );
+          } catch (e: unknown) {
+            const needed = confirmFromError(e);
+            if (!needed) throw e;
+            const at = progress.next;
+            setConfirm({ ...needed, resume: (name) => runFrom(lines, at, name) });
+            return;
+          }
+          progress.typed = undefined;
           setOutput((previous) => [...previous, { id: nextId.current++, command, reply: result.reply, durationMs: result.durationMs }].slice(-MAX_OUTPUT));
           progress.next += 1;
           // Stop at the first error, as a script would.
@@ -120,6 +144,18 @@ export function KeyValueConsole({ connection, database: databaseParam }: { conne
         </ol>
       ) : null}
       <ReauthDialog open={password.asking} action="change data in this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
+      {confirm ? (
+        <TypeToConfirmDialog
+          reason={confirm.reason}
+          confirmName={confirm.confirmName}
+          onCancel={() => setConfirm(undefined)}
+          onConfirm={(name) => {
+            const { resume } = confirm;
+            setConfirm(undefined);
+            resume(name);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

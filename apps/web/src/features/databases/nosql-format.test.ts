@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canEditText,
+  changedText,
   consoleLines,
   documentCell,
   documentColumns,
@@ -9,7 +11,10 @@ import {
   jsonProblem,
   kvDatabaseNumber,
   parseDocument,
+  refFromName,
   replyText,
+  ttlFromDraft,
+  ttlSeconds,
 } from "./nosql-format";
 
 describe("formatTtl", () => {
@@ -98,5 +103,37 @@ describe("documents as a table", () => {
     expect(documentCell(first, "email")).toBe("");
     expect(documentCell(parseDocument(docs[1]!), "at")).toBe("2026-01-01T00:00:00Z");
     expect(parseDocument(docs[2]!)).toBeUndefined();
+  });
+});
+
+describe("editing helpers", () => {
+  it("turns a typed key into its base64 ref, UTF-8 included", () => {
+    expect(refFromName("user:1")).toBe("dXNlcjox");
+    expect(refFromName("é")).toBe("w6k=");
+  });
+
+  it("takes an expiry as whole seconds within ten years", () => {
+    expect(ttlSeconds("60")).toBe(60);
+    expect(ttlSeconds(" 5 ")).toBe(5);
+    for (const bad of ["", "0", "1.5", "-3", "abc", String(11 * 365 * 24 * 3600)]) expect(ttlSeconds(bad)).toBeUndefined();
+  });
+
+  it("reads an expiry field", () => {
+    expect(ttlFromDraft("keep")).toBe("keep");
+    expect(ttlFromDraft("none")).toBe("none");
+    expect(ttlFromDraft("90")).toBe(90);
+    expect(ttlFromDraft("x")).toBeUndefined();
+  });
+
+  it("counts what changed", () => {
+    expect(changedText(1, "key")).toBe("1 key changed");
+    expect(changedText(3, "document")).toBe("3 documents changed");
+  });
+
+  it("only edits text it shows whole", () => {
+    expect(canEditText({ type: "string", binary: false, truncated: false })).toBe(true);
+    expect(canEditText({ type: "string", binary: true, truncated: false })).toBe(false);
+    expect(canEditText({ type: "string", binary: false, truncated: true })).toBe(false);
+    expect(canEditText({ type: "hash", binary: false, truncated: false })).toBe(false);
   });
 });

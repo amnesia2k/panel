@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
-import { exportResult, type RowsRequest } from "../databases-api";
+import { applyChange, exportResult, previewChange, type RowsRequest } from "../databases-api";
 import { FILTER_OPS, type Cell, type ChangeRequest, type Connection, type FilterOp, type RowFilter, type TableInfo } from "../databases-contracts";
 import { cutColumnsByRow, formatEstimate, resultSummary, rowKeyFor, rowsChangedText } from "../databases-format";
 import { databasesKeys } from "../databases-keys";
@@ -395,7 +395,18 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
           }}
         />
       ) : null}
-      {change ? <ChangeDialog connection={connection} change={change.request} title={change.title} onDone={onChanged} onCancel={() => setChange(undefined)} /> : null}
+      {change ? (
+        <ChangeDialog
+          previewKey={[connection.id, change.request]}
+          loadPreview={() => previewChange(connection.id, change.request, connection.statementTimeoutMs)}
+          apply={(confirm) => applyChange(connection.id, { ...change.request, ...(confirm !== undefined ? { confirm } : {}) }, connection.statementTimeoutMs)}
+          title={change.title}
+          actionLabel={change.request.kind === "row.delete" ? "Delete" : "Save"}
+          danger={change.request.kind === "row.delete"}
+          onDone={onChanged}
+          onCancel={() => setChange(undefined)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -121,7 +121,8 @@ export function useOpenSqlite() {
 export function useCreateAccess() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ engine, mode }: { engine: string; mode: "read" | "write" }) => createAccess(engine, mode),
+    mutationFn: ({ engine, mode, adminLogin }: { engine: string; mode: "read" | "write"; adminLogin?: { adminUser: string; adminPassword: string } }) =>
+      createAccess(engine, mode, adminLogin),
     onSettled: () => queryClient.invalidateQueries({ queryKey: databasesKeys.overview() }),
   });
 }

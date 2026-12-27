@@ -9,9 +9,11 @@ import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
 import { runDocQuery } from "../databases-api";
 import { DOC_OPERATIONS, type Connection, type DocOperation, type DocQueryRun } from "../databases-contracts";
+import { confirmFromError } from "../databases-format";
 import { databasesKeys } from "../databases-keys";
 import { useDocTree } from "../databases-hooks";
 import { jsonProblem, prettyDocument } from "../nosql-format";
+import { TypeToConfirmDialog } from "./change-dialogs";
 import { SqlEditor } from "./sql-editor";
 
 /** What each operation takes, as a starting point in the editor. */
@@ -47,19 +49,34 @@ export function DocumentQuery({ connection, database, collection: initial }: { c
     setOperation(op);
   };
 
-  const run = () => {
+  // A pipeline with $out: the API asks for the database's name first.
+  const [confirm, setConfirm] = useState<{ reason: string; confirmName: string; body: string }>();
+
+  const run = (typed?: string) => {
     if (running || problem || collection === "") return;
     setError(undefined);
+    const sent = body;
     void password.run(async () => {
       setRunning(true);
       try {
         setResult(
           await runDocQuery(
             connection.id,
-            { ...(database ? { database } : {}), collection, operation, body, ...(canWrite && allowWrites ? { allowWrites: true } : {}) },
+            {
+              ...(database ? { database } : {}),
+              collection,
+              operation,
+              body: sent,
+              ...(canWrite && allowWrites ? { allowWrites: true } : {}),
+              ...(typed !== undefined ? { confirm: typed } : {}),
+            },
             connection.statementTimeoutMs,
           ),
         );
+      } catch (e: unknown) {
+        const needed = confirmFromError(e);
+        if (!needed) throw e;
+        setConfirm({ ...needed, body: sent });
       } finally {
         setRunning(false);
         void queryClient.invalidateQueries({ queryKey: databasesKeys.history(connection.id) });
@@ -87,10 +104,10 @@ export function DocumentQuery({ connection, database, collection: initial }: { c
           <Select size="sm" mono aria-label="Operation" value={operation} onChange={pickOperation} options={DOC_OPERATIONS.map((o) => ({ value: o, label: OPERATION_LABEL[o] }))} />
         </div>
       </div>
-      <SqlEditor value={body} onChange={setBody} onRun={run} names={[]} language="json" label={operation === "aggregate" ? "Pipeline (JSON)" : "Query (JSON)"} />
+      <SqlEditor value={body} onChange={setBody} onRun={() => run()} names={[]} language="json" label={operation === "aggregate" ? "Pipeline (JSON)" : "Query (JSON)"} />
       {problem && body.trim() !== "" ? <p className="text-xs text-danger">{problem}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={run} isPending={running} pendingLabel="Running…" disabled={Boolean(problem) || collection === ""}>
+        <Button size="sm" onClick={() => run()} isPending={running} pendingLabel="Running…" disabled={Boolean(problem) || collection === ""}>
           <Play aria-hidden className="h-3.5 w-3.5" />
           Run <kbd className="ml-1 text-xs opacity-70">Ctrl+Enter</kbd>
         </Button>
@@ -112,6 +129,18 @@ export function DocumentQuery({ connection, database, collection: initial }: { c
       {error ? <InlineError>{error}</InlineError> : null}
       {result ? <QueryResult result={result} /> : null}
       <ReauthDialog open={password.asking} action="change data in this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
+      {confirm ? (
+        <TypeToConfirmDialog
+          reason={confirm.reason}
+          confirmName={confirm.confirmName}
+          onCancel={() => setConfirm(undefined)}
+          onConfirm={(name) => {
+            setConfirm(undefined);
+            // Only the pipeline the warning was about: an edited one is checked again.
+            if (confirm.body === body) run(name);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
