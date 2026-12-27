@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FileJson, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
@@ -14,7 +14,7 @@ import type { Connection, DocChangeRequest, DocItem } from "../databases-contrac
 import { databasesKeys } from "../databases-keys";
 import { formatEstimate } from "../databases-format";
 import { useDocCollection, useDocTree, useDocuments } from "../databases-hooks";
-import { changedText, documentCell, documentColumns, jsonProblem, parseDocument, prettyDocument } from "../nosql-format";
+import { changedText, documentCell, documentColumns, documentPreview, jsonProblem, parseDocument, prettyDocument } from "../nosql-format";
 import { ChangeDialog } from "./change-dialogs";
 import { DocumentEditorDialog } from "./document-editor-dialog";
 import type { DatabaseSearch } from "./database-page";
@@ -314,6 +314,15 @@ function DocumentCards({
   /** An admin on a read-write connection: pick documents, edit one. */
   editing?: { selected: ReadonlySet<number>; onToggle: (index: number) => void; onEdit: (doc: DocItem) => void };
 }) {
+  // Opened one by one: "Show more" on one document leaves the others short.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggleOpen = (key: string) =>
+    setOpen((previous) => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <ul className="flex max-h-[65vh] flex-col gap-2 overflow-auto">
       {items.map((doc, i) => (
@@ -337,11 +346,39 @@ function DocumentCards({
               )}
             </div>
           ) : null}
-          <pre className="overflow-auto p-3 font-mono text-xs whitespace-pre-wrap break-all">{prettyDocument(doc)}</pre>
+          <DocumentBody doc={doc} open={open.has(`${doc.id}-${String(i)}`)} onToggle={() => toggleOpen(`${doc.id}-${String(i)}`)} />
           {doc.truncated ? <p className="border-t border-border px-3 py-1 text-xs text-muted-foreground">Cut short: this document is too large to show whole.</p> : null}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A document's first fields, or all of it once opened. */
+function DocumentBody({ doc, open, onToggle }: { doc: DocItem; open: boolean; onToggle: () => void }) {
+  const preview = useMemo(() => documentPreview(doc), [doc]);
+  const whole = !preview || open;
+  return (
+    <div className="p-3">
+      {whole ? (
+        <pre className="overflow-auto font-mono text-xs whitespace-pre-wrap break-all">{prettyDocument(doc)}</pre>
+      ) : (
+        <dl className="font-mono text-xs">
+          {preview.lines.map((line) => (
+            <div key={line.key} className="flex gap-2">
+              <dt className="shrink-0 text-muted-foreground">{line.key}:</dt>
+              <dd className="min-w-0 truncate">{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {preview && (open || preview.hidden > 0 || preview.lines.some((l) => l.value.endsWith("…"))) ? (
+        <button type="button" aria-expanded={open} onClick={onToggle} className="mt-2 flex items-center gap-1 text-xs text-signal-strong hover:underline">
+          {open ? <ChevronDown aria-hidden className="h-3 w-3" /> : <ChevronRight aria-hidden className="h-3 w-3" />}
+          {open ? "Show less" : preview.hidden > 0 ? `Show ${String(preview.hidden)} more ${preview.hidden === 1 ? "field" : "fields"}` : "Show it whole"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
