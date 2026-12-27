@@ -2001,6 +2001,64 @@ export interface AuditRecordParams {
 export interface AuditRecordResult {}
 
 /**
+ * Engines the helper can dump on this server. MongoDB and Redis come with their adapters.
+ */
+export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite";
+
+export interface DatabasesDumpStartParams {
+  engine: DatabaseDumpEngine;
+  /**
+   * The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server.
+   */
+  database?: string;
+  /**
+   * The SQLite file, one databases.discover found.
+   */
+  path?: string;
+}
+
+export interface DatabasesDumpStartResult {
+  dumpId: string;
+  /**
+   * A name for the download, such as shop-2026-12-27-10-30-00.sql.gz.
+   */
+  filename: string;
+}
+
+export interface DatabasesDumpReadParams {
+  dumpId: string;
+  /**
+   * Bytes of the gzip file already read.
+   */
+  offset: number;
+}
+
+export interface DatabasesDumpReadResult {
+  /**
+   * The next part of the gzip file, base64, at most 512 KiB before encoding. Empty while the dump is still being written.
+   */
+  data: string;
+  /**
+   * The dump finished and everything was read; the helper has deleted its copy.
+   */
+  done: boolean;
+  /**
+   * Bytes written so far.
+   */
+  size: number;
+  /**
+   * Why the dump failed, or empty.
+   */
+  error: string;
+}
+
+export interface DatabasesDumpDeleteParams {
+  dumpId: string;
+}
+
+export interface DatabasesDumpDeleteResult {}
+
+/**
  * Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint.
  */
 export type LspServer = "typescript" | "eslint";
@@ -2170,6 +2228,9 @@ export interface RpcMethods {
   "databases.accessDrop": { params: DatabasesAccessDropParams; result: DatabasesAccessDropResult };
   "databases.sqliteQuery": { params: DatabasesSqliteQueryParams; result: DatabasesSqliteQueryResult };
   "audit.record": { params: AuditRecordParams; result: AuditRecordResult };
+  "databases.dumpStart": { params: DatabasesDumpStartParams; result: DatabasesDumpStartResult };
+  "databases.dumpRead": { params: DatabasesDumpReadParams; result: DatabasesDumpReadResult };
+  "databases.dumpDelete": { params: DatabasesDumpDeleteParams; result: DatabasesDumpDeleteResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -2255,4 +2316,7 @@ export const METHODS = {
   "databases.accessDrop": { role: "admin", destructive: true, setup: false },
   "databases.sqliteQuery": { role: "viewer", destructive: false, setup: false },
   "audit.record": { role: "admin", destructive: false, setup: false },
+  "databases.dumpStart": { role: "admin", destructive: true, setup: false },
+  "databases.dumpRead": { role: "admin", destructive: false, setup: false },
+  "databases.dumpDelete": { role: "admin", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

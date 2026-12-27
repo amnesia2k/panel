@@ -3732,6 +3732,53 @@
       }
     },
     "AuditRecordResult": { "type": "object", "additionalProperties": false, "properties": {} },
+    "DatabaseDumpEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite"], "description": "Engines the helper can dump on this server. MongoDB and Redis come with their adapters." },
+    "DatabasesDumpStartParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine"],
+      "properties": {
+        "engine": { "$ref": "#/$defs/DatabaseDumpEngine" },
+        "database": { "type": "string", "maxLength": 128, "description": "The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server." },
+        "path": { "type": "string", "maxLength": 4096, "description": "The SQLite file, one databases.discover found." }
+      }
+    },
+    "DatabasesDumpStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dumpId", "filename"],
+      "properties": {
+        "dumpId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "filename": { "type": "string", "description": "A name for the download, such as shop-2026-12-27-10-30-00.sql.gz." }
+      }
+    },
+    "DatabasesDumpReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dumpId", "offset"],
+      "properties": {
+        "dumpId": { "type": "string", "pattern": "^[a-f0-9]{32}$" },
+        "offset": { "type": "integer", "minimum": 0, "description": "Bytes of the gzip file already read." }
+      }
+    },
+    "DatabasesDumpReadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "done", "size", "error"],
+      "properties": {
+        "data": { "type": "string", "description": "The next part of the gzip file, base64, at most 512 KiB before encoding. Empty while the dump is still being written." },
+        "done": { "type": "boolean", "description": "The dump finished and everything was read; the helper has deleted its copy." },
+        "size": { "type": "integer", "minimum": 0, "description": "Bytes written so far." },
+        "error": { "type": "string", "description": "Why the dump failed, or empty." }
+      }
+    },
+    "DatabasesDumpDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dumpId"],
+      "properties": { "dumpId": { "type": "string", "pattern": "^[a-f0-9]{32}$" } }
+    },
+    "DatabasesDumpDeleteResult": { "type": "object", "additionalProperties": false, "properties": {} },
     "LspServer": { "type": "string", "enum": ["typescript", "eslint"], "description": "Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint." },
     "LspStartParams": {
       "type": "object",
