@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,8 +46,13 @@ func newDumper(t *testing.T, run func(ctx context.Context, spec DumpSpec, w io.W
 			}
 		}
 	})
+	// Each dump runs on its own goroutine, so two running at once would
+	// append together; tests read specs only after a dump has finished.
+	var specsMu sync.Mutex
 	s.RunDump = func(ctx context.Context, spec DumpSpec, w io.Writer) error {
+		specsMu.Lock()
 		specs = append(specs, spec)
+		specsMu.Unlock()
 		return run(ctx, spec, w)
 	}
 	return s, &events, &specs
