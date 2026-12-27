@@ -43,7 +43,12 @@ const (
 	mysqldumpBin   = "/usr/bin/mysqldump"
 	mariadbDumpBin = "/usr/bin/mariadb-dump"
 	sqlite3Bin     = "/usr/bin/sqlite3"
+	mongodumpBin   = "/usr/bin/mongodump"
 )
+
+// mongoDumpName is a MongoDB database name mongodump is given: letters,
+// digits, _ and -, so it can't read as an option or a path.
+var mongoDumpName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
 
 var dumpIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
@@ -155,6 +160,8 @@ func mysqlDumpBin() string {
 // this server or the SQLite file passes the same checks as a query.
 func (s *Service) dumpSpec(ctx context.Context, p protocol.DatabasesDumpStartParams) (DumpSpec, string, error) {
 	switch p.Engine {
+	case protocol.DatabaseDumpEngineMongodb:
+		return s.mongoDumpSpec(ctx, p)
 	case protocol.DatabaseDumpEnginePostgresql, protocol.DatabaseDumpEngineMysql, protocol.DatabaseDumpEngineMariadb:
 		db := ""
 		if p.Database != nil {
@@ -215,14 +222,51 @@ func (s *Service) dumpSpec(ctx context.Context, p protocol.DatabasesDumpStartPar
 	return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest, "The panel can't dump %s databases.", p.Engine)
 }
 
+// mongoDumpSpec runs mongodump as an archive on stdout (the helper gzips
+// it). Only on a MongoDB that lets a local client in without a login: the
+// panel never hands mongodump a password, and has none of its own to give
+// (the panel's account password lives encrypted in the API).
+func (s *Service) mongoDumpSpec(ctx context.Context, p protocol.DatabasesDumpStartParams) (DumpSpec, string, error) {
+	db := ""
+	if p.Database != nil {
+		db = *p.Database
+	}
+	if db != "" && !mongoDumpName.MatchString(db) {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest, "That isn't a MongoDB database name the panel can dump.")
+	}
+	if _, err := os.Stat(s.Root + mongodumpBin); err != nil {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest, "Dumping MongoDB needs mongodump (the mongodb-database-tools package). Install it, then try again.")
+	}
+	port := s.nosqlPort(ctx, protocol.DatabaseAccessEngineMongodb)
+	// A failed probe (mongosh missing) isn't a refusal: mongodump says
+	// for itself whether it was let in.
+	if out, err := s.admin(ctx, protocol.DatabaseAccessEngineMongodb, port, adminLogin{}, mongoProbe); err == nil && needsPassword(out) {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest,
+			"MongoDB on this server asks for a login, and the panel never gives mongodump a password. Run it yourself: mongodump --archive --gzip -u <admin> --authenticationDatabase admin > backup.archive.gz")
+	}
+	argv := []string{mongodumpBin, "--host=127.0.0.1", "--port=" + strconv.Itoa(port), "--archive"}
+	base := "mongodb"
+	if db != "" {
+		argv = append(argv, "--db="+db)
+		base = db
+	}
+	return DumpSpec{Argv: argv}, base, nil
+}
+
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-func dumpFilename(base string, now time.Time) string {
+// dumpFilename names the download: a SQL text dump, or a mongodump
+// archive (restored with gunzip -c ... | mongorestore --archive).
+func dumpFilename(base string, engine protocol.DatabaseDumpEngine, now time.Time) string {
 	base = strings.Trim(unsafeFileChars.ReplaceAllString(base, "_"), "._")
 	if base == "" {
 		base = "database"
 	}
-	return base + "-" + now.UTC().Format("2006-01-02-15-04-05") + ".sql.gz"
+	ext := ".sql.gz"
+	if engine == protocol.DatabaseDumpEngineMongodb {
+		ext = ".archive.gz"
+	}
+	return base + "-" + now.UTC().Format("2006-01-02-15-04-05") + ext
 }
 
 func newDumpID() (string, error) {
@@ -283,7 +327,7 @@ func (s *Service) DumpStart(ctx context.Context, c rpc.Caller, p protocol.Databa
 	}
 	s.record(audit.Event{Action: "databases.dump", User: c.User, OK: true, Detail: fmt.Sprintf("%s %s", p.Engine, target)})
 	go s.runDump(runCtx, job, f, spec)
-	return protocol.DatabasesDumpStartResult{DumpID: id, Filename: dumpFilename(base, now)}, nil
+	return protocol.DatabasesDumpStartResult{DumpID: id, Filename: dumpFilename(base, p.Engine, now)}, nil
 }
 
 func (s *Service) runDump(ctx context.Context, job *dumpJob, f *os.File, spec DumpSpec) {

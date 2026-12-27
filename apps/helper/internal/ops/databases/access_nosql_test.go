@@ -2,6 +2,7 @@ package databases
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -146,5 +147,86 @@ func TestNoSQLAccessDrop(t *testing.T) {
 func TestRedisErrorFindsRefusals(t *testing.T) {
 	if redisError("OK\n(error) ERR unknown command\n") == "" || redisError("NOPERM no\n") == "" || redisError("OK\n1\n") != "" {
 		t.Fatal("redisError")
+	}
+}
+
+// lockedCLI asks for a login unless the script starts with the right one.
+type lockedCLI struct {
+	fakeCLI
+	login string
+}
+
+func (f *lockedCLI) run(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, script string) (string, error) {
+	first, rest, _ := strings.Cut(script, "\n")
+	switch {
+	case engine == protocol.DatabaseAccessEngineMongodb && strings.Contains(first, ".auth("):
+		if !strings.Contains(first, f.login) {
+			f.scripts = append(f.scripts, script)
+			return "", errors.New("exit 1: PANEL_AUTHFAIL Authentication failed.")
+		}
+		f.locked = false
+		out, err := f.fakeCLI.run(ctx, engine, port, rest)
+		f.locked = true
+		return out, err
+	case strings.HasPrefix(first, "AUTH "):
+		if first != "AUTH "+f.login {
+			f.scripts = append(f.scripts, script)
+			return "WRONGPASS invalid username-password pair\nNOAUTH Authentication required.\n", nil
+		}
+		f.locked = false
+		out, err := f.fakeCLI.run(ctx, engine, port, rest)
+		f.locked = true
+		return "OK\n" + out, err
+	}
+	return f.fakeCLI.run(ctx, engine, port, script)
+}
+
+func TestPreviewSaysWhenALoginIsNeeded(t *testing.T) {
+	for _, engine := range []protocol.DatabaseAccessEngine{protocol.DatabaseAccessEngineRedis, protocol.DatabaseAccessEngineMongodb} {
+		for _, locked := range []bool{false, true} {
+			s := newNoSQL(&fakeCLI{locked: locked})
+			p, err := s.AccessPreview(context.Background(), rpc.Caller{}, protocol.DatabasesAccessPreviewParams{Engine: engine, Mode: protocol.DatabaseAccessModeRead})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.AdminLogin != locked || len(p.Statements) == 0 {
+				t.Fatalf("%s locked=%v: %+v", engine, locked, p)
+			}
+		}
+	}
+}
+
+func TestATypedAdminLoginCreatesTheAccountAndIsKeptOut(t *testing.T) {
+	const adminPassword = `pa ss"\word`
+	for _, tc := range []struct {
+		engine protocol.DatabaseAccessEngine
+		login  string
+	}{
+		{protocol.DatabaseAccessEngineMongodb, `.auth("root", "pa ss\"\\word")`},
+		{protocol.DatabaseAccessEngineRedis, `"root" "pa ss\"\\word"`},
+	} {
+		f := &lockedCLI{fakeCLI: fakeCLI{locked: true}, login: tc.login}
+		s := &Service{AdminCLI: f.run, NewPassword: func() (string, error) { return testPassword, nil }}
+		create := func(password string) error {
+			_, err := s.AccessCreate(context.Background(), rpc.Caller{}, protocol.DatabasesAccessCreateParams{
+				Engine: tc.engine, Mode: protocol.DatabaseAccessModeRead, AdminUser: str("root"), AdminPassword: str(password)})
+			return err
+		}
+		if err := create(adminPassword); err != nil {
+			t.Fatalf("%s: %v", tc.engine, err)
+		}
+		err := create("wrong")
+		if err == nil || !strings.Contains(err.Error(), "refused that administrator login") {
+			t.Fatalf("%s wrong login: %v", tc.engine, err)
+		}
+	}
+}
+
+func TestAnAdminLoginWithALineBreakIsRefused(t *testing.T) {
+	s := newNoSQL(&fakeCLI{})
+	_, err := s.AccessCreate(context.Background(), rpc.Caller{}, protocol.DatabasesAccessCreateParams{
+		Engine: protocol.DatabaseAccessEngineRedis, Mode: protocol.DatabaseAccessModeRead, AdminPassword: str("a\nFLUSHALL")})
+	if err == nil || !strings.Contains(err.Error(), "control characters") {
+		t.Fatalf("err: %v", err)
 	}
 }

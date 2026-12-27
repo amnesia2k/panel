@@ -2,6 +2,8 @@ package databases
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -20,7 +22,9 @@ import (
 // (requirepass, an ACL default user with a password, MongoDB with
 // authorization on and users already made), the helper says so and stops:
 // the panel never reads a database's own password files, and the person
-// can add a connection with their own login instead.
+// can add a connection with their own login instead, or type the
+// administrator's login for this one call (adminLogin): it goes to the
+// client on stdin and is kept nowhere.
 
 const (
 	redisCliBin     = "/usr/bin/redis-cli"
@@ -33,6 +37,9 @@ const (
 	// an error when reading stdin, so the script reports how it ended.
 	mongoOK  = "PANEL_OK"
 	mongoErr = "PANEL_ERR"
+	// mongoAuthFail marks an administrator login MongoDB refused; mongosh
+	// stops there, so the script never runs without it.
+	mongoAuthFail = "PANEL_AUTHFAIL"
 )
 
 func isNoSQL(e protocol.DatabaseAccessEngine) bool {
@@ -116,13 +123,95 @@ func (s *Service) nosqlPort(ctx context.Context, engine protocol.DatabaseAccessE
 	return defaultRedis
 }
 
-// admin runs a script through the engine's own client as administrator.
-func (s *Service) admin(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, script string) (string, error) {
+// adminLogin is an administrator login the admin typed for one call, on
+// a server that asks local clients to log in. Empty when none was given.
+type adminLogin struct{ user, password string }
+
+func (l adminLogin) given() bool { return l.password != "" }
+
+// loginFrom checks a typed login. Control characters are refused: the
+// login travels as one line of the client's stdin, and a newline would
+// start a command of its own.
+func loginFrom(user, password *string) (adminLogin, error) {
+	var l adminLogin
+	if user != nil {
+		l.user = *user
+	}
+	if password != nil {
+		l.password = *password
+	}
+	for _, v := range []string{l.user, l.password} {
+		for _, r := range v {
+			if r < 0x20 || r == 0x7f {
+				return adminLogin{}, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "The administrator login can't contain control characters or line breaks.")
+			}
+		}
+	}
+	if l.user != "" && l.password == "" {
+		return adminLogin{}, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "Type the administrator's password too.")
+	}
+	return l, nil
+}
+
+// jsString is a JavaScript string literal: JSON's quoting is valid JS.
+func jsString(v string) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// redisQuote is an argument redis-cli reads whole: double quotes, with \
+// and \" escaped, so spaces and quotes in a password stay inside it.
+func redisQuote(v string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
+}
+
+// prefix is the line that logs in before the script runs.
+func (l adminLogin) prefix(engine protocol.DatabaseAccessEngine) string {
+	if !l.given() {
+		return ""
+	}
+	if engine == protocol.DatabaseAccessEngineMongodb {
+		user := l.user
+		if user == "" {
+			user = "admin"
+		}
+		return fmt.Sprintf(`try { db.getSiblingDB("admin").auth(%s, %s); } catch (e) { print("%s " + e.message); quit(1); }`,
+			jsString(user), jsString(l.password), mongoAuthFail) + "\n"
+	}
+	if l.user == "" {
+		return "AUTH " + redisQuote(l.password) + "\n"
+	}
+	return "AUTH " + redisQuote(l.user) + " " + redisQuote(l.password) + "\n"
+}
+
+// admin runs a script through the engine's own client as administrator,
+// logged in first when the admin typed a login.
+func (s *Service) admin(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, login adminLogin, script string) (string, error) {
 	run := s.AdminCLI
 	if run == nil {
 		run = SystemAdminCLI
 	}
-	return run(ctx, engine, port, script)
+	out, err := run(ctx, engine, port, login.prefix(engine)+script)
+	out = scrub(out, login.password)
+	if err != nil {
+		msg := scrub(err.Error(), login.password)
+		if strings.Contains(msg, mongoAuthFail) {
+			return "", s.loginRefusal(engine)
+		}
+		return "", errors.New(msg)
+	}
+	if login.given() && engine != protocol.DatabaseAccessEngineMongodb {
+		// redis-cli answers AUTH first: OK, or the refusal that the
+		// script's own NOAUTH replies then confirm.
+		first, rest, _ := strings.Cut(out, "\n")
+		if strings.TrimSpace(first) == "OK" {
+			return rest, nil
+		}
+		if needsPassword(first) || strings.Contains(strings.ToLower(first), "invalid") {
+			return "", s.loginRefusal(engine)
+		}
+	}
+	return out, nil
 }
 
 // needsPassword is how Redis and MongoDB say a local client must log in.
@@ -135,8 +224,13 @@ func needsPassword(out string) bool {
 
 func (s *Service) passwordRefusal(engine protocol.DatabaseAccessEngine) error {
 	return rpc.Errorf(protocol.RpcErrorCodeBadRequest,
-		"%s on this server asks for a password, and the panel never reads a database's own password files. Add a connection with your own login instead (Add connection on the Databases page).",
+		"%s on this server asks for a password, and the panel never reads a database's own password files. Type its administrator login when you create the account, or add a connection with your own login instead (Add connection on the Databases page).",
 		nosqlTitle(engine))
+}
+
+func (s *Service) loginRefusal(engine protocol.DatabaseAccessEngine) error {
+	return rpc.Errorf(protocol.RpcErrorCodeBadRequest,
+		"%s refused that administrator login. Check the user and password and try again.", nosqlTitle(engine))
 }
 
 // redisError finds an error in redis-cli's output, which exits 0 even
@@ -162,8 +256,8 @@ func redisError(out string) string {
 // redisPersist picks how the account survives a restart: ACL SAVE when
 // the server keeps users in an aclfile (rewriting redis.conf would then
 // be refused), else CONFIG REWRITE.
-func (s *Service) redisPersist(ctx context.Context, engine protocol.DatabaseAccessEngine, port int) (string, error) {
-	out, err := s.admin(ctx, engine, port, "CONFIG GET aclfile\n")
+func (s *Service) redisPersist(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, login adminLogin) (string, error) {
+	out, err := s.admin(ctx, engine, port, login, "CONFIG GET aclfile\n")
 	if err != nil {
 		return "", s.cliFailure(engine, err.Error())
 	}
@@ -191,33 +285,64 @@ func (s *Service) cliFailure(engine protocol.DatabaseAccessEngine, msg string) e
 }
 
 // nosqlStatements is the preview or the script, with password or the mask.
-func (s *Service) nosqlStatements(ctx context.Context, engine protocol.DatabaseAccessEngine, mode protocol.DatabaseAccessMode, password string, port int) ([]string, error) {
+func (s *Service) nosqlStatements(ctx context.Context, engine protocol.DatabaseAccessEngine, mode protocol.DatabaseAccessMode, password string, port int, login adminLogin) ([]string, error) {
 	user := accountName(mode)
 	if engine == protocol.DatabaseAccessEngineMongodb {
 		return []string{mongoScript(user, password, mode)}, nil
 	}
-	persist, err := s.redisPersist(ctx, engine, port)
+	persist, err := s.redisPersist(ctx, engine, port, login)
 	if err != nil {
 		return nil, err
 	}
 	return redisScript(user, password, mode, persist), nil
 }
 
+// mongoProbe asks for something only a logged-in administrator may see,
+// to tell whether MongoDB has authorization on.
+const mongoProbe = `try { db.getSiblingDB("admin").getUsers(); print("` + mongoOK + `"); } catch (e) { print("` + mongoErr + ` " + e.message); }` + "\n"
+
+// nosqlPreview shows the script, and whether creating it will need the
+// administrator's login (adminLogin), which the preview itself never asks.
 func (s *Service) nosqlPreview(ctx context.Context, p protocol.DatabasesAccessPreviewParams) (protocol.DatabasesAccessPreviewResult, error) {
-	lines, err := s.nosqlStatements(ctx, p.Engine, p.Mode, maskedPassword, s.nosqlPort(ctx, p.Engine))
-	if err != nil {
-		return protocol.DatabasesAccessPreviewResult{}, err
+	port := s.nosqlPort(ctx, p.Engine)
+	out := protocol.DatabasesAccessPreviewResult{User: accountName(p.Mode)}
+	if p.Engine == protocol.DatabaseAccessEngineMongodb {
+		// A mongosh that can't run is reported when creating; the preview
+		// still shows what would run.
+		probe, err := s.admin(ctx, p.Engine, port, adminLogin{}, mongoProbe)
+		out.AdminLogin = err == nil && needsPassword(probe)
+		out.Statements = []string{mongoScript(out.User, maskedPassword, p.Mode)}
+		return out, nil
 	}
-	return protocol.DatabasesAccessPreviewResult{User: accountName(p.Mode), Statements: lines}, nil
+	lines, err := s.nosqlStatements(ctx, p.Engine, p.Mode, maskedPassword, port, adminLogin{})
+	if err != nil {
+		if !isPasswordRefusal(err) {
+			return out, err
+		}
+		// Which of the two commands keeps the account is only known after
+		// logging in; both are shown.
+		out.AdminLogin = true
+		lines = redisScript(out.User, maskedPassword, p.Mode, "ACL SAVE (with an aclfile) or CONFIG REWRITE")
+	}
+	out.Statements = lines
+	return out, nil
+}
+
+func isPasswordRefusal(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "asks for a password")
 }
 
 func (s *Service) nosqlCreate(ctx context.Context, p protocol.DatabasesAccessCreateParams, password string) (protocol.DatabasesAccessCreateResult, error) {
-	port := s.nosqlPort(ctx, p.Engine)
-	lines, err := s.nosqlStatements(ctx, p.Engine, p.Mode, password, port)
+	login, err := loginFrom(p.AdminUser, p.AdminPassword)
 	if err != nil {
 		return protocol.DatabasesAccessCreateResult{}, err
 	}
-	out, err := s.admin(ctx, p.Engine, port, strings.Join(lines, "\n")+"\n")
+	port := s.nosqlPort(ctx, p.Engine)
+	lines, err := s.nosqlStatements(ctx, p.Engine, p.Mode, password, port, login)
+	if err != nil {
+		return protocol.DatabasesAccessCreateResult{}, err
+	}
+	out, err := s.admin(ctx, p.Engine, port, login, strings.Join(lines, "\n")+"\n")
 	if err != nil {
 		return protocol.DatabasesAccessCreateResult{}, s.cliFailure(p.Engine, scrub(err.Error(), password))
 	}
@@ -256,13 +381,13 @@ func (s *Service) nosqlDrop(ctx context.Context, p protocol.DatabasesAccessDropP
 	if p.Engine == protocol.DatabaseAccessEngineMongodb {
 		script = mongoDropScript(user) + "\n"
 	} else {
-		persist, err := s.redisPersist(ctx, p.Engine, port)
+		persist, err := s.redisPersist(ctx, p.Engine, port, adminLogin{})
 		if err != nil {
 			return protocol.DatabasesAccessDropResult{}, err
 		}
 		script = strings.Join(redisDropScript(user, persist), "\n") + "\n"
 	}
-	out, err := s.admin(ctx, p.Engine, port, script)
+	out, err := s.admin(ctx, p.Engine, port, adminLogin{}, script)
 	if err != nil {
 		return protocol.DatabasesAccessDropResult{}, s.cliFailure(p.Engine, err.Error())
 	}
