@@ -174,7 +174,8 @@ applied admin mongodb '{"admin_user":"admin","admin_password":"db test password 
 mongo_login_required() {
   for _ in $(seq 1 30); do
     out=$(docker exec "$NAME" mongosh --quiet --norc --eval 'db.getSiblingDB("admin").getUsers()' mongodb://127.0.0.1:27017/admin 2>&1 || true)
-    case "$out" in *"requires authentication"*|*Unauthorized*) return 0 ;; *ECONNREFUSED*) sleep 1 ;; *) break ;; esac
+    # The wording depends on the server and shell versions.
+    case "$out" in *"requires authentication"*|*Unauthorized*|*"not authorized"*) return 0 ;; *ECONNREFUSED*) sleep 1 ;; *) break ;; esac
   done
   echo "$out" >&2; box systemctl cat mongod.service >&2 || true; box pgrep -a mongod >&2 || true
   return 1
