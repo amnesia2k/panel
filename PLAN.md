@@ -321,7 +321,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL, MySQL/MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7 adds MongoDB, MySQL, Valkey, Memcached, SQLite, ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB, Neo4j, and any engine and version through a container (section 5.9) |
+| Databases | PostgreSQL, MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; later steps add ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB, Neo4j, and any engine and version through a container (section 5.9) |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
@@ -348,12 +348,12 @@ People who set up a database through the panel still need a desktop client and a
 | Engine | Data model | Adapter (driver) | Install on this server |
 |---|---|---|---|
 | PostgreSQL | Relational | `pg` | Distribution package (exists). PostgreSQL's own apt repository (PGDG) as an option, to pick a major version |
-| MySQL | Relational | `mysql2` | New recipe `mysql`: Ubuntu's package; MySQL's apt repository on Debian (which ships only MariaDB) |
+| MySQL | Relational | `mysql2` | Recipe `mysql` (7.2): Ubuntu's package. Refused on Debian, which ships MariaDB: MySQL's own repository needs an interactive setup package |
 | MariaDB | Relational | `mysql2` | Distribution package (exists) |
 | SQLite | Relational | Node's built-in `node:sqlite`, run as the file's owner (5.9.4) | Recipe `sqlite`: the `sqlite3` command-line tool only. SQLite is a file, not a service |
 | Redis | Key-value | `ioredis` | Distribution package (exists) |
-| Valkey | Key-value | `ioredis` (same protocol) | New recipe `valkey`: the distribution package where one exists (Debian 13, Ubuntu 24.10 and later), otherwise refused with the reason and the container route offered |
-| MongoDB | Document | `mongodb` | New recipe `mongodb`: MongoDB's own apt repository, signing key built into the panel (like Docker). Refused where MongoDB publishes no packages (check Debian 13 and arm64) |
+| Valkey | Key-value | `ioredis` (same protocol) | Recipe `valkey` (7.2): the distribution package where one exists (Debian 13, Ubuntu 24.04 and later), otherwise refused with the reason and the container route offered |
+| MongoDB | Document | `mongodb` | Recipe `mongodb` (7.2): MongoDB 9.0 from MongoDB's own apt repository, signing key built into the panel (like Docker). Published for Ubuntu 22.04/24.04 (amd64, arm64) and Debian 12/13 (amd64 only); refused elsewhere |
 
 **Tier B: connect, browse, query, edit, health.** Install where the vendor publishes a signed apt repository, otherwise through the container route (5.9.6).
 
@@ -484,7 +484,7 @@ It needs a fresh password. Scheduled backups and restore stay in v1.1 ([PLAN-V2.
 
 **Packages first.** Engines with a distribution package or a signed vendor apt repository get a normal recipe (preview, job, undo). Each recipe:
 - listens on 127.0.0.1 only
-- turns on authentication, with an admin password shown once
+- turns on authentication, with an admin password the person sets (the panel doesn't keep it, like the per-app forms)
 - is refused with the reason where the vendor publishes nothing for that distribution or CPU, or the server has too little RAM
 - has a `<engine>-database` form like `postgres-database`: a database and a login for one app, with the connection string shown once. Undo leaves both in place, since they may hold data by then
 

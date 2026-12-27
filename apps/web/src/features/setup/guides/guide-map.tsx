@@ -1,7 +1,16 @@
 import type { ComponentType } from "react";
 import { AppGuide, AppRemoveGuide } from "./app-guides";
 import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
-import { MariadbDatabaseGuide, MariadbGuide, PostgresDatabaseGuide, PostgresqlGuide, RedisGuide } from "./database-guides";
+import {
+  MariadbDatabaseGuide,
+  MariadbGuide,
+  MysqlDatabaseGuide,
+  MysqlGuide,
+  PostgresDatabaseGuide,
+  PostgresqlGuide,
+  RedisGuide,
+} from "./database-guides";
+import { MemcachedGuide, MongodbDatabaseGuide, MongodbGuide, RedisUserGuide, SqliteGuide, ValkeyGuide } from "./nosql-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
 import { PanelDomainGuide } from "./panel-guides";
@@ -44,6 +53,11 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   hostname: HostnameGuide,
   "mariadb-database": MariadbDatabaseGuide,
   mariadb: MariadbGuide,
+  memcached: MemcachedGuide,
+  mongodb: MongodbGuide,
+  "mongodb-database": MongodbDatabaseGuide,
+  mysql: MysqlGuide,
+  "mysql-database": MysqlDatabaseGuide,
   "neovim-release": NeovimReleaseGuide,
   node: NodeGuide,
   "nvim-config": NvimConfigGuide,
@@ -52,11 +66,13 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   postgresql: PostgresqlGuide,
   python: PythonGuide,
   redis: RedisGuide,
+  "redis-user": RedisUserGuide,
   site: SiteGuide,
   "site-remove": SiteRemoveGuide,
   "site-renew": SiteRenewGuide,
   "ssh-hardening": SshHardeningGuide,
   "ssh-port": SshPortGuide,
+  sqlite: SqliteGuide,
   swap: SwapGuide,
   "system-upgrade": SystemUpgradeGuide,
   timezone: TimezoneGuide,
@@ -67,6 +83,7 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "vim-config": VimConfigGuide,
   "web-server": WebServerGuide,
   "user-shell": UserShellGuide,
+  valkey: ValkeyGuide,
   "default-editor": DefaultEditorGuide,
   "user-rename": UserRenameGuide,
   "zsh-setup": ZshSetupGuide,

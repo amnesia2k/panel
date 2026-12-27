@@ -1,0 +1,24 @@
+id: redis-user
+title: Redis account
+description: A Redis or Valkey account with its own password, for one app. It can't run admin or dangerous commands (CONFIG, FLUSHALL, KEYS...), and can be kept to its own keys.
+group: software
+inputs:
+  - name: user
+    label: Account name
+    help: Often the app's name.
+    type: identifier
+  - name: password
+    label: Account password
+    help: Your app's connection settings need it; the panel doesn't keep it. Only used when the account is new.
+    type: password
+  - name: own_keys
+    label: Only its own keys
+    help: The account can only read and write keys starting with its name and a colon (shop:cart:42). Turn off if the app's library can't put a prefix on its keys.
+    type: bool
+    default: true
+steps:
+  - kind: redis.user
+    user: "{{ user }}"
+    password: "{{ password }}"
+    settings:
+      own_keys: "{{ own_keys }}"

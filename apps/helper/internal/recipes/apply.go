@@ -103,7 +103,7 @@ const (
 // IsDeferred reports undos that must run after every other undo of the
 // same rollback: a reload has to see the restored settings files.
 func (u Undo) IsDeferred() bool {
-	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoSSHSocketRestart
+	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoSSHSocketRestart || u.Kind == undoServiceReconfigure
 }
 
 // Commands, by absolute path: no PATH lookup for root.
@@ -243,7 +243,7 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return a.applyNode(ctx, c, out)
 	case StepPM2Install:
 		return a.applyPM2(ctx, c, out)
-	case StepPostgresDatabase, StepMariaDBDatabase:
+	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		return a.applyDatabase(ctx, c, out)
 	case StepSSHSocketRestart:
 		undo := Undo{Kind: undoSSHSocketRestart, Unit: c.Unit, Summary: "Restart ssh.socket with the restored settings"}
@@ -322,6 +322,9 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return undo, err
 	}
 	if undo, ok, err := a.applyTerminal(ctx, c, out); ok {
+		return undo, err
+	}
+	if undo, ok, err := a.applyDatabaseEngine(ctx, c, out); ok {
 		return undo, err
 	}
 	return Undo{}, fmt.Errorf("no executor for %q", c.Kind)
@@ -549,6 +552,9 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return err
 	}
 	if ok, err := a.revertMore(ctx, u, out); ok {
+		return err
+	}
+	if ok, err := a.revertDatabaseEngine(ctx, u, out); ok {
 		return err
 	}
 	if ok, err := a.revertTerminal(ctx, u, out); ok {

@@ -31,6 +31,9 @@ type Change struct {
 	// Secret is the new account's password. Never hashed into the plan
 	// fingerprint (which the browser sees), never journaled.
 	Secret string `json:"-"`
+	// AdminSecret is the admin password a step logs in with (MongoDB's),
+	// kept like Secret: in memory for the job, never in the plan or journal.
+	AdminSecret string `json:"-"`
 	// Rule is a UFW rule ("allow 22/tcp"); FromRule is the rule it
 	// replaces for the same port, "" if none, for undo.
 	Rule     string
@@ -242,7 +245,7 @@ func (pl *planner) step(s Step) error {
 		return pl.nodeInstall(s)
 	case StepPM2Install:
 		return pl.pm2Install(s)
-	case StepPostgresDatabase, StepMariaDBDatabase:
+	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		return pl.database(s)
 	case StepSSHPort:
 		return pl.sshPort(s)
@@ -251,6 +254,9 @@ func (pl *planner) step(s Step) error {
 		return err
 	}
 	if ok, err := pl.stepTerminal(s); ok {
+		return err
+	}
+	if ok, err := pl.stepDatabaseEngine(s); ok {
 		return err
 	}
 	return fmt.Errorf("no planner for %q", s.Kind)
