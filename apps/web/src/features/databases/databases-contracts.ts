@@ -1,8 +1,12 @@
 import { z } from "zod";
 
-/** Engines the API can open in Phase 7.1. */
-export const ENGINES = ["postgresql", "mysql", "mariadb", "sqlite"] as const;
+/** Engines the API can open (7.1 SQL, 7.2 key-value and document). */
+export const ENGINES = ["postgresql", "mysql", "mariadb", "sqlite", "redis", "valkey", "mongodb", "memcached"] as const;
 export type Engine = (typeof ENGINES)[number];
+
+/** How an engine stores data: the connection page picks its screens by this, never by engine name. */
+export const DATA_MODELS = ["relational", "key-value", "document"] as const;
+export type DataModel = (typeof DATA_MODELS)[number];
 
 export const TLS_MODES = ["disable", "require", "verify"] as const;
 export type TlsMode = (typeof TLS_MODES)[number];
@@ -20,6 +24,7 @@ export const connectionSchema = z.object({
   name: z.string(),
   engine: z.enum(ENGINES),
   engineLabel: z.string(),
+  model: z.enum(DATA_MODELS),
   host: z.string(),
   port: z.number(),
   socket: z.string(),
@@ -31,6 +36,8 @@ export const connectionSchema = z.object({
   readOnly: z.boolean(),
   allowPrivate: z.boolean(),
   sqlitePath: z.string(),
+  /** MongoDB: the database that holds the login ('' means the default). */
+  authSource: z.string(),
   statementTimeoutMs: z.number(),
   local: z.boolean(),
   capabilities: capabilitiesSchema,
@@ -59,7 +66,7 @@ export type Discovered = z.infer<typeof discoveredSchema>;
 
 export const overviewSchema = z.object({
   canManage: z.boolean(),
-  engines: z.array(z.object({ id: z.enum(ENGINES), label: z.string(), defaultPort: z.number(), capabilities: capabilitiesSchema })),
+  engines: z.array(z.object({ id: z.enum(ENGINES), label: z.string(), model: z.enum(DATA_MODELS), defaultPort: z.number(), capabilities: capabilitiesSchema })),
   connections: z.array(connectionSchema),
   discovered: z.array(discoveredSchema),
   discoverError: z.string().nullable(),
@@ -164,5 +171,96 @@ export interface ConnectionInput {
   readOnly?: boolean;
   allowPrivate?: boolean;
   sqlitePath?: string;
+  authSource?: string;
   statementTimeoutMs?: number;
 }
+
+// Key-value stores (Redis, Valkey, Memcached). Keys are bytes: `ref` is the
+// key in base64 (what the page sends back), `name` only its display form.
+
+export const kvDatabasesSchema = z.array(z.object({ index: z.number(), keys: z.number().nullable() }));
+export type KvDatabase = z.infer<typeof kvDatabasesSchema>[number];
+
+const kvKeySchema = z.object({ name: z.string(), ref: z.string(), binary: z.boolean(), type: z.string(), ttlMs: z.number().nullable() });
+export type KvKey = z.infer<typeof kvKeySchema>;
+
+export const kvScanSchema = z.object({
+  keys: z.array(kvKeySchema),
+  /** Empty when the scan has gone all the way round. */
+  cursor: z.string(),
+  scanned: z.number(),
+  /** Why this server can't list keys (Memcached without metadump), or null. */
+  unsupported: z.string().nullable(),
+});
+export type KvScan = z.infer<typeof kvScanSchema>;
+
+const kvEntrySchema = z.object({
+  field: z.string().nullable(),
+  value: z.string(),
+  score: z.string().nullable(),
+  fields: z.record(z.string(), z.string()).nullable(),
+});
+export type KvEntry = z.infer<typeof kvEntrySchema>;
+
+export const kvValueSchema = z.object({
+  name: z.string(),
+  ref: z.string(),
+  type: z.string(),
+  ttlMs: z.number().nullable(),
+  memoryBytes: z.number().nullable(),
+  length: z.number().nullable(),
+  text: z.string().nullable(),
+  binary: z.boolean(),
+  truncated: z.boolean(),
+  entries: z.array(kvEntrySchema).nullable(),
+  cursor: z.string().nullable(),
+});
+export type KvValue = z.infer<typeof kvValueSchema>;
+
+export type KvReply = string | number | null | KvReply[] | { error: string };
+export const kvReplySchema: z.ZodType<KvReply> = z.lazy(() =>
+  z.union([z.string(), z.number(), z.null(), z.array(kvReplySchema), z.object({ error: z.string() })]),
+);
+
+export const kvCommandRunSchema = z.object({ reply: kvReplySchema, durationMs: z.number(), wrote: z.boolean() });
+export type KvCommandRun = z.infer<typeof kvCommandRunSchema>;
+
+// Document databases (MongoDB). Documents arrive as Extended JSON text.
+
+const collectionKindSchema = z.enum(["collection", "view", "timeseries"]);
+export const docTreeSchema = z.object({
+  databases: z.array(z.string()),
+  current: z.string(),
+  collections: z.array(z.object({ name: z.string(), kind: collectionKindSchema, estimatedCount: z.number().nullable() })),
+});
+export type DocTree = z.infer<typeof docTreeSchema>;
+
+export const docCollectionSchema = z.object({
+  ref: z.object({ database: z.string(), collection: z.string() }),
+  kind: collectionKindSchema,
+  estimatedCount: z.number().nullable(),
+  indexes: z.array(
+    z.object({ name: z.string(), keys: z.string(), unique: z.boolean(), sparse: z.boolean(), expireAfterSeconds: z.number().nullable() }),
+  ),
+  fields: z.array(z.string()),
+  options: z.string(),
+});
+export type DocCollectionInfo = z.infer<typeof docCollectionSchema>;
+
+const docItemSchema = z.object({ id: z.string(), json: z.string(), truncated: z.boolean() });
+export type DocItem = z.infer<typeof docItemSchema>;
+
+export const docPageSchema = z.object({ documents: z.array(docItemSchema), nextCursor: z.string().nullable() });
+export type DocPage = z.infer<typeof docPageSchema>;
+
+export const DOC_OPERATIONS = ["find", "aggregate", "count"] as const;
+export type DocOperation = (typeof DOC_OPERATIONS)[number];
+
+export const docQueryRunSchema = z.object({
+  documents: z.array(docItemSchema),
+  hasMore: z.boolean(),
+  count: z.number().nullable(),
+  durationMs: z.number(),
+  wrote: z.boolean(),
+});
+export type DocQueryRun = z.infer<typeof docQueryRunSchema>;

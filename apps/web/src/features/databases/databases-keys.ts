@@ -9,4 +9,11 @@ export const databasesKeys = {
   rows: (id: string, request: unknown) => [...databasesKeys.connection(id), "rows", request] as const,
   history: (id: string) => [...databasesKeys.connection(id), "history"] as const,
   saved: (id: string) => [...databasesKeys.connection(id), "saved"] as const,
+  kvDatabases: (id: string) => [...databasesKeys.connection(id), "kv-databases"] as const,
+  kvKeys: (id: string, request: unknown) => [...databasesKeys.connection(id), "kv-keys", request] as const,
+  kvValue: (id: string, database: number, ref: string) => [...databasesKeys.connection(id), "kv-value", database, ref] as const,
+  docTree: (id: string, database: string) => [...databasesKeys.connection(id), "doc-tree", database] as const,
+  docCollection: (id: string, database: string, collection: string) =>
+    [...databasesKeys.connection(id), "doc-collection", database, collection] as const,
+  docFind: (id: string, request: unknown) => [...databasesKeys.connection(id), "doc-find", request] as const,
 };
