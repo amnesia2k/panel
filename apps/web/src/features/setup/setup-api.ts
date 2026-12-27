@@ -23,9 +23,15 @@ export function getRecipe(id: string, signal?: AbortSignal): Promise<RecipeWithL
   return requestData(api.get<unknown>(`/recipes/${encodeURIComponent(id)}`, { signal }), recipeResultSchema);
 }
 
+/**
+ * A plan checks the server several ways (apt, sshd's journal, files), each
+ * capped at 15 s by the helper, so it gets longer than the usual request.
+ */
+const PLAN_TIMEOUT_MS = 60_000;
+
 /** Read-only on the server: works out what applying would change. */
 export function planRecipe(id: string, inputs: RecipeInputs): Promise<RecipePlan> {
-  return requestData(api.post<unknown>(`/recipes/${encodeURIComponent(id)}/plan`, { inputs }), recipePlanSchema);
+  return requestData(api.post<unknown>(`/recipes/${encodeURIComponent(id)}/plan`, { inputs }, { timeout: PLAN_TIMEOUT_MS }), recipePlanSchema);
 }
 
 /** Starts the job; fails with 1006 until the password was confirmed in the last 5 minutes. */

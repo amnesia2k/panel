@@ -244,18 +244,48 @@ func (p SystemProber) AdminUsers(_ context.Context) ([]string, error) {
 
 // SSHKeyLogins scans sshd's journal for "Accepted publickey for <user>".
 // OpenSSH 9.8+ logs from sshd-session, older versions from sshd.
+//
+// journalctl filters with --grep: a server on the internet logs bots
+// guessing passwords all day, and a week of every sshd line took longer
+// than the browser waits (seen on a production server, where Secure SSH's
+// preview failed as "can't be reached"). A journalctl built without
+// pattern matching refuses --grep, so then every line is read as before.
 func (p SystemProber) SSHKeyLogins(ctx context.Context) ([]string, error) {
-	out, err := p.run(ctx, journalctlBin, "--quiet", "--no-pager", "--output=cat",
-		"--since="+sshLoginWindow, "--identifier=sshd", "--identifier=sshd-session")
+	args := []string{"--quiet", "--no-pager", "--output=cat",
+		"--since=" + sshLoginWindow, "--identifier=sshd", "--identifier=sshd-session"}
+	res, err := execx.Run(ctx, execx.Cmd{
+		Path: journalctlBin, Args: append(args, "--case-sensitive=true", "--grep="+keyLoginMarker),
+		Timeout: probeTimeout, MaxOutput: maxProbeOutput,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("journalctl: %w", err)
+	}
+	switch {
+	case res.ExitCode == 0:
+		return ParseKeyLogins(res.Stdout), nil
+	case grepFoundNothing(res):
+		return nil, nil
+	}
+	out, err := p.run(ctx, journalctlBin, args...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseKeyLogins(out), nil
 }
 
+// grepFoundNothing: journalctl exits 1 with nothing on stderr when --grep
+// matched no line. Refusing the option (no pattern matching built in, or
+// an older journalctl) also exits 1 but says why on stderr.
+func grepFoundNothing(res execx.Result) bool {
+	return res.ExitCode == 1 && len(bytes.TrimSpace(res.Stderr)) == 0
+}
+
+// keyLoginMarker starts the line sshd logs for a key login.
+const keyLoginMarker = "Accepted publickey for "
+
 // ParseKeyLogins finds users in "Accepted publickey for alice from ..." lines.
 func ParseKeyLogins(out []byte) []string {
-	const marker = "Accepted publickey for "
+	const marker = keyLoginMarker
 	var users []string
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
