@@ -110,10 +110,35 @@ export function DatabaseGuide() {
         </li>
         <li>A statement stops after the connection&apos;s time limit (30 s unless changed). Cancel stops it sooner.</li>
       </ul>
+      <GuideHeading>Changing data</GuideHeading>
+      <p>
+        On a <strong>read-write</strong> connection, admins can double-click a cell to change it, add a row with <em>New row</em>,
+        or tick rows and <em>Delete</em> them. Rows are picked by their primary key, so a table without one can only be changed
+        from the Query tab. Each change shows the exact statement first and asks for your password.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          Each change runs in a transaction: if it would touch more rows than you picked (a trigger, a key that isn&apos;t
+          unique), it is rolled back and nothing changes.
+        </li>
+        <li>
+          In the Query tab, <code>DROP</code>, <code>TRUNCATE</code>, and <code>DELETE</code> or <code>UPDATE</code> without a{" "}
+          <code>WHERE</code> ask you to type the database&apos;s name first.
+        </li>
+        <li>Every change is written to Settings › Audit log: who, where, the statement (values hidden) and how many rows.</li>
+      </ul>
       <Warning>
-        On a read-write connection, &quot;Allow changes&quot; really changes your data and asks for your password. There is no
-        undo: test on a copy, or wrap your change in a transaction in a desktop client.
+        There is no undo once a change is saved. Before a big change, use <em>Download dump</em> (this server&apos;s databases)
+        to keep a copy you can restore.
       </Warning>
+      <GuideHeading>Dumps: keeping a copy</GuideHeading>
+      <p>
+        <em>Download dump</em> saves the whole database as a <code>.sql.gz</code> file (SQLite needs the <code>sqlite3</code>{" "}
+        tool installed). It asks for your password, since the file holds every row. To restore it later over SSH:
+      </p>
+      <Command text="gunzip -c shop-2026-12-27.sql.gz | sudo -u postgres psql -d shop" />
+      <Command text="gunzip -c shop-2026-12-27.sql.gz | sudo mariadb" />
+      <Note>Restoring into a database that already has the tables fails part way; restore into a new, empty database first and check it.</Note>
       <GuideHeading>Using a desktop client instead (SSH tunnel)</GuideHeading>
       <p>
         Keep the database closed to the internet and tunnel to it. On your computer, run this and leave it open, then connect your

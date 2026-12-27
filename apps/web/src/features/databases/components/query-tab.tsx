@@ -10,9 +10,10 @@ import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
 import { cancelQuery, explainQuery, exportResult, runQuery } from "../databases-api";
 import type { Connection, ExplainNode, QueryRun } from "../databases-contracts";
-import { newQueryId, resultSummary } from "../databases-format";
+import { confirmFromError, newQueryId, resultSummary } from "../databases-format";
 import { databasesKeys } from "../databases-keys";
 import { useDeleteSavedQuery, useHistory, useSaveQuery, useSavedQueries, useTree } from "../databases-hooks";
+import { TypeToConfirmDialog } from "./change-dialogs";
 import { ResultsGrid } from "./results-grid";
 import { SqlEditor } from "./sql-editor";
 
@@ -28,6 +29,8 @@ export function QueryTab({ connection, database }: { connection: Connection; dat
   const [error, setError] = useState<string>();
   const [allowWrites, setAllowWrites] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // A destructive statement waits here for the database's name to be typed.
+  const [confirm, setConfirm] = useState<{ reason: string; confirmName: string; sql: string }>();
   const password = useWithPassword(setError);
   const canWrite = !connection.readOnly && session.data?.role === "admin";
   const names = useMemo(
@@ -36,7 +39,7 @@ export function QueryTab({ connection, database }: { connection: Connection; dat
   );
   const body = { ...(database ? { database } : {}), sql };
 
-  const run = () => {
+  const run = (typed?: string) => {
     if (sql.trim() === "" || running) return;
     setError(undefined);
     setPlan(undefined);
@@ -44,7 +47,17 @@ export function QueryTab({ connection, database }: { connection: Connection; dat
       const queryId = newQueryId();
       setRunning(queryId);
       try {
-        setResult(await runQuery(connection.id, { ...body, queryId, ...(canWrite && allowWrites ? { allowWrites: true } : {}) }, connection.statementTimeoutMs));
+        setResult(
+          await runQuery(
+            connection.id,
+            { ...body, queryId, ...(canWrite && allowWrites ? { allowWrites: true } : {}), ...(typed ? { confirm: typed } : {}) },
+            connection.statementTimeoutMs,
+          ),
+        );
+      } catch (e: unknown) {
+        const needed = confirmFromError(e);
+        if (!needed) throw e;
+        setConfirm({ ...needed, sql });
       } finally {
         setRunning(undefined);
         void queryClient.invalidateQueries({ queryKey: databasesKeys.history(connection.id) });
@@ -78,9 +91,9 @@ export function QueryTab({ connection, database }: { connection: Connection; dat
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="flex min-w-0 flex-col gap-3">
-        <SqlEditor value={sql} onChange={setSql} onRun={run} names={names} />
+        <SqlEditor value={sql} onChange={setSql} onRun={() => run()} names={names} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={run} isPending={running !== undefined} pendingLabel="Running…">
+          <Button size="sm" onClick={() => run()} isPending={running !== undefined} pendingLabel="Running…">
             <Play aria-hidden className="h-3.5 w-3.5" />
             Run <kbd className="ml-1 text-xs opacity-70">Ctrl+Enter</kbd>
           </Button>
@@ -139,6 +152,18 @@ export function QueryTab({ connection, database }: { connection: Connection; dat
       </div>
       <QuerySidebar connectionId={connection.id} sql={sql} onPick={setSql} />
       <ReauthDialog open={password.asking} action="change data in this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
+      {confirm ? (
+        <TypeToConfirmDialog
+          reason={confirm.reason}
+          confirmName={confirm.confirmName}
+          onCancel={() => setConfirm(undefined)}
+          onConfirm={(typed) => {
+            setConfirm(undefined);
+            // Only for the statement that was checked: an edit since needs a new check.
+            if (confirm.sql === sql) run(typed);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

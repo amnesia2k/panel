@@ -22,6 +22,8 @@ import type {
   SavedConnection,
   SavedQuery,
 } from '../domain/connection';
+import { confirmName, requireConfirm, sqlFlavour } from '../domain/confirm';
+import { classifySql } from '../domain/destructive';
 import { csvRow, jsonRow, jsonRowKeys } from '../domain/export-format';
 import { redactStatement } from '../domain/redact';
 import { buildRowsQuery, nextCursor } from '../domain/rows-query';
@@ -44,6 +46,7 @@ import {
   DATABASES_REPOSITORY,
   type DatabasesRepository,
 } from '../repositories/databases.repository';
+import { DatabaseAuditService } from './database-audit.service';
 import { DatabaseConnectionsService } from './database-connections.service';
 import { DatabaseRunnerService } from './database-runner.service';
 
@@ -79,6 +82,7 @@ export class DatabaseBrowserService {
     @Inject(DATABASES_REPOSITORY) private readonly repo: DatabasesRepository,
     private readonly connections: DatabaseConnectionsService,
     private readonly runner: DatabaseRunnerService,
+    private readonly audit: DatabaseAuditService,
   ) {}
 
   tree(
@@ -197,7 +201,16 @@ export class DatabaseBrowserService {
   ): Promise<QueryRun> {
     const connection = this.connections.find(id);
     const write = dto.allowWrites === true;
-    if (write) await this.runner.requireWriteAccess(session, connection);
+    if (write) {
+      await this.runner.requireWriteAccess(session, connection);
+      // Only statements that may write are checked: a read-only run can't
+      // drop anything, the engine refuses it.
+      requireConfirm(
+        classifySql(dto.sql, sqlFlavour(connection.engine)),
+        dto.confirm,
+        confirmName(connection, dto.database),
+      );
+    }
     const started = Date.now();
     const result = await this.runner.run(
       session,
@@ -228,10 +241,13 @@ export class DatabaseBrowserService {
       HISTORY_KEEP_PER_ACCOUNT,
     );
     if (write) {
-      // The audit log (helper audit.record) arrives with editing in 7.3;
-      // until then journald keeps who ran what, values left out.
-      this.logger.log(
-        `${session.username} ran a statement that may change data on "${connection.name}" (${connection.engine}): ${redacted}`,
+      await this.audit.record(
+        session,
+        'databases.query',
+        connection,
+        dto.database || connection.database,
+        redacted,
+        result.rowsAffected,
       );
     }
     return { ...result, durationMs, wrote: write };

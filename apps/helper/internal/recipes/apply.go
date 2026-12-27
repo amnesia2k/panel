@@ -138,6 +138,15 @@ const dpkgLockWait = 600
 // aptArgs are the options every apt-get call takes: wait for the lock
 // instead of failing at once, and keep the user's edited config files on
 // upgrades (confold) without asking, since nobody can answer a prompt.
+// neverPhased leaves out Ubuntu's phased updates (a new version rolled out
+// to a share of machines at a time) from both the upgrade and the check
+// after it. Which machines get a phased update depends on /etc/machine-id;
+// in a container without one apt decides afresh on every run, so the check
+// saw updates the upgrade had skipped and failed the job. Waiting for the
+// rollout to finish is also the safer choice on a production server. Debian's
+// apt has no phasing and ignores the option.
+const neverPhased = "APT::Get::Never-Include-Phased-Updates=true"
+
 func aptArgs(action string, extra ...string) []string {
 	args := []string{
 		aptGet, "-q", "-y",
@@ -202,7 +211,7 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		if err := a.updateLists(ctx, out); err != nil {
 			return undo, err
 		}
-		if err := a.Exec.Run(ctx, aptArgs("upgrade"), out); err != nil {
+		if err := a.Exec.Run(ctx, aptArgs("upgrade", "-o", neverPhased), out); err != nil {
 			return undo, err
 		}
 		if _, _, exists, _ := a.Probe.ReadFile(ctx, rebootRequired); exists {

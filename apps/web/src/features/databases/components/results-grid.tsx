@@ -16,10 +16,14 @@ interface ResultsGridProps {
   truncated: [number, number][];
   sort?: { column: string; dir: "asc" | "desc" };
   onSort?: (column: string) => void;
+  /** Rows picked with their checkbox (Browse, on a table that can be changed). */
+  selection?: { selected: ReadonlySet<number>; onToggle: (row: number) => void; onToggleAll: () => void };
+  /** Double-clicking a cell edits it (Browse). */
+  onEditCell?: (row: number, column: number) => void;
 }
 
 /** A result or a page of rows, as a table: NULL marked, long values opened on click. */
-export function ResultsGrid({ columns, rows, truncated, sort, onSort }: ResultsGridProps) {
+export function ResultsGrid({ columns, rows, truncated, sort, onSort, selection, onEditCell }: ResultsGridProps) {
   const [open, setOpen] = useState<{ column: string; value: Cell; cut: boolean }>();
   const cut = useMemo(() => new Set(truncated.map(([r, c]) => `${r}:${c}`)), [truncated]);
 
@@ -36,6 +40,16 @@ export function ResultsGrid({ columns, rows, truncated, sort, onSort }: ResultsG
         <table className="w-full border-collapse text-left font-mono text-xs">
           <thead className="sticky top-0 bg-muted">
             <tr>
+              {selection ? (
+                <th scope="col" className="w-8 border-b border-border px-2 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Select every row on this page"
+                    checked={rows.length > 0 && selection.selected.size === rows.length}
+                    onChange={selection.onToggleAll}
+                  />
+                </th>
+              ) : null}
               {columns.map((column) => (
                 <th key={column} scope="col" className="border-b border-border px-3 py-2 font-semibold whitespace-nowrap">
                   {onSort ? (
@@ -59,13 +73,23 @@ export function ResultsGrid({ columns, rows, truncated, sort, onSort }: ResultsG
           <tbody>
             {rows.map((row, r) => (
               // Rows have no stable id of their own; a page is replaced whole.
-              <tr key={r} className="odd:bg-surface even:bg-background">
+              <tr key={r} className={cn("odd:bg-surface even:bg-background", selection?.selected.has(r) && "bg-signal-soft odd:bg-signal-soft even:bg-signal-soft")}>
+                {selection ? (
+                  <td className="border-b border-border px-2 py-1.5 align-top">
+                    <input type="checkbox" aria-label={`Select row ${String(r + 1)}`} checked={selection.selected.has(r)} onChange={() => selection.onToggle(r)} />
+                  </td>
+                ) : null}
                 {row.map((value, c) => {
                   const text = cellText(value);
                   const isCut = cut.has(`${r}:${c}`);
                   const long = isCut || text.length > CELL_PREVIEW_CHARS;
                   return (
-                    <td key={c} className="max-w-xs border-b border-border px-3 py-1.5 align-top">
+                    <td
+                      key={c}
+                      className={cn("max-w-xs border-b border-border px-3 py-1.5 align-top", onEditCell && "cursor-cell")}
+                      onDoubleClick={onEditCell ? () => onEditCell(r, c) : undefined}
+                      title={onEditCell ? "Double-click to edit" : undefined}
+                    >
                       {long ? (
                         <button
                           type="button"

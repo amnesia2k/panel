@@ -84,6 +84,9 @@ const (
 	MethodDatabasesAccessDrop    = "databases.accessDrop"
 	MethodDatabasesSqliteQuery   = "databases.sqliteQuery"
 	MethodAuditRecord            = "audit.record"
+	MethodDatabasesDumpStart     = "databases.dumpStart"
+	MethodDatabasesDumpRead      = "databases.dumpRead"
+	MethodDatabasesDumpDelete    = "databases.dumpDelete"
 )
 
 // Role is the minimum role needed to call a method.
@@ -185,4 +188,7 @@ var Methods = map[string]MethodMeta{
 	MethodDatabasesAccessDrop:    {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodDatabasesSqliteQuery:   {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAuditRecord:            {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDatabasesDumpStart:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodDatabasesDumpRead:      {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDatabasesDumpDelete:    {Role: RoleAdmin, Destructive: false, Setup: false},
 }

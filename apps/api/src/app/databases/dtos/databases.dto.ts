@@ -12,7 +12,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
+  registerDecorator,
+  type ValidationOptions,
 } from 'class-validator';
 import {
   MAX_STATEMENT_TIMEOUT_MS,
@@ -248,6 +251,15 @@ export class QueryDto {
   @IsOptional()
   @IsBoolean()
   allowWrites?: boolean;
+
+  /**
+   * The database's name, typed to confirm a destructive statement (DROP,
+   * TRUNCATE, DELETE or UPDATE without WHERE).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  confirm?: string;
 }
 
 /** POST /databases/connections/:id/explain */
@@ -436,4 +448,98 @@ export class DocQueryDto extends DocCollectionQueryDto {
   @IsOptional()
   @IsBoolean()
   allowWrites?: boolean;
+}
+
+/** A cell's value: text, a number, true/false, or null (SQL NULL). */
+function IsCellValue(options?: ValidationOptions) {
+  return (target: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isCellValue',
+      target: target.constructor,
+      propertyName,
+      options: {
+        message: `${propertyName} must be text, a number, true/false or null`,
+        ...options,
+      },
+      validator: {
+        validate: (value: unknown) =>
+          value === null ||
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value)) ||
+          (typeof value === 'string' && value.length <= MAX_SQL_CHARS),
+      },
+    });
+  };
+}
+
+/** One column and its value in a change. */
+export class CellValueDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  column!: string;
+
+  /** Named cellValue so the XSS pipe lets a column hold HTML (it is bound, never rendered as HTML). */
+  @ValidateIf((_, value) => value !== null)
+  @IsCellValue()
+  cellValue!: string | number | boolean | null;
+}
+
+/** One row's primary key, for a delete. */
+export class RowKeyDto {
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  key!: CellValueDto[];
+}
+
+/** POST /databases/connections/:id/changes[/preview] (Phase 7.3). */
+export class ChangeDto extends TableQueryDto {
+  @IsIn(['row.update', 'row.insert', 'row.delete'])
+  kind!: 'row.update' | 'row.insert' | 'row.delete';
+
+  /** row.update: the row's whole primary key. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  key?: CellValueDto[];
+
+  /** row.update and row.insert: the new values. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  set?: CellValueDto[];
+
+  /** row.delete: the rows, each by its primary key. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => RowKeyDto)
+  rows?: RowKeyDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  confirm?: string;
+}
+
+/** POST /databases/connections/:id/dumps */
+export class DumpStartDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+}
+
+/** GET /databases/dumps/:dumpId */
+export class DumpIdParamDto {
+  @IsString()
+  @Matches(/^[a-f0-9]{32}$/)
+  dumpId!: string;
 }
