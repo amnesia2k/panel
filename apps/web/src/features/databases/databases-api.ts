@@ -1,0 +1,188 @@
+import { isAxiosError } from "axios";
+import { z } from "zod";
+import { api } from "@/lib/api/clients";
+import { apiErrorSchema } from "@/lib/api/contracts";
+import { ApiRequestError, requestData } from "@/lib/api/request";
+import {
+  accessPreviewSchema,
+  connectionSchema,
+  explainNodeSchema,
+  historySchema,
+  overviewSchema,
+  queryRunSchema,
+  rowsPageSchema,
+  savedQuerySchema,
+  tableInfoSchema,
+  testResultSchema,
+  treeSchema,
+  type AccessPreview,
+  type Connection,
+  type ConnectionInput,
+  type DatabasesOverview,
+  type DatabaseTree,
+  type ExplainNode,
+  type HistoryEntry,
+  type QueryRun,
+  type RowFilter,
+  type RowsPage,
+  type SavedQuery,
+  type TableInfo,
+  type TestResult,
+} from "./databases-contracts";
+
+const connectionPath = (id: string) => `/databases/connections/${encodeURIComponent(id)}`;
+
+/** Past the connection's own limit, so the database's timeout answers first, not the browser's. */
+const QUERY_GRACE_MS = 15_000;
+
+export function getDatabasesOverview(signal?: AbortSignal): Promise<DatabasesOverview> {
+  return requestData(api.get<unknown>("/databases", { signal }), overviewSchema);
+}
+
+export function getConnection(id: string, signal?: AbortSignal): Promise<Connection> {
+  return requestData(api.get<unknown>(connectionPath(id), { signal }), connectionSchema);
+}
+
+export function createConnection(input: ConnectionInput): Promise<Connection> {
+  return requestData(api.post<unknown>("/databases/connections", input), connectionSchema);
+}
+
+export function updateConnection(id: string, input: ConnectionInput): Promise<Connection> {
+  return requestData(api.put<unknown>(connectionPath(id), input), connectionSchema);
+}
+
+export async function deleteConnection(id: string): Promise<void> {
+  await requestData(api.delete<unknown>(connectionPath(id)), z.unknown());
+}
+
+export function testConnection(input: ConnectionInput): Promise<TestResult> {
+  return requestData(api.post<unknown>("/databases/connections/test", input, { timeout: 30_000 }), testResultSchema);
+}
+
+export function testSavedConnection(id: string): Promise<TestResult> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/test`, {}, { timeout: 30_000 }), testResultSchema);
+}
+
+export function openSqliteFile(path: string): Promise<Connection> {
+  return requestData(api.post<unknown>("/databases/sqlite", { path }), connectionSchema);
+}
+
+export function getAccessPreview(engine: string, mode: "read" | "write"): Promise<AccessPreview> {
+  return requestData(api.get<unknown>("/databases/access/preview", { params: { engine, mode } }), accessPreviewSchema);
+}
+
+export function createAccess(engine: string, mode: "read" | "write"): Promise<Connection> {
+  return requestData(api.post<unknown>("/databases/access", { engine, mode }, { timeout: 30_000 }), connectionSchema);
+}
+
+/** Removes the panel's own login from this server's engine (and its saved connection). */
+export async function dropAccess(engine: string, mode: "read" | "write"): Promise<void> {
+  await requestData(api.delete<unknown>("/databases/access", { params: { engine, mode }, timeout: 30_000 }), z.unknown());
+}
+
+export function getTree(id: string, database: string, signal?: AbortSignal): Promise<DatabaseTree> {
+  return requestData(
+    api.get<unknown>(`${connectionPath(id)}/tree`, { params: database ? { database } : {}, signal, timeout: 45_000 }),
+    treeSchema,
+  );
+}
+
+export function getTable(id: string, ref: { database: string; schema: string; table: string }, signal?: AbortSignal): Promise<TableInfo> {
+  return requestData(
+    api.get<unknown>(`${connectionPath(id)}/table`, {
+      params: { ...(ref.database ? { database: ref.database } : {}), schema: ref.schema, table: ref.table },
+      signal,
+      timeout: 45_000,
+    }),
+    tableInfoSchema,
+  );
+}
+
+export interface RowsRequest {
+  database: string;
+  schema: string;
+  table: string;
+  sort?: string;
+  dir: "asc" | "desc";
+  filters: RowFilter[];
+  cursor?: string;
+}
+
+export function getRows(id: string, request: RowsRequest, timeoutMs: number, signal?: AbortSignal): Promise<RowsPage> {
+  const { database, ...rest } = request;
+  return requestData(
+    api.post<unknown>(`${connectionPath(id)}/rows`, { ...rest, ...(database ? { database } : {}) }, { signal, timeout: timeoutMs + QUERY_GRACE_MS }),
+    rowsPageSchema,
+  );
+}
+
+export function runQuery(
+  id: string,
+  body: { database?: string; sql: string; queryId: string; allowWrites?: boolean },
+  timeoutMs: number,
+): Promise<QueryRun> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/query`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), queryRunSchema);
+}
+
+export function explainQuery(id: string, body: { database?: string; sql: string }, timeoutMs: number): Promise<ExplainNode[]> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/explain`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), z.array(explainNodeSchema));
+}
+
+export async function cancelQuery(id: string, queryId: string): Promise<void> {
+  await requestData(api.post<unknown>(`${connectionPath(id)}/queries/${encodeURIComponent(queryId)}/cancel`, {}), z.unknown());
+}
+
+export function getHistory(id: string, signal?: AbortSignal): Promise<HistoryEntry[]> {
+  return requestData(api.get<unknown>(`${connectionPath(id)}/history`, { signal }), historySchema);
+}
+
+export function getSavedQueries(id: string, signal?: AbortSignal): Promise<SavedQuery[]> {
+  return requestData(api.get<unknown>(`${connectionPath(id)}/saved-queries`, { signal }), z.array(savedQuerySchema));
+}
+
+export function saveQuery(id: string, name: string, statement: string): Promise<SavedQuery> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/saved-queries`, { name, statement }), savedQuerySchema);
+}
+
+export async function deleteSavedQuery(id: string, savedId: string): Promise<void> {
+  await requestData(api.delete<unknown>(`${connectionPath(id)}/saved-queries/${encodeURIComponent(savedId)}`), z.unknown());
+}
+
+export interface ExportRequest {
+  format: "csv" | "json";
+  database?: string;
+  sql?: string;
+  schema?: string;
+  table?: string;
+}
+
+/** Downloads a statement's result or a table; the file name comes from the API. */
+export async function exportResult(id: string, request: ExportRequest, timeoutMs: number): Promise<void> {
+  try {
+    const response = await api.post<Blob>(`${connectionPath(id)}/export`, request, {
+      responseType: "blob",
+      // An export reads up to 100 MB; give it the limit plus time to send.
+      timeout: timeoutMs + 5 * 60_000,
+    });
+    const disposition = String(response.headers["content-disposition"] ?? "");
+    const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `export.${request.format}`;
+    const url = URL.createObjectURL(response.data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (error: unknown) {
+    // An error comes back as a Blob too: read its envelope for the message.
+    if (isAxiosError(error) && error.response?.data instanceof Blob) {
+      try {
+        const body = apiErrorSchema.safeParse(JSON.parse(await error.response.data.text()));
+        if (body.success) throw new ApiRequestError(error.response.status, body.data.message, body.data);
+      } catch (inner: unknown) {
+        if (inner instanceof ApiRequestError) throw inner;
+      }
+      throw new ApiRequestError(error.response.status, "The export failed. Try again.");
+    }
+    throw new ApiRequestError(0, "The export failed. Check your connection.");
+  }
+}
