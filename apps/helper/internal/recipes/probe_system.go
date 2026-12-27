@@ -58,7 +58,7 @@ func (p SystemProber) Upgradable(ctx context.Context) ([]string, time.Duration, 
 	if pkgs, ok := cachedUpgradable(stamp); ok {
 		return slices.Clone(pkgs), p.listsAge(), nil
 	}
-	out, err := p.run(ctx, aptGet, "-s", "-q", "upgrade")
+	out, err := p.run(ctx, aptGet, "-s", "-q", "-o", neverPhased, "upgrade")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -557,6 +557,13 @@ var databaseQueries = map[string]map[string]string{
 		"database": "SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '%s'",
 		"user":     "SELECT 1 FROM mysql.user WHERE User = '%s' AND Host = 'localhost'",
 	},
+	"mysql": {
+		"database": "SELECT 1 FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '%s'",
+		"user":     "SELECT 1 FROM mysql.user WHERE User = '%s' AND Host = 'localhost'",
+	},
+	// Redis and Valkey: an ACL account; the reply is empty when there's none.
+	"redis":  {"user": "ACL GETUSER %s"},
+	"valkey": {"user": "ACL GETUSER %s"},
 }
 
 // DatabaseHas runs one read-only query: psql as the postgres account
@@ -569,15 +576,38 @@ func (p SystemProber) DatabaseHas(ctx context.Context, engine, kind, name string
 	sql := fmt.Sprintf(q, name)
 	var out []byte
 	var err error
-	if engine == "postgres" {
+	switch engine {
+	case "postgres":
 		out, err = p.run(ctx, runuserBin, "-u", "postgres", "--", psqlBin, "-XtAq", "-c", sql)
-	} else {
+	case "mysql":
+		out, err = p.run(ctx, mysqlBin, "-NB", "-e", sql)
+	case "redis", "valkey":
+		return p.redisHasUser(ctx, engine, name)
+	default:
 		out, err = p.run(ctx, mariadbBin, "-NB", "-e", sql)
 	}
 	if err != nil {
 		return false, err
 	}
 	return strings.TrimSpace(string(out)) == "1", nil
+}
+
+// redisHasUser asks the local Redis or Valkey for an account, as the
+// default user: the recipes only add accounts to a server whose default
+// account needs no password, the package's own setting.
+func (p SystemProber) redisHasUser(ctx context.Context, engine, name string) (bool, error) {
+	out, err := p.run(ctx, redisCli(engine), "-h", "127.0.0.1", "-p", "6379", "--raw", "ACL", "GETUSER", name)
+	if err != nil {
+		return false, err
+	}
+	text := strings.TrimSpace(string(out))
+	if strings.HasPrefix(text, "NOAUTH") || strings.HasPrefix(text, "WRONGPASS") || strings.HasPrefix(text, "NOPERM") {
+		return false, fmt.Errorf("%s asks for a password, so the panel can't manage its accounts; add the account with %s yourself", engine, filepath.Base(redisCli(engine)))
+	}
+	if strings.HasPrefix(text, "ERR") {
+		return false, fmt.Errorf("%s: %s", engine, text)
+	}
+	return text != "", nil
 }
 
 // SSHConnectionsOnPort counts "Connection from A port B on C port N" lines,

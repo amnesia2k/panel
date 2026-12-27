@@ -88,11 +88,45 @@ const MYSQL_ERRNOS: Record<number, DatabaseErrorKind> = {
   3159: 'tls_required', // require_secure_transport
 };
 
+/** MongoDB server error codes. */
+const MONGO_CODES: Record<number, DatabaseErrorKind> = {
+  18: 'wrong_password', // AuthenticationFailed
+  50: 'timeout', // MaxTimeMSExpired
+  11601: 'cancelled', // Interrupted (killOp)
+};
+
 interface DriverError {
   code?: unknown;
   errno?: unknown;
   message?: unknown;
+  name?: unknown;
 }
+
+/** MongoDB's driver names every error class Mongo…Error. */
+function mongoKind(driver: DriverError, raw: string): DatabaseErrorKind | null {
+  const name = typeof driver.name === 'string' ? driver.name : '';
+  if (!name.startsWith('Mongo')) return null;
+  if (typeof driver.code === 'number') {
+    const kind = MONGO_CODES[driver.code];
+    if (kind) return kind;
+  }
+  if (/certificate|self[- ]signed/i.test(raw)) return 'tls_unverified';
+  if (
+    /^Mongo(ServerSelection|Network|NetworkTimeout|TopologyClosed)Error$/.test(
+      name,
+    )
+  ) {
+    return 'unreachable';
+  }
+  return null;
+}
+
+/**
+ * Redis and Valkey answer a failed login with these, whatever the client:
+ * the reply code at the start, or the wording anywhere in a wrapped message.
+ */
+const REDIS_AUTH =
+  /(?:^(?:WRONGPASS|NOAUTH)\b)|(?:invalid (?:username-password pair|password))/i;
 
 function asDriverError(error: unknown): DriverError {
   return typeof error === 'object' && error !== null ? error : {};
@@ -132,6 +166,12 @@ export function toDatabaseError(
   const raw = typeof driver.message === 'string' ? driver.message : '';
   const message = scrubSecrets(raw, secrets);
 
+  const mongo = mongoKind(driver, raw);
+  if (mongo) return new DatabaseError(mongo, FALLBACK[mongo]);
+  if (REDIS_AUTH.test(raw)) {
+    return new DatabaseError('wrong_password', FALLBACK.wrong_password);
+  }
+
   const pgKind = PG_CODES[code];
   if (pgKind === 'timeout' && /cancel.*user request/i.test(raw)) {
     return new DatabaseError('cancelled', FALLBACK.cancelled);
@@ -147,7 +187,9 @@ export function toDatabaseError(
 
   if (
     UNREACHABLE_CODES.has(code) ||
-    /connection terminated|timeout expired|connect ETIMEDOUT/i.test(raw)
+    /connection terminated|timeout expired|connect ETIMEDOUT|^Connection is closed|max retries per request/i.test(
+      raw,
+    )
   ) {
     return new DatabaseError('unreachable', FALLBACK.unreachable);
   }

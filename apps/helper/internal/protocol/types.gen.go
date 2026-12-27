@@ -569,6 +569,13 @@ type DatabaseAccessMode string
 const DatabaseAccessModeRead DatabaseAccessMode = "read"
 const DatabaseAccessModeWrite DatabaseAccessMode = "write"
 
+type DatabaseDumpEngine string
+
+const DatabaseDumpEngineMariadb DatabaseDumpEngine = "mariadb"
+const DatabaseDumpEngineMysql DatabaseDumpEngine = "mysql"
+const DatabaseDumpEnginePostgresql DatabaseDumpEngine = "postgresql"
+const DatabaseDumpEngineSqlite DatabaseDumpEngine = "sqlite"
+
 type DatabaseEngine string
 
 const DatabaseEngineCassandra DatabaseEngine = "cassandra"
@@ -645,6 +652,53 @@ type DatabasesAccessPreviewResult struct {
 type DatabasesDiscoverResult struct {
 	// Databases corresponds to the JSON schema field "databases".
 	Databases []DiscoveredDatabase `json:"databases"`
+}
+
+type DatabasesDumpDeleteParams struct {
+	// DumpID corresponds to the JSON schema field "dumpId".
+	DumpID string `json:"dumpId"`
+}
+
+type DatabasesDumpReadParams struct {
+	// DumpID corresponds to the JSON schema field "dumpId".
+	DumpID string `json:"dumpId"`
+
+	// Bytes of the gzip file already read.
+	Offset int `json:"offset"`
+}
+
+type DatabasesDumpReadResult struct {
+	// The next part of the gzip file, base64, at most 512 KiB before encoding. Empty
+	// while the dump is still being written.
+	Data string `json:"data"`
+
+	// The dump finished and everything was read; the helper has deleted its copy.
+	Done bool `json:"done"`
+
+	// Why the dump failed, or empty.
+	Error string `json:"error"`
+
+	// Bytes written so far.
+	Size int `json:"size"`
+}
+
+type DatabasesDumpStartParams struct {
+	// The database to dump (PostgreSQL, MySQL/MariaDB). It must exist on this server.
+	Database *string `json:"database,omitempty"`
+
+	// Engine corresponds to the JSON schema field "engine".
+	Engine DatabaseDumpEngine `json:"engine"`
+
+	// The SQLite file, one databases.discover found.
+	Path *string `json:"path,omitempty"`
+}
+
+type DatabasesDumpStartResult struct {
+	// DumpID corresponds to the JSON schema field "dumpId".
+	DumpID string `json:"dumpId"`
+
+	// A name for the download, such as shop-2026-12-27-10-30-00.sql.gz.
+	Filename string `json:"filename"`
 }
 
 type DatabasesSqliteQueryParams struct {

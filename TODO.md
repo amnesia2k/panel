@@ -477,44 +477,51 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] ENDPOINTS, ARCHITECTURE updated as each piece ships
 
 ### 7.2 NoSQL (v0.10.0)
-- [ ] Redis/Valkey adapter and key-value screens:
+- [x] Redis/Valkey adapter and key-value screens:
   - databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`)
   - each type shown its own way (string, hash, list, set, sorted set, stream, RedisJSON), with its TTL and memory size
   - command console checked against `COMMAND INFO`, so read-only connections refuse commands flagged `write`
-- [ ] MongoDB adapter (`mongodb` without native add-ons) and document screens:
+- [x] MongoDB adapter (`mongodb` without native add-ons) and document screens:
   - databases → collections with counts and indexes
   - documents paged as JSON or a table of the top fields, with a filter, sort and projection
   - `find` and `aggregate` in the editor; `$out`/`$merge` refused on read-only connections
-- [ ] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
-- [ ] Recipe `mongodb`: MongoDB's apt repository, key built in, 127.0.0.1 only, authorization on, admin password shown once, refused with the reason where MongoDB publishes no packages (check Debian 13 and arm64)
-- [ ] Recipe `mongodb-database`: a database and a `readWrite` account for one app; the connection string is shown once; undo leaves both in place
-- [ ] Recipe `valkey` (distribution package where one exists, otherwise refused and the container route offered); recipe `redis-user` (an ACL user per app, for Redis and Valkey)
-- [ ] Recipes `mysql` (Ubuntu's package; MySQL's apt repository on Debian), `memcached`, `sqlite` (the command-line tool)
-- [ ] Catalog entries under Software › Databases and a guide for every recipe and screen
+  - `mongodb+srv://` is refused (it needs DNS SRV lookups past the network guard): paste the standard `mongodb://host1,host2/` form. The connection goes straight to the checked address, so a replica set member that is a secondary answers reads (`primaryPreferred`)
+- [x] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+- [x] Helper access accounts for Redis/Valkey (ACL user, `ACL SAVE` or `CONFIG REWRITE`) and MongoDB (`readAnyDatabase`/`readWriteAnyDatabase`), through `redis-cli`/`mongosh` on the loopback port; refused with the reason when the server needs a password (the panel never reads a database's password files)
+  - A MongoDB with authorization on (as the `mongodb` recipe installs it) always needs a password, so access there is refused today; the recipe could create the panel's account at install time
+- [x] Integration tests against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 in the CI `database-engines` job (`nosql.integration.spec.ts`)
+- [x] Recipe `mongodb`: MongoDB 9.0 from MongoDB's apt repository (key `server-9.asc` built in), 127.0.0.1 only, logins required (a systemd drop-in adds `--auth --bind_ip 127.0.0.1`; `/etc/mongod.conf` stays the package's), an admin account the person names and sets a password for. Refused with the reason where MongoDB publishes no `mongodb-org-server`: published for Ubuntu 22.04/24.04 on amd64 and arm64, Debian 12/13 on amd64 only (checked December 2026). An existing MongoDB set up without the panel is left alone
+- [x] Recipe `mongodb-database`: an account with `readWrite` on one database, made by logging in as the admin (whose password is asked for and not kept); an existing account is left as it is; undo leaves it in place. The password is typed by the person, like `postgres-database`, not generated and shown once
+- [x] Recipe `valkey` (Debian 13 and Ubuntu 24.04 and later; refused on Debian 12 and Ubuntu 22.04, and next to Redis, which uses the same port); recipe `redis-user` (an ACL account per app for Redis or Valkey: password sent as its SHA-256, no admin or dangerous commands, optionally only keys starting with `<name>:`, saved with `CONFIG REWRITE` or `ACL SAVE`; undo deletes it)
+- [x] Recipes `mysql` (Ubuntu's package; refused on Debian, which packages MariaDB instead, rather than MySQL's apt repository, whose setup package asks questions nobody can answer), `mysql-database`, `memcached` (127.0.0.1, memory size through a systemd drop-in), `sqlite` (the command-line tool). New step kinds: `guard.packaged`, `service.reconfigure` (daemon-reload then restart), `mongodb.admin`, `mongodb.database`, `redis.user`, `mysql.database`
+- [x] Catalog entries under Software › Databases and a guide for every recipe and screen
 
 ### 7.3 Editing (v0.10.0)
 - [ ] Structured edits built on the server as parameterized statements:
   - relational: edit a cell, insert a row, delete rows
   - document: edit (validated JSON), insert, delete
   - key-value: set a value or TTL, rename, delete, add fields or members
-- [ ] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
-- [ ] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
-- [ ] Destructive statements need the database's name typed to confirm:
+  - In progress: relational is done (PostgreSQL, MySQL/MariaDB, SQLite; tables with a primary key only, up to 500 rows per delete). The `document.*` and `key.*` change kinds are reserved in `engines/data-change.ts` for 7.2's adapters to implement with `previewChange`/`applyChange`
+- [x] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
+- [x] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
+- [x] Destructive statements need the database's name typed to confirm:
   - `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE` or `UPDATE` without a `WHERE`
   - `FLUSHDB` and `FLUSHALL`
   - dropping a collection, index or database
   - deleting by time range
 
   A per-adapter tokenizer flags them; it is a confirmation step, while read-only mode is the security boundary
-- [ ] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
-- [ ] Query history (per account, values left out) and saved queries
+  - SQL is checked in the query editor and on the server; the Redis and MongoDB classifiers exist in `domain/destructive.ts` for 7.2's adapters to call. Deleting by time range waits for those adapters
+- [x] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
+- [x] Query history (per account, values left out) and saved queries
 - [ ] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
   - `pg_dump`
   - `mysqldump`/`mariadb-dump`
   - `mongodump --archive`
   - `redis-cli --rdb`
   - `sqlite3 .backup` as the file's owner
-- [ ] Guides: what a change can't undo, taking a dump before a big change, transactions
+  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB and SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner). MongoDB and Redis join with 7.2's adapters. Not yet tried on a real server
+- [x] Guides: what a change can't undo, taking a dump before a big change, transactions
 
 ### 7.4 Health and admin (v0.11.0)
 - [x] Overview tab (PostgreSQL, MySQL/MariaDB, SQLite):
@@ -525,11 +532,10 @@ This covers this server's databases and any reached by a connection string. It c
   - replication state
 - [ ] Overview for Redis (memory and evictions) and MongoDB (opcounters): with their 7.2 adapters, which implement the optional `overview` method (`engines/health.ts` lists what each returns)
 - [ ] A newer minor version available, for engines the panel installed: not built yet, it needs a cheap source of release versions
-- [x] Activity tab: running queries with their age, end one (confirmed, re-auth, logged to the journal); slow queries from `pg_stat_statements` if installed, or `performance_schema`; refreshes every 5 s
-  - Changed from the plan: ending a query is logged to the journal; the audit log entry comes with 7.3's `audit.record`
+- [x] Activity tab: running queries with their age, end one (confirmed, re-auth, recorded in the audit log as `databases.queryEnd`); slow queries from `pg_stat_statements` if installed, or `performance_schema`; refreshes every 5 s
 - [ ] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
 - [x] Users tab: users and roles listed, read-only; creating a user or changing grants links to the `<engine>-database` recipes
-- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
+- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection (engines with health support; Redis, Valkey, MongoDB and Memcached join with theirs) (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
 - [x] Recipe `database-container`, for any engine and version from an official image:
   - the image is pinned by digest
   - a named volume

@@ -188,12 +188,43 @@ Shared data rules:
 > connects to the checked address with the name kept for TLS. Read-only is
 > the engine's own read-only transaction, never a parse of the SQL.
 >
+> Adapters come in three models on a shared `EngineBase`
+> (`engines/engine-models.ts`): `DatabaseEngine` (relational),
+> `KeyValueEngine` (Redis and Valkey through `ioredis`, Memcached through a
+> small text-protocol client) and `DocumentEngine` (MongoDB through the
+> `mongodb` driver, no optional native add-ons). The runner hands a
+> service the adapter for the model it asks for, so services and the web
+> page branch on the model, never on an engine name. Read-only there is
+> the server's own word too: Redis's `COMMAND INFO` flags (cached per pool),
+> MongoDB's `find`/`aggregate`/`countDocuments` with writing stages refused.
+> Keys travel as base64 (they are bytes); documents as Extended JSON text.
+> The helper's `databases.accessCreate` makes the panel's own Redis/Valkey
+> ACL user or MongoDB user through `redis-cli`/`mongosh` on the loopback
+> port, and refuses when the server needs a password rather than read a
+> database's password files.
+>
+> Changing data (7.3) never takes SQL from the browser for row edits: the
+> browser sends a `DataChange` (`engines/data-change.ts`) naming the row by
+> its whole primary key, and `domain/row-change.ts` builds the parameterized
+> statement against a fresh read of the table. It runs in a transaction with
+> `maxRowsAffected`, so a change that would touch more rows than expected
+> rolls back (`guardRows`). `domain/destructive.ts` tokenizes SQL (and Redis
+> and MongoDB commands, for 7.2's adapters) to ask for the database's name
+> before `DROP`, `TRUNCATE` or an unfiltered `DELETE`/`UPDATE`; that is a
+> confirmation step, while read-only connections stay the boundary. The
+> API checks access first and records each change in the helper's audit log
+> afterwards (`database-audit.service.ts`, helper `audit.record`). Dumps run
+> in the helper as the engine's or file's owner, gzip to a 0600 file, and
+> the API streams it to the browser in chunks while it is written
+> (`database-dumps.service.ts`), since helper calls don't stream.
 > Health and admin (7.4) are optional adapter methods: `overview`,
 > `activity`, `endQuery` and `users` (`engines/*.health.ts`, types in
 > `engines/health.ts`), served by `database-health.service.ts`. Overview is
 > for viewers; activity and users for admins; ending a query needs a fresh
 > password whatever the connection's mode, because it stops someone else's
-> work. Every statement runs read-only with a 10 s limit. The alert checker
+> work, and is recorded in the audit log (`databases.queryEnd`). Health
+> methods are relational-only for now; other models report no health tabs.
+> Every statement runs read-only with a 10 s limit. The alert checker
 > reaches the databases through the `DATABASE_PROBE` token
 > (`alerts/providers/database-probe.interface.ts`), which the databases
 > module fills with `SavedDatabaseProbe`, so alerts depend on an interface,

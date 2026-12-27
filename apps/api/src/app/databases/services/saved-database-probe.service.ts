@@ -6,6 +6,7 @@ import {
   DATABASES_REPOSITORY,
   type DatabasesRepository,
 } from '../repositories/databases.repository';
+import { healthCapabilities } from './database-health.service';
 import { DatabaseRunnerService } from './database-runner.service';
 
 /**
@@ -37,13 +38,13 @@ export class SavedDatabaseProbe implements DatabaseProbe {
   list(): { id: string; name: string }[] {
     return this.repo
       .listConnections(LOCAL_SERVER_ID)
-      .filter((c) => c.engine !== 'sqlite')
+      .filter((c) => this.watched(c.engine))
       .map((c) => ({ id: c.id, name: c.name }));
   }
 
   async isUp(id: string, timeoutMs: number): Promise<boolean> {
     const connection = this.repo.findConnection(id);
-    if (!connection || connection.engine === 'sqlite') return false;
+    if (!connection || !this.watched(connection.engine)) return false;
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), timeoutMs);
@@ -62,5 +63,17 @@ export class SavedDatabaseProbe implements DatabaseProbe {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * Engines with health support (relational, network): Redis, Valkey,
+   * MongoDB and Memcached join when their adapters gain the health methods.
+   */
+  private watched(engine: string): boolean {
+    if (engine === 'sqlite') return false;
+    const adapter = this.runner
+      .allEngines()
+      .find((candidate) => candidate.id === engine);
+    return adapter !== undefined && healthCapabilities(adapter).overview;
   }
 }

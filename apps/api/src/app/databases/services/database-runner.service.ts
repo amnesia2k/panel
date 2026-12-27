@@ -24,13 +24,23 @@ import {
   resolveDatabaseHost,
   type Lookup,
 } from '../domain/network-guard';
+import { MongoQueryError } from '../domain/mongo-query';
 import { RowsQueryError } from '../domain/rows-query';
+import { ChangeGuardError, ChangeRefusedError } from '../engines/data-change';
 import {
   DATABASE_ENGINES,
   type CallContext,
   type ConnectionTarget,
   type DatabaseEngine,
 } from '../engines/database-engine';
+import type { DocumentEngine } from '../engines/document-engine';
+import {
+  isDocument,
+  isKeyValue,
+  isRelational,
+  type AnyEngine,
+} from '../engines/engine-models';
+import type { KeyValueEngine } from '../engines/key-value-engine';
 import { DatabasePoolsService } from './database-pools.service';
 import {
   DatabaseSecretsService,
@@ -43,13 +53,15 @@ export const DNS_LOOKUP = Symbol('DNS_LOOKUP');
 /** A Unix socket a database listens on; nowhere else on the disk. */
 const SOCKET_PATH = /^\/(?:run|var\/run|tmp)\/[A-Za-z0-9._/-]+$/;
 
-export interface RunScope {
-  engine: DatabaseEngine;
+export interface ModelScope<E extends AnyEngine> {
+  engine: E;
   pool: unknown;
   ctx: CallContext;
   /** The database the request works in (asked for, or the connection's own). */
   database: string;
 }
+
+export type RunScope = ModelScope<DatabaseEngine>;
 
 /**
  * Everything between a saved connection and a running query: the network
@@ -58,10 +70,10 @@ export interface RunScope {
  */
 @Injectable()
 export class DatabaseRunnerService {
-  private readonly engines: Map<string, DatabaseEngine>;
+  private readonly engines: Map<string, AnyEngine>;
 
   constructor(
-    @Inject(DATABASE_ENGINES) engines: DatabaseEngine[],
+    @Inject(DATABASE_ENGINES) engines: AnyEngine[],
     @Inject(DNS_LOOKUP) private readonly lookup: Lookup,
     @Inject(HELPER_RPC) private readonly helper: HelperRpc,
     private readonly secrets: DatabaseSecretsService,
@@ -70,7 +82,8 @@ export class DatabaseRunnerService {
     this.engines = new Map(engines.map((engine) => [engine.id, engine]));
   }
 
-  engine(id: string): DatabaseEngine {
+  /** The adapter for an engine, whatever its data model. */
+  anyEngine(id: string): AnyEngine {
     const engine = this.engines.get(id);
     if (!engine)
       throw new BadRequestException(
@@ -79,7 +92,37 @@ export class DatabaseRunnerService {
     return engine;
   }
 
-  allEngines(): DatabaseEngine[] {
+  /** A relational (SQL) adapter; other models have their own pages. */
+  engine(id: string): DatabaseEngine {
+    const engine = this.anyEngine(id);
+    if (!isRelational(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
+  keyValueEngine(id: string): KeyValueEngine {
+    const engine = this.anyEngine(id);
+    if (!isKeyValue(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
+  documentEngine(id: string): DocumentEngine {
+    const engine = this.anyEngine(id);
+    if (!isDocument(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
+  private wrongModel(engine: AnyEngine): BadRequestException {
+    const what: Record<AnyEngine['model'], string> = {
+      relational: 'a SQL database',
+      'key-value': 'a key-value store',
+      document: 'a document database',
+    };
+    return new BadRequestException(
+      `${engine.label} is ${what[engine.model]}; open it from its own page.`,
+    );
+  }
+
+  allEngines(): AnyEngine[] {
     return [...this.engines.values()];
   }
 
@@ -128,6 +171,7 @@ export class DatabaseRunnerService {
       tlsMode: connection.tlsMode,
       caCert: connection.caCert,
       sqlitePath: connection.sqlitePath,
+      authSource: connection.authSource,
     };
     if (connection.engine === 'sqlite' || connection.socket !== '') return base;
     // Resolved on every open, and the checked address is what the driver
@@ -145,13 +189,74 @@ export class DatabaseRunnerService {
    * Runs `work` with a pool for this connection and database. Every error
    * leaves as an HTTP error with the password scrubbed from its message.
    */
-  async run<T>(
+  run<T>(
     session: RequestSession,
     connection: SavedConnection,
     requestedDatabase: string | undefined,
     work: (scope: RunScope) => Promise<T>,
   ): Promise<T> {
-    const engine = this.engine(connection.engine);
+    return this.runWith(
+      this.engine(connection.engine),
+      session,
+      connection,
+      requestedDatabase,
+      work,
+    );
+  }
+
+  /** run, for a key-value connection (the database is its number, as text). */
+  runKeyValue<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    requestedDatabase: string | undefined,
+    work: (scope: ModelScope<KeyValueEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.keyValueEngine(connection.engine),
+      session,
+      connection,
+      requestedDatabase,
+      work,
+    );
+  }
+
+  runDocument<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    requestedDatabase: string | undefined,
+    work: (scope: ModelScope<DocumentEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.documentEngine(connection.engine),
+      session,
+      connection,
+      requestedDatabase,
+      work,
+    );
+  }
+
+  /** run, for what every model has (Test connection's version check). */
+  runAny<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    work: (scope: ModelScope<AnyEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.anyEngine(connection.engine),
+      session,
+      connection,
+      undefined,
+      work,
+    );
+  }
+
+  private async runWith<E extends AnyEngine, T>(
+    engine: E,
+    session: RequestSession,
+    connection: SavedConnection,
+    requestedDatabase: string | undefined,
+    work: (scope: ModelScope<E>) => Promise<T>,
+  ): Promise<T> {
     const database = requestedDatabase || connection.database;
     const key = engine.capabilities.poolPerDatabase
       ? `${connection.id}:${connection.updatedAt}:${database}`
@@ -191,9 +296,9 @@ export class DatabaseRunnerService {
   async runUnsaved<T>(
     session: RequestSession,
     connection: SavedConnection,
-    work: (scope: RunScope) => Promise<T>,
+    work: (scope: ModelScope<AnyEngine>) => Promise<T>,
   ): Promise<T> {
-    const engine = this.engine(connection.engine);
+    const engine = this.anyEngine(connection.engine);
     let password = '';
     let pool: unknown;
     try {
@@ -221,8 +326,20 @@ export class DatabaseRunnerService {
         new DatabaseError('network_refused', error.message),
       );
     }
-    if (error instanceof RowsQueryError)
+    if (error instanceof RowsQueryError || error instanceof MongoQueryError)
       return new BadRequestException(error.message);
+    if (error instanceof ChangeRefusedError) {
+      return new HttpException(
+        { message: error.message, code: ErrorCodes.DATABASE_CHANGE_REFUSED },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (error instanceof ChangeGuardError) {
+      return new HttpException(
+        { message: error.message, code: ErrorCodes.DATABASE_CHANGE_GUARD },
+        HttpStatus.CONFLICT,
+      );
+    }
     if (error instanceof SecretsKeyError)
       return new InternalServerErrorException(error.message);
     return databaseHttpException(toDatabaseError(error, secrets));

@@ -34,6 +34,16 @@ const MARIADB: Engine = {
   backup: (user, db) => `mariadb-dump -u ${user} -p ${db} > ${db}-$(date +%F).sql`,
 };
 
+const MYSQL: Engine = {
+  name: "MySQL",
+  port: 3306,
+  scheme: "mysql",
+  connect: (user, db) => `mysql -u ${user} -p ${db}`,
+  admin: "sudo mysql",
+  resetPassword: (user) => `sudo mysql -e "ALTER USER '${user}'@'localhost' IDENTIFIED BY 'new password here'"`,
+  backup: (user, db) => `mysqldump -u ${user} -p --no-tablespaces ${db} > ${db}-$(date +%F).sql`,
+};
+
 function ServerGuide({ engine, next, versions }: { engine: Engine; next: string; versions?: boolean }) {
   return (
     <HelpGuide title={"Need help? What you get, and what to do next"}>
@@ -53,7 +63,7 @@ function ServerGuide({ engine, next, versions }: { engine: Engine; next: string;
         <Step title={`Next, make a database and an account for each app with the “${next}” recipe. Don't let apps use the admin account.`} />
         <Step title="To look inside as the database admin, from an SSH session on the server:">
           <Command text={engine.admin} />
-          <Note>Type <code>\q</code> (PostgreSQL) or <code>exit</code> (MariaDB) to leave.</Note>
+          <Note>Type <code>\q</code> (PostgreSQL) or <code>exit</code> (MariaDB, MySQL) to leave.</Note>
         </Step>
       </Steps>
       <Warning>
@@ -70,6 +80,10 @@ export function PostgresqlGuide() {
 
 export function MariadbGuide() {
   return <ServerGuide engine={MARIADB} next="MariaDB database" />;
+}
+
+export function MysqlGuide() {
+  return <ServerGuide engine={MYSQL} next="MySQL database" />;
 }
 
 function DatabaseGuide({ engine, host, me, values }: GuideContext & { engine: Engine }) {
@@ -127,6 +141,10 @@ export function PostgresDatabaseGuide(context: GuideContext) {
 
 export function MariadbDatabaseGuide(context: GuideContext) {
   return <DatabaseGuide engine={MARIADB} {...context} />;
+}
+
+export function MysqlDatabaseGuide(context: GuideContext) {
+  return <DatabaseGuide engine={MYSQL} {...context} />;
 }
 
 export function RedisGuide() {

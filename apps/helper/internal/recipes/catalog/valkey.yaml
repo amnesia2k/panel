@@ -1,0 +1,13 @@
+id: valkey
+title: Valkey
+description: The distribution's Valkey server, the open-source fork of Redis that apps use the same way, for caches and queues. It only listens on this server (the package's default).
+group: software
+steps:
+  - kind: guard.packaged
+    packages: [valkey-server]
+  # Both listen on port 6379, so only one of them can run.
+  - kind: apt.install
+    packages: [valkey-server]
+    conflicts: [redis-server]
+  - kind: service.enable
+    unit: valkey-server.service

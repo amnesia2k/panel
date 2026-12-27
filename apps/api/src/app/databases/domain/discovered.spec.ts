@@ -66,13 +66,32 @@ describe('matchingConnections', () => {
     ).toHaveLength(1);
   });
 
+  it('treats Redis and Valkey as one family', () => {
+    expect(
+      matchingConnections(found({ engine: 'valkey', port: 6379, socket: '' }), [
+        saved({ engine: 'redis', host: '127.0.0.1', port: 6379 }),
+      ]),
+    ).toHaveLength(1);
+  });
+
   it('says what the page may offer', () => {
-    const view = toDiscoveredView(
+    const redis = toDiscoveredView(
       found({ engine: 'redis', port: 6379, socket: '' }),
       [],
     );
-    expect(view.supported).toBe(false);
-    expect(view.canCreateAccess).toBe(false);
+    expect(redis.supported).toBe(true);
+    expect(redis.canCreateAccess).toBe(true);
+    const memcached = toDiscoveredView(
+      found({ engine: 'memcached', port: 11211, socket: '' }),
+      [],
+    );
+    expect(memcached.supported).toBe(true);
+    expect(memcached.canCreateAccess).toBe(false);
+    const clickhouse = toDiscoveredView(
+      found({ engine: 'clickhouse', port: 8123, socket: '' }),
+      [],
+    );
+    expect(clickhouse.supported).toBe(false);
     expect(toDiscoveredView(found({}), []).canCreateAccess).toBe(true);
   });
 });

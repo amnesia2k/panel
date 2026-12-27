@@ -103,7 +103,7 @@ const (
 // IsDeferred reports undos that must run after every other undo of the
 // same rollback: a reload has to see the restored settings files.
 func (u Undo) IsDeferred() bool {
-	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoSSHSocketRestart
+	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoSSHSocketRestart || u.Kind == undoServiceReconfigure
 }
 
 // Commands, by absolute path: no PATH lookup for root.
@@ -138,6 +138,15 @@ const dpkgLockWait = 600
 // aptArgs are the options every apt-get call takes: wait for the lock
 // instead of failing at once, and keep the user's edited config files on
 // upgrades (confold) without asking, since nobody can answer a prompt.
+// neverPhased leaves out Ubuntu's phased updates (a new version rolled out
+// to a share of machines at a time) from both the upgrade and the check
+// after it. Which machines get a phased update depends on /etc/machine-id;
+// in a container without one apt decides afresh on every run, so the check
+// saw updates the upgrade had skipped and failed the job. Waiting for the
+// rollout to finish is also the safer choice on a production server. Debian's
+// apt has no phasing and ignores the option.
+const neverPhased = "APT::Get::Never-Include-Phased-Updates=true"
+
 func aptArgs(action string, extra ...string) []string {
 	args := []string{
 		aptGet, "-q", "-y",
@@ -202,7 +211,7 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		if err := a.updateLists(ctx, out); err != nil {
 			return undo, err
 		}
-		if err := a.Exec.Run(ctx, aptArgs("upgrade"), out); err != nil {
+		if err := a.Exec.Run(ctx, aptArgs("upgrade", "-o", neverPhased), out); err != nil {
 			return undo, err
 		}
 		if _, _, exists, _ := a.Probe.ReadFile(ctx, rebootRequired); exists {
@@ -234,7 +243,7 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return a.applyNode(ctx, c, out)
 	case StepPM2Install:
 		return a.applyPM2(ctx, c, out)
-	case StepPostgresDatabase, StepMariaDBDatabase:
+	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		return a.applyDatabase(ctx, c, out)
 	case StepSSHSocketRestart:
 		undo := Undo{Kind: undoSSHSocketRestart, Unit: c.Unit, Summary: "Restart ssh.socket with the restored settings"}
@@ -313,6 +322,9 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return undo, err
 	}
 	if undo, ok, err := a.applyTerminal(ctx, c, out); ok {
+		return undo, err
+	}
+	if undo, ok, err := a.applyDatabaseEngine(ctx, c, out); ok {
 		return undo, err
 	}
 	return Undo{}, fmt.Errorf("no executor for %q", c.Kind)
@@ -540,6 +552,9 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return err
 	}
 	if ok, err := a.revertMore(ctx, u, out); ok {
+		return err
+	}
+	if ok, err := a.revertDatabaseEngine(ctx, u, out); ok {
 		return err
 	}
 	if ok, err := a.revertTerminal(ctx, u, out); ok {

@@ -1,16 +1,20 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Download, Plus, Table2, X } from "lucide-react";
+import { Download, Plus, Table2, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
 import { Panel } from "@/components/ui/panel";
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
+import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
 import { exportResult, type RowsRequest } from "../databases-api";
-import { FILTER_OPS, type Connection, type FilterOp, type RowFilter, type TableInfo } from "../databases-contracts";
-import { formatEstimate, resultSummary } from "../databases-format";
+import { FILTER_OPS, type Cell, type ChangeRequest, type Connection, type FilterOp, type RowFilter, type TableInfo } from "../databases-contracts";
+import { cutColumnsByRow, formatEstimate, resultSummary, rowKeyFor, rowsChangedText } from "../databases-format";
+import { databasesKeys } from "../databases-keys";
 import { useRows, useTable, useTree } from "../databases-hooks";
+import { CellEditDialog, ChangeDialog, InsertRowDialog } from "./change-dialogs";
 import type { DatabaseSearch } from "./database-page";
 import { ResultsGrid } from "./results-grid";
 
@@ -147,8 +151,63 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
     ...(cursor ? { cursor } : {}),
   };
   const rows = useRows(connection.id, request, connection.statementTimeoutMs);
+  const session = useSession();
+  const queryClient = useQueryClient();
+  // Changing rows: admins, on a read-write connection, in a table (not a view).
+  const canEdit = session.data?.role === "admin" && !connection.readOnly && info.kind === "table";
+  const hasKey = info.primaryKey.length > 0;
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<{ row: number; column: number }>();
+  const [inserting, setInserting] = useState(false);
+  const [change, setChange] = useState<{ request: ChangeRequest; title: string }>();
+  const [notice, setNotice] = useState<string>();
+  const target = { ...(tableRef.database ? { database: tableRef.database } : {}), schema: tableRef.schema, table: tableRef.table };
+  const cutByRow = rows.data ? cutColumnsByRow(rows.data.truncated) : new Map<number, Set<number>>();
+  const keyOf = (r: number) => (rows.data ? rowKeyFor(rows.data.columns, rows.data.rows[r] ?? [], info.primaryKey, cutByRow.get(r)) : undefined);
 
-  const restart = () => setCursors([undefined]);
+  const startEdit = (row: number, column: number) => {
+    setNotice(undefined);
+    if (!keyOf(row)) {
+      setNotice("This row can't be picked out (its key is empty or too long to show). Change it from the Query tab.");
+      return;
+    }
+    if (cutByRow.get(row)?.has(column)) {
+      setNotice("This value is too long to edit here (cut at 64 KB on screen). Change it from the Query tab.");
+      return;
+    }
+    setEditing({ row, column });
+  };
+  const onEdited = (value: Cell) => {
+    if (!editing || !rows.data) return;
+    const key = keyOf(editing.row);
+    const column = rows.data.columns[editing.column];
+    setEditing(undefined);
+    if (!key || column === undefined) return;
+    setChange({ request: { kind: "row.update", ...target, key, set: [{ column, cellValue: value }] }, title: `Change ${column}` });
+  };
+  const deleteSelected = () => {
+    const keys = [...selected].map(keyOf);
+    if (keys.some((key) => key === undefined)) {
+      setNotice("One of the chosen rows can't be picked out by its key. Delete it from the Query tab.");
+      return;
+    }
+    const rowsToDelete = keys.flatMap((key) => (key ? [{ key }] : []));
+    setChange({
+      request: { kind: "row.delete", ...target, rows: rowsToDelete },
+      title: `Delete ${String(rowsToDelete.length)} ${rowsToDelete.length === 1 ? "row" : "rows"}`,
+    });
+  };
+  const onChanged = (count: number) => {
+    setChange(undefined);
+    setSelected(new Set());
+    setNotice(`Saved: ${rowsChangedText(count)}.`);
+    void queryClient.invalidateQueries({ queryKey: [...databasesKeys.connection(connection.id), "rows"] });
+  };
+
+  const restart = () => {
+    setCursors([undefined]);
+    setSelected(new Set());
+  };
   const onSort = (column: string) => {
     setSort((prev) => (prev?.column === column ? (prev.dir === "asc" ? { column, dir: "desc" } : undefined) : { column, dir: "asc" }));
     restart();
@@ -207,6 +266,18 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
           Filter
         </Button>
         <div className="ml-auto flex gap-1">
+          {canEdit ? (
+            <Button size="sm" variant="outline" onClick={() => setInserting(true)}>
+              <Plus aria-hidden className="h-3.5 w-3.5" />
+              New row
+            </Button>
+          ) : null}
+          {canEdit && selected.size > 0 ? (
+            <Button size="sm" variant="danger" onClick={deleteSelected}>
+              <Trash2 aria-hidden className="h-3.5 w-3.5" />
+              Delete {selected.size}
+            </Button>
+          ) : null}
           <Button size="sm" variant="ghost" disabled={exporting} onClick={() => void onExport("csv")}>
             <Download aria-hidden className="h-3.5 w-3.5" />
             CSV
@@ -237,18 +308,56 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
         </ul>
       ) : null}
       {exportError ? <InlineError>{exportError}</InlineError> : null}
+      {canEdit && !hasKey ? (
+        <p className="text-xs text-muted-foreground">
+          This table has no primary key, so its rows can&apos;t be picked out one by one here. Add rows, or change them from the Query tab with a WHERE.
+        </p>
+      ) : null}
+      {canEdit && hasKey ? <p className="text-xs text-muted-foreground">Double-click a cell to change it; tick rows to delete them.</p> : null}
+      {notice ? <p className="rounded-md bg-muted px-3 py-2 text-sm">{notice}</p> : null}
       {rows.isPending ? <LoadingState label="Reading rows…" /> : null}
       {rows.isError ? <ErrorState message={rows.error.message} /> : null}
       {rows.data ? (
         <>
-          <ResultsGrid columns={rows.data.columns} rows={rows.data.rows} truncated={rows.data.truncated} sort={sort} onSort={onSort} />
+          <ResultsGrid
+            columns={rows.data.columns}
+            rows={rows.data.rows}
+            truncated={rows.data.truncated}
+            sort={sort}
+            onSort={onSort}
+            selection={
+              canEdit && hasKey
+                ? {
+                    selected,
+                    onToggle: (r) =>
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(r)) next.delete(r);
+                        else next.add(r);
+                        return next;
+                      }),
+                    onToggleAll: () =>
+                      setSelected((prev) => (prev.size === rows.data.rows.length ? new Set() : new Set(rows.data.rows.map((_, i) => i)))),
+                  }
+                : undefined
+            }
+            onEditCell={canEdit && hasKey ? startEdit : undefined}
+          />
           <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>
               Page {cursors.length} · {resultSummary(rows.data)}
               {rows.isFetching ? " · loading…" : ""}
             </span>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={cursors.length === 1} onClick={() => setCursors((prev) => prev.slice(0, -1))}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={cursors.length === 1}
+                onClick={() => {
+                  setSelected(new Set());
+                  setCursors((prev) => prev.slice(0, -1));
+                }}
+              >
                 Previous
               </Button>
               <Button
@@ -257,6 +366,7 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
                 disabled={!rows.data.nextCursor}
                 onClick={() => {
                   const next = rows.data.nextCursor;
+                  setSelected(new Set());
                   if (next) setCursors((prev) => [...prev, next]);
                 }}
               >
@@ -266,6 +376,26 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
           </div>
         </>
       ) : null}
+      {editing && rows.data ? (
+        <CellEditDialog
+          column={rows.data.columns[editing.column] ?? ""}
+          value={rows.data.rows[editing.row]?.[editing.column] ?? null}
+          nullable={info.columns.find((c) => c.name === rows.data.columns[editing.column])?.nullable ?? true}
+          onNext={onEdited}
+          onCancel={() => setEditing(undefined)}
+        />
+      ) : null}
+      {inserting ? (
+        <InsertRowDialog
+          info={info}
+          onCancel={() => setInserting(false)}
+          onNext={(values) => {
+            setInserting(false);
+            setChange({ request: { kind: "row.insert", ...target, set: values }, title: `New row in ${tableRef.table}` });
+          }}
+        />
+      ) : null}
+      {change ? <ChangeDialog connection={connection} change={change.request} title={change.title} onDone={onChanged} onCancel={() => setChange(undefined)} /> : null}
     </div>
   );
 }

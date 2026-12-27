@@ -1,20 +1,28 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createAccess,
   createConnection,
   deleteConnection,
   deleteSavedQuery,
   dropAccess,
+  findDocuments,
   getConnection,
   getDatabasesOverview,
+  getDocCollection,
+  getDocTree,
   getHistory,
+  getKvDatabases,
+  getKvValue,
   getRows,
   getSavedQueries,
   getTable,
   getTree,
   openSqliteFile,
   saveQuery,
+  scanKeys,
   updateConnection,
+  type DocFindRequest,
+  type KvScanRequest,
   type RowsRequest,
 } from "./databases-api";
 import type { ConnectionInput } from "./databases-contracts";
@@ -139,5 +147,76 @@ export function useDropAccess() {
   return useMutation({
     mutationFn: ({ engine, mode }: { engine: string; mode: "read" | "write" }) => dropAccess(engine, mode),
     onSettled: () => queryClient.invalidateQueries({ queryKey: databasesKeys.all }),
+  });
+}
+
+// Key-value stores. Keys and values are the user's data: never kept once
+// the screen closes (gcTime 0), like table rows.
+
+export function useKvDatabases(id: string) {
+  return useQuery({ queryKey: databasesKeys.kvDatabases(id), queryFn: ({ signal }) => getKvDatabases(id, signal), staleTime: CATALOG_STALE_MS });
+}
+
+/** Keys a SCAN page at a time; "Load more" continues from the server's cursor. */
+export function useKvKeys(id: string, request: Omit<KvScanRequest, "cursor">) {
+  return useInfiniteQuery({
+    queryKey: databasesKeys.kvKeys(id, request),
+    queryFn: ({ signal, pageParam }) => scanKeys(id, { ...request, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.cursor === "" || last.unsupported ? undefined : last.cursor),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** One key's value; long collections continue from the value's own cursor. */
+export function useKvValue(id: string, database: number, ref: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: databasesKeys.kvValue(id, database, ref ?? ""),
+    queryFn: ({ signal, pageParam }) => getKvValue(id, { database, ref: ref ?? "", ...(pageParam ? { cursor: pageParam } : {}) }, signal),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.cursor ?? undefined,
+    enabled: ref !== undefined,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+// Document databases.
+
+export const docTreeQueryOptions = (id: string, database: string) =>
+  queryOptions({
+    queryKey: databasesKeys.docTree(id, database),
+    queryFn: ({ signal }) => getDocTree(id, database, signal),
+    staleTime: CATALOG_STALE_MS,
+  });
+
+export function useDocTree(id: string, database: string) {
+  return useQuery(docTreeQueryOptions(id, database));
+}
+
+export function useDocCollection(id: string, ref: { database: string; collection: string } | undefined) {
+  return useQuery({
+    queryKey: databasesKeys.docCollection(id, ref?.database ?? "", ref?.collection ?? ""),
+    queryFn: ({ signal }) => getDocCollection(id, ref ?? { database: "", collection: "" }, signal),
+    enabled: ref !== undefined,
+    staleTime: CATALOG_STALE_MS,
+  });
+}
+
+/** A collection's documents, a page at a time. */
+export function useDocuments(id: string, request: DocFindRequest | undefined, timeoutMs: number) {
+  return useInfiniteQuery({
+    queryKey: databasesKeys.docFind(id, request),
+    queryFn: ({ signal, pageParam }) =>
+      findDocuments(id, { ...(request as DocFindRequest), ...(pageParam ? { cursor: pageParam } : {}) }, timeoutMs, signal),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: request !== undefined,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 }

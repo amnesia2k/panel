@@ -1,0 +1,41 @@
+id: mongodb
+title: MongoDB
+description: MongoDB 9.0 Community from MongoDB's own repository, signed with MongoDB's key (built into the panel and checked). It only listens on this server and asks for a login, with the admin account you set here.
+group: software
+# A MongoDB already running here is kept as it is: its accounts and
+# settings are its owner's.
+set_up_when:
+  packages: [mongodb-org-server]
+inputs:
+  - name: admin_user
+    label: Admin account
+    help: MongoDB's administrator, often admin. Apps get their own account with the MongoDB database recipe.
+    type: identifier
+  - name: admin_password
+    label: Admin password
+    help: Save it in a password manager. The panel doesn't keep it, and the MongoDB database recipe asks for it.
+    type: password
+steps:
+  - kind: apt.repo
+    repo: mongodb
+  - kind: apt.install
+    packages: [mongodb-org]
+  # The account comes first: until the drop-in below turns logins on,
+  # MongoDB lets this server in without one, which is how the first
+  # account is made.
+  - kind: mongodb.admin
+    user: "{{ admin_user }}"
+    password: "{{ admin_password }}"
+  # Options on mongod's command line win over /etc/mongod.conf, which
+  # stays the package's own.
+  - kind: file.write
+    parents: true
+    path: /etc/systemd/system/mongod.service.d/panel.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/usr/bin/mongod --config /etc/mongod.conf --auth --bind_ip 127.0.0.1
+  - kind: service.reconfigure
+    unit: mongod.service
+  - kind: service.enable
+    unit: mongod.service

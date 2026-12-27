@@ -2,16 +2,17 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  Logger,
 } from '@nestjs/common';
 import type { RequestSession } from '../../../common/auth/request-session';
 import type { DatabaseEngine } from '../engines/database-engine';
+import { type AnyEngine, isRelational } from '../engines/engine-models';
 import type {
   EndQueryMode,
   EngineActivity,
   EngineOverview,
   EngineUsers,
 } from '../engines/health';
+import { DatabaseAuditService } from './database-audit.service';
 import { DatabaseConnectionsService } from './database-connections.service';
 import { DatabaseRunnerService } from './database-runner.service';
 
@@ -23,7 +24,19 @@ export interface HealthCapabilities {
   users: boolean;
 }
 
-export function healthCapabilities(engine: DatabaseEngine): HealthCapabilities {
+const NO_HEALTH: HealthCapabilities = {
+  overview: false,
+  activity: false,
+  endQuery: false,
+  users: false,
+};
+
+/**
+ * Only relational adapters have health methods so far; key-value and
+ * document adapters get all-false until theirs implement engines/health.ts.
+ */
+export function healthCapabilities(engine: AnyEngine): HealthCapabilities {
+  if (!isRelational(engine)) return NO_HEALTH;
   return {
     overview: typeof engine.overview === 'function',
     activity: typeof engine.activity === 'function',
@@ -42,16 +55,15 @@ export function healthCapabilities(engine: DatabaseEngine): HealthCapabilities {
  */
 @Injectable()
 export class DatabaseHealthService {
-  private readonly logger = new Logger(DatabaseHealthService.name);
-
   constructor(
     private readonly connections: DatabaseConnectionsService,
     private readonly runner: DatabaseRunnerService,
+    private readonly audit: DatabaseAuditService,
   ) {}
 
   capabilities(id: string): HealthCapabilities {
     const connection = this.connections.find(id);
-    return healthCapabilities(this.runner.engine(connection.engine));
+    return healthCapabilities(this.runner.anyEngine(connection.engine));
   }
 
   async overview(session: RequestSession, id: string): Promise<EngineOverview> {
@@ -107,8 +119,10 @@ export class DatabaseHealthService {
   ): Promise<{ ended: boolean }> {
     this.requireAdmin(session, "Only admins can stop other sessions' queries.");
     const connection = this.connections.find(id);
+    const any = this.runner.anyEngine(connection.engine);
+    if (!healthCapabilities(any).endQuery)
+      throw new BadRequestException(`${any.label} has no queries to stop.`);
     const engine = this.runner.engine(connection.engine);
-    if (!engine.endQuery) throw this.missing(engine, 'queries to stop');
     await this.runner.requireFreshPassword(
       session,
       "Confirm your password to stop another session's query.",
@@ -122,10 +136,16 @@ export class DatabaseHealthService {
           ? engine.endQuery(pool, ctx, target, mode)
           : Promise.resolve(false),
     );
-    // Journald keeps who stopped what until database actions reach the
-    // helper's audit log (audit.record, Phase 7.3).
-    this.logger.log(
-      `${session.username} ${mode === 'terminate' ? 'ended the session' : 'cancelled the query'} ${target} on "${connection.name}" (${connection.engine}): ${ended ? 'done' : 'it had already finished'}`,
+    // Recorded after, like every database change: the helper's audit log
+    // names who stopped which session (the statement itself isn't kept,
+    // it may hold another app's data).
+    await this.audit.record(
+      session,
+      'databases.queryEnd',
+      connection,
+      '',
+      `${mode === 'terminate' ? 'end session' : 'cancel query'} ${target}${ended ? '' : ' (it had already finished)'}`,
+      null,
     );
     return { ended };
   }

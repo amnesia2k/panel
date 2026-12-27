@@ -40,6 +40,9 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 	if isTerminalStep(s.Kind) {
 		return validateTerminal(s, inputs)
 	}
+	if isDatabaseEngineStep(s.Kind) {
+		return validateDatabaseEngine(s, inputs)
+	}
 	switch s.Kind {
 	case StepNginxSite:
 		return checkInputSet(inputs, siteInputTypes)

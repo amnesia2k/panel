@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -161,3 +162,51 @@ func SystemDockerPS(ctx context.Context) ([]byte, error) {
 	}
 	return res.Stdout, nil
 }
+
+// SystemDump runs a dump tool with its output going straight into w (the
+// gzip file), never through memory: a dump can be gigabytes. PostgreSQL
+// and MySQL/MariaDB tools only read, so they run in the helper's own
+// sandbox like SystemQuery; sqlite3 runs as the file's owner in a
+// transient unit, like the query worker.
+func SystemDump(ctx context.Context, spec DumpSpec, w io.Writer) error {
+	argv := spec.Argv
+	if spec.As != nil {
+		as := *spec.As
+		as.Argv = spec.Argv
+		argv = append([]string{systemdRunBin}, workerArgs(as)...)
+	}
+	// #nosec G204 -- argv is built by dumpSpec from fixed tool paths and a
+	// checked database name or path, never passed through a shell.
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Dir = "/"
+	cmd.Stdout = w
+	stderr := &tailBuffer{max: maxDumpStderr}
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fmt.Errorf("the dump took longer than %s and was stopped", maxDumpTime)
+		}
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return errors.New(msg)
+		}
+		return err
+	}
+	return nil
+}
+
+// tailBuffer keeps the last max bytes written: a failing dump tool's
+// final lines say why.
+type tailBuffer struct {
+	max int
+	buf []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > t.max {
+		t.buf = t.buf[len(t.buf)-t.max:]
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.buf) }

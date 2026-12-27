@@ -230,12 +230,17 @@ anything privileged. Every change is written to the helper's audit log.
 
 ### Databases
 
-Browse and query PostgreSQL, MySQL, MariaDB and SQLite (Phase 7.1). Saved
+Browse and query PostgreSQL, MySQL, MariaDB and SQLite (Phase 7.1), and
+Redis, Valkey, Memcached and MongoDB (Phase 7.2). Each engine declares a data
+model (`relational`, `key-value`, `document`) and the page picks its screens
+by it. Saved
 connections live in SQLite (`database_connections`); their passwords are
 AES-256-GCM encrypted with a 0600 key file in the data folder and never come
 back to the browser. Every connection is read-only unless saved read-write,
 and read-only is enforced by the engine itself (`BEGIN READ ONLY`,
-`START TRANSACTION READ ONLY`, SQLite `readOnly`). Remote hosts are resolved
+`START TRANSACTION READ ONLY`, SQLite `readOnly`; for Redis/Valkey the
+server's own `COMMAND INFO` flags, for MongoDB only `find`, `aggregate` without
+`$out`/`$merge`, and `countDocuments`). Remote hosts are resolved
 and checked first (private, link-local and metadata addresses refused unless
 the connection allows private addresses; metadata always), and the API
 connects to the checked address. Data routes answer with
@@ -245,34 +250,58 @@ connects to the checked address. Data routes answer with
 4109 refused by a read-only connection, 4110 the statement failed (with the
 engine's message, passwords scrubbed).
 
+Changing data (Phase 7.3) needs an admin, a read-write connection and the
+password within 5 minutes (1006). Row changes are built on the server as
+parameterized statements keyed by the table's whole primary key, run in a
+transaction, and rolled back if they would touch more rows than expected.
+Destructive statements (`DROP`, `TRUNCATE`, `DELETE`/`UPDATE` without a
+`WHERE`) need `confirm` set to the database's name (the file name for
+SQLite). Every change and every write query is recorded in the audit log
+(helper `audit.record`) with values replaced by `?`. Errors: 4111 type the
+name to confirm (`details: { reason, confirmName }`), 4112 the change would
+have touched a different number of rows and was rolled back, 4113 the change
+was refused (no primary key, unknown column, a view).
+
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
-| POST | `/api/v1/databases/connections` | admin | `{ name, engine, connectionString? \| host, port, socket, database, username, password?, tlsMode?, caCert?, readOnly?, allowPrivate?, statementTimeoutMs? }` | `Connection` (never the password: `hasPassword`, `hasCaCert`). A connection string is split into fields and not stored |
+| GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, model, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
+| POST | `/api/v1/databases/connections` | admin | `{ name, engine, connectionString? \| host, port, socket, database, username, password?, authSource?, tlsMode?, caCert?, readOnly?, allowPrivate?, statementTimeoutMs? }` | `Connection` (never the password: `hasPassword`, `hasCaCert`; carries `model` and `authSource`). A connection string is split into fields and not stored. `authSource` is MongoDB's login database; `mongodb+srv://` is refused with the standard form to paste instead. For Redis/Valkey `database` is the database number |
 | POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code }`: a failed login is an answer, not an error |
 | GET | `/api/v1/databases/connections/:id` | viewer | | `Connection` |
 | PUT | `/api/v1/databases/connections/:id` | admin | same as create; an empty password keeps the saved one, `clearPassword` removes it | `Connection`. Open pools are closed |
 | DELETE | `/api/v1/databases/connections/:id` | admin | | `null`. The database is not touched |
 | POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code }` |
 | POST | `/api/v1/databases/sqlite` | admin | `{ path }`: a file `databases.discover` returned | `Connection` (read-only; reused if already saved) |
-| GET | `/api/v1/databases/access/preview` | admin | `engine` (postgresql, mysql, mariadb), `mode` (read, write) | `{ user, statements }`: what the helper will run as the engine's admin |
+| GET | `/api/v1/databases/access/preview` | admin | `engine` (postgresql, mysql, mariadb, redis, valkey, mongodb), `mode` (read, write) | `{ user, statements }`: what the helper will run as the engine's admin |
 | POST | `/api/v1/databases/access` | admin, password within 5 min (1006) | `{ engine, mode }` | `Connection`: the panel's own account, saved. Grants cover the databases that exist now; run it again after creating one (it resets the password) |
 | DELETE | `/api/v1/databases/access` | admin, password within 5 min (1006) | `engine`, `mode` | `{ dropped, removed }`: the account is dropped and its saved connection removed |
 | GET | `/api/v1/databases/connections/:id/tree` | viewer | `database?` | `{ databases, current, schemas: [{ name, tables: [{ name, kind, estimatedRows }] }] }` |
 | GET | `/api/v1/databases/connections/:id/table` | viewer | `database?`, `schema`, `table` | `{ ref, kind, columns, primaryKey, indexes, foreignKeys, ddl }` |
 | POST | `/api/v1/databases/connections/:id/rows` | viewer | `{ database?, schema, table, sort?, dir, filters: [{ column, op, filterText? }], cursor? }` | A page of up to 500 rows: `{ columns, rows, truncated, hasMore, nextCursor, rowsAffected, command, durationMs }`. Keyset paging on a single-column primary key, else OFFSET. POST so filters travel in a body |
-| POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites? }`: one statement | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
+| POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites?, confirm? }`: one statement; a destructive one needs `confirm` (4111) | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
 | POST | `/api/v1/databases/connections/:id/explain` | viewer | `{ database?, sql }` | `[{ label, detail, children }]` |
 | POST | `/api/v1/databases/connections/:id/queries/:queryId/cancel` | viewer (own queries) | | `null`. PostgreSQL `pg_cancel_backend`, MySQL/MariaDB `KILL QUERY`; SQLite has no cancel (its time limit stops it) |
 | POST | `/api/v1/databases/connections/:id/export` | viewer | `{ format: csv \| json, database?, sql? \| schema, table }` | A file download, streamed, capped at 100 MB and 1,000,000 rows. CSV cells that look like formulas are prefixed with `'` |
+| POST | `/api/v1/databases/connections/:id/changes/preview` | admin | `{ database?, schema, table, kind: row.update \| row.insert \| row.delete, key?: [{ column, cellValue }], set?: [{ column, cellValue }], rows?: [{ key }] }` | `{ statement, destructive, reason? }`: the exact statement with its values. Values travel as text (or `null`) and the database casts them |
+| POST | `/api/v1/databases/connections/:id/changes` | admin, read-write connection, password within 5 min (1006) | same as preview, plus `confirm?` | `{ rowsChanged, statement }`. Up to 500 rows per delete; 4111, 4112, 4113 as above |
+| POST | `/api/v1/databases/connections/:id/dumps` | admin, password within 5 min (1006, checked by the helper) | `{ database? }` | `{ dumpId, filename }`. This server's PostgreSQL, MySQL, MariaDB (by socket or loopback) and SQLite only |
+| GET | `/api/v1/databases/dumps/:dumpId` | admin (the one who started it) | | The `.gz` download, streamed while the dump runs. Open within 10 minutes of starting it; the file is deleted once read or abandoned |
 | GET | `/api/v1/databases/connections/:id/history` | viewer | | Your last 50 statements here (redacted): `[{ id, statement, durationMs, rowCount, createdAt }]` |
 | GET | `/api/v1/databases/connections/:id/saved-queries` | viewer | | `[{ id, name, statement, createdAt }]`: yours |
 | POST | `/api/v1/databases/connections/:id/saved-queries` | viewer | `{ name, statement }` | the saved query |
 | DELETE | `/api/v1/databases/connections/:id/saved-queries/:savedId` | viewer | | `null` |
+| GET | `/api/v1/databases/connections/:id/kv/databases` | viewer | | Key-value: `[{ index, keys }]` (Redis/Valkey `CONFIG GET databases` and `INFO keyspace`; Memcached one database) |
+| POST | `/api/v1/databases/connections/:id/kv/scan` | viewer | `{ database, pattern?, type?, cursor? }` | `{ keys: [{ name, ref, binary, type, ttlMs }], cursor, scanned, unsupported }`: up to 200 keys found with `SCAN … MATCH … TYPE` (never `KEYS`), at most 50 calls per page. `ref` is the key's bytes in base64; `cursor` is empty when the scan is complete. Memcached lists through `lru_crawler metadump` and says why in `unsupported` when it can't |
+| POST | `/api/v1/databases/connections/:id/kv/value` | viewer | `{ database, ref, cursor? }` | `{ name, ref, type, ttlMs, memoryBytes, length, text, binary, truncated, entries: [{ field, value, score, fields }], cursor }`: strings and RedisJSON as `text` (cut at 64 KB), hashes, lists, sets, sorted sets and streams as `entries`, 200 at a time |
+| POST | `/api/v1/databases/connections/:id/kv/command` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database, command, allowWrites? }`: one console line | `{ reply, durationMs, wrote }`; a server error is `reply: { error }`. Read-only needs the command's `readonly` flag (from `COMMAND INFO`); blocking, `@admin` and `@dangerous` commands, `KEYS`, `MONITOR`, `SUBSCRIBE`, `SELECT`, `MULTI` and the like are always refused. History keeps the command name with `?` for its arguments |
+| GET | `/api/v1/databases/connections/:id/documents/tree` | viewer | `database?` | Document: `{ databases, current, collections: [{ name, kind, estimatedCount }] }` |
+| GET | `/api/v1/databases/connections/:id/documents/collection` | viewer | `database?`, `collection` | `{ ref, kind, estimatedCount, indexes: [{ name, keys, unique, sparse, expireAfterSeconds }], fields, options }`; `fields` are the most common top-level fields of a small sample |
+| POST | `/api/v1/databases/connections/:id/documents/find` | viewer | `{ database?, collection, filter?, sort?, projection?, cursor? }` (Extended JSON text) | `{ documents: [{ id, json, truncated }], nextCursor }`: 100 at a time, keyset on `_id` without a sort, skip with one; `maxTimeMS` is the connection's time limit |
+| POST | `/api/v1/databases/connections/:id/documents/query` | viewer; `$out`/`$merge` need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, collection, operation: find \| aggregate \| count, body, allowWrites? }` | `{ documents, hasMore, count, durationMs, wrote }`. `find` takes `{ filter, sort, projection, limit, skip }`, `aggregate` a pipeline, `count` a filter. History keeps the JSON with values replaced by `?` |
 | GET | `/api/v1/databases/connections/:id/health-tabs` | viewer | | `{ overview, activity, endQuery, users }`: which of the health tabs this engine has (SQLite: Overview only) |
 | GET | `/api/v1/databases/connections/:id/overview` | viewer | | `{ version, uptimeSeconds, databases: [{ name, bytes }], connections: { used, max } \| null, health: [{ label, value, unit, hint, warn }], replication: { role, lagSeconds, replicas }, notes }`. PostgreSQL: cache hit rate, deadlocks, rollbacks; MySQL/MariaDB: buffer pool hit rate, slow queries, failed logins; SQLite: free space and journal mode. Read-only, 10 s limit per statement. `no-store` |
 | GET | `/api/v1/databases/connections/:id/activity` | admin | | `{ running: [{ id, user, database, client, state, waiting, ageSeconds, query }], slow: { available, source, howToEnable, queries }, notes }`. Running queries exclude the panel's own; slow ones come from `pg_stat_statements` or `performance_schema` when on (`howToEnable` says how otherwise). `no-store` |
-| POST | `/api/v1/databases/connections/:id/activity/:target/end` | admin, password within 5 min (1006), whatever the connection's mode | `{ mode: cancel \| terminate }` | `{ ended }`: `false` when it had already finished. `cancel` stops the statement (`pg_cancel_backend`, `KILL QUERY`), `terminate` closes the session (`pg_terminate_backend`, `KILL`). Logged to the journal |
+| POST | `/api/v1/databases/connections/:id/activity/:target/end` | admin, password within 5 min (1006), whatever the connection's mode | `{ mode: cancel \| terminate }` | `{ ended }`: `false` when it had already finished. `cancel` stops the statement (`pg_cancel_backend`, `KILL QUERY`), `terminate` closes the session (`pg_terminate_backend`, `KILL`). Recorded in the audit log (`databases.queryEnd`) |
 | GET | `/api/v1/databases/connections/:id/users` | admin | | `{ users: [{ name, host, canLogin, superuser, attributes }], notes }`. Read-only: accounts are made with the `postgres-database` / `mariadb-database` recipes. `no-store` |
 
 ### Logs
@@ -511,17 +540,21 @@ session, 24 in all) · `1008` the client sent something. Closing the socket
 stops the server. Helper methods: `lsp.start`, `lsp.send`, `lsp.receive`
 (long poll, up to 20 s, on its own helper connection), `lsp.stop`.
 
-### Databases: helper methods (Phase 7.1)
+### Databases: helper methods (Phase 7.1, 7.3)
 
 The API calls these; the browser never reaches the helper.
 
 | Helper method | Role | What it does |
 |---|---|---|
 | `databases.discover` | admin | Databases on this server: listening servers matched to their process (version from dpkg, never by logging in), running containers from known images with a published port, SQLite files under `/var/www`, `/srv` and `/home` |
-| `databases.accessPreview` | admin | The statements `accessCreate` would run on a local PostgreSQL, MySQL or MariaDB, password shown as `********` |
-| `databases.accessCreate` | admin, re-auth | Creates or resets `panel_ro` / `panel_rw` and returns `{ user, password, host: 127.0.0.1, port, socket }`. The API stores the password encrypted and never shows it. `socket` is empty for PostgreSQL (Debian's peer rule keeps other accounts off its socket); MySQL/MariaDB return `/run/mysqld/mysqld.sock` |
+| `databases.accessPreview` | admin | The statements `accessCreate` would run on a local PostgreSQL, MySQL, MariaDB, Redis, Valkey or MongoDB, password shown as `********` |
+| `databases.accessCreate` | admin, re-auth | Creates or resets `panel_ro` / `panel_rw` and returns `{ user, password, host: 127.0.0.1, port, socket }`. The API stores the password encrypted and never shows it. `socket` is empty for PostgreSQL (Debian's peer rule keeps other accounts off its socket); MySQL/MariaDB return `/run/mysqld/mysqld.sock`. Redis/Valkey get an ACL user (`~* +@read +@connection -@dangerous`; write adds `+@write -@admin`) saved with `ACL SAVE` or `CONFIG REWRITE`; MongoDB a user in `admin` with `readAnyDatabase` or `readWriteAnyDatabase`. Both run through `redis-cli`/`valkey-cli`/`mongosh` on the discovered loopback port, and are refused with the reason when the server asks for a password: the helper never reads a database's own password files |
 | `databases.accessDrop` | admin, re-auth | Removes that account (`dropped: false` when it was already gone) |
 | `databases.sqliteQuery` | viewer | One statement on a discovered SQLite file, run as the file's owner by `api/apps/api/dist/workers/sqlite-worker.js`. At most 25 s (the helper's call limit), blobs as `"base64:..."`, integers past 2^53 as strings. Viewers always get a read-only open |
+| `databases.dumpStart` | admin, re-auth | Starts `pg_dump` (as `postgres`), `mariadb-dump`/`mysqldump --single-transaction` or `sqlite3 -readonly .dump` (as the file's owner) into a gzip file (0600) under the helper's state folder. At most 2 at once, 2 hours each. Audited as `databases.dump` |
+| `databases.dumpRead` | admin (the starter) | `{ dumpId, offset }` → up to 512 KiB base64, `done`, `size`, `error`. The file is removed when the last chunk is read or the dump failed |
+| `databases.dumpDelete` | admin (the starter) | Stops the dump and removes its file |
+| `audit.record` | admin | `{ action: databases.*, target, detail, rows }` written to the audit log with the user from the ticket. The API calls it after each change or write query |
 
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.

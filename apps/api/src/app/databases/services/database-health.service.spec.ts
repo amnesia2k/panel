@@ -21,8 +21,13 @@ import { mysqlUser, nameValues } from '../engines/mysql.health';
 import { pgDialect } from '../engines/postgresql.engine';
 import { pgUser } from '../engines/postgresql.health';
 import { SqliteDatabasesRepository } from '../repositories/sqlite-databases.repository';
+import type { AnyEngine } from '../engines/engine-models';
+import { DatabaseAuditService } from './database-audit.service';
 import { DatabaseConnectionsService } from './database-connections.service';
-import { DatabaseHealthService } from './database-health.service';
+import {
+  DatabaseHealthService,
+  healthCapabilities,
+} from './database-health.service';
 import { DatabasePoolsService } from './database-pools.service';
 import { DatabaseRunnerService } from './database-runner.service';
 import { DatabaseSecretsService } from './database-secrets.service';
@@ -118,6 +123,7 @@ describe('Database health', () => {
   let probe: SavedDatabaseProbe;
   let connections: DatabaseConnectionsService;
   let lastAuthAt: string;
+  let helper: FakeHelper;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'panel-dbh-'));
@@ -126,13 +132,15 @@ describe('Database health', () => {
     const repo = new SqliteDatabasesRepository(db);
     engine = new FakeEngine();
     lastAuthAt = new Date().toISOString();
-    const helper = new FakeHelper().on('auth.session', () => ({
-      user: 'ada',
-      role: 'admin',
-      expiresAt: '',
-      lastAuthAt,
-      setupOnly: false,
-    }));
+    helper = new FakeHelper()
+      .on('auth.session', () => ({
+        user: 'ada',
+        role: 'admin',
+        expiresAt: '',
+        lastAuthAt,
+        setupOnly: false,
+      }))
+      .on('audit.record', () => ({}));
     const secrets = new DatabaseSecretsService({
       storage: { data_dir: dir },
     } as unknown as PanelConfig);
@@ -151,7 +159,11 @@ describe('Database health', () => {
       secrets,
       pools,
     );
-    health = new DatabaseHealthService(connections, runner);
+    health = new DatabaseHealthService(
+      connections,
+      runner,
+      new DatabaseAuditService(helper),
+    );
     probe = new SavedDatabaseProbe(repo, runner);
   });
 
@@ -212,6 +224,26 @@ describe('Database health', () => {
       health.endQuery(admin, id, '42', 'terminate'),
     ).resolves.toEqual({ ended: true });
     expect(engine.ended).toEqual([['42', 'terminate']]);
+    const audit = helper.calls.find((c) => c.method === 'audit.record');
+    expect(audit).toMatchObject({
+      params: {
+        action: 'databases.queryEnd',
+        target: 'Shop (postgresql)',
+        detail: 'end session 42',
+      },
+      ticket: 'ticket-admin',
+    });
+  });
+
+  it('offers no health tabs for models whose adapters lack them', () => {
+    expect(
+      healthCapabilities({ model: 'key-value' } as unknown as AnyEngine),
+    ).toEqual({
+      overview: false,
+      activity: false,
+      endQuery: false,
+      users: false,
+    });
   });
 
   it('probes saved connections for the alert, without a session', async () => {

@@ -72,6 +72,19 @@ export enum ErrorCodes {
   DATABASE_READ_ONLY = 4109,
   /** The database refused the query (syntax, missing table): show its message. */
   DATABASE_QUERY_FAILED = 4110,
+  /**
+   * The statement may destroy data (DROP, TRUNCATE, DELETE/UPDATE without
+   * WHERE): show details.reason and ask for details.confirmName typed into
+   * `confirm`, then send it again.
+   */
+  DATABASE_CONFIRM_REQUIRED = 4111,
+  /**
+   * A change would have touched more rows than it was meant to, so it was
+   * rolled back: reload the rows and try again.
+   */
+  DATABASE_CHANGE_GUARD = 4112,
+  /** The change can't be made this way (no primary key, a view, an unknown column): show why. */
+  DATABASE_CHANGE_REFUSED = 4113,
 
   // ─── 8xxx Idempotency ────────────────────────────────────
   IDEMPOTENCY_KEY_REQUIRED = 8001,

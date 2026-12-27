@@ -2,15 +2,24 @@ import { Module } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
 import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
+import { DatabasesNosqlController } from './controllers/databases-nosql.controller';
 import { DATABASE_ENGINES } from './engines/database-engine';
+import { MemcachedEngine } from './engines/memcached.engine';
+import { MongodbEngine } from './engines/mongodb.engine';
 import { MariadbEngine, MysqlEngine } from './engines/mysql.engine';
 import { PostgresqlEngine } from './engines/postgresql.engine';
+import { RedisEngine, ValkeyEngine } from './engines/redis.engine';
 import { SqliteEngine } from './engines/sqlite.engine';
 import { DATABASES_REPOSITORY } from './repositories/databases.repository';
 import { SqliteDatabasesRepository } from './repositories/sqlite-databases.repository';
+import { DatabaseAuditService } from './services/database-audit.service';
 import { DatabaseBrowserService } from './services/database-browser.service';
+import { DatabaseChangesService } from './services/database-changes.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
 import { DatabaseHealthService } from './services/database-health.service';
+import { DatabaseDocumentsService } from './services/database-documents.service';
+import { DatabaseKeyValueService } from './services/database-key-value.service';
+import { DatabaseDumpsService } from './services/database-dumps.service';
 import { DatabasePoolsService } from './services/database-pools.service';
 import {
   DatabaseRunnerService,
@@ -20,12 +29,17 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
- * Databases (Phase 7.1): saved connections, this server's databases, and
- * a read-only-by-default browser and query editor. One adapter per engine
- * in engines/, listed under DATABASE_ENGINES (PLAN.md 5.9.3).
+ * Databases (Phase 7.1–7.2): saved connections, this server's databases,
+ * and read-only-by-default browsers for SQL, key-value and document
+ * databases. One adapter per engine in engines/, listed under
+ * DATABASE_ENGINES (PLAN.md 5.9.3).
  */
 @Module({
-  controllers: [DatabasesController, DatabaseHealthController],
+  controllers: [
+    DatabasesController,
+    DatabasesNosqlController,
+    DatabaseHealthController,
+  ],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
     {
@@ -36,9 +50,22 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     MysqlEngine,
     MariadbEngine,
     SqliteEngine,
+    RedisEngine,
+    ValkeyEngine,
+    MongodbEngine,
+    MemcachedEngine,
     {
       provide: DATABASE_ENGINES,
-      inject: [PostgresqlEngine, MysqlEngine, MariadbEngine, SqliteEngine],
+      inject: [
+        PostgresqlEngine,
+        MysqlEngine,
+        MariadbEngine,
+        SqliteEngine,
+        RedisEngine,
+        ValkeyEngine,
+        MongodbEngine,
+        MemcachedEngine,
+      ],
       useFactory: (...engines: unknown[]) => engines,
     },
     DatabaseSecretsService,
@@ -48,6 +75,11 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabaseBrowserService,
     DatabaseHealthService,
     SavedDatabaseProbe,
+    DatabaseKeyValueService,
+    DatabaseDocumentsService,
+    DatabaseAuditService,
+    DatabaseChangesService,
+    DatabaseDumpsService,
   ],
   // The alerts module watches saved connections (database_down).
   exports: [SavedDatabaseProbe],

@@ -1,12 +1,14 @@
 // Package databases is the helper's part of the Databases page: finding
 // the databases on this server, creating the panel's own login on a local
-// PostgreSQL or MySQL/MariaDB, and running SQLite queries as the file's
+// PostgreSQL, MySQL/MariaDB, Redis/Valkey or MongoDB, and running SQLite queries as the file's
 // owner. The API holds the drivers and talks to the databases itself;
 // the helper only does what needs root or another account.
 package databases
 
 import (
 	"context"
+	"io"
+	"sync"
 
 	"panel/helper/internal/audit"
 	"panel/helper/internal/protocol"
@@ -37,6 +39,9 @@ type Service struct {
 	Query func(ctx context.Context, engine protocol.DatabaseAccessEngine, db, sql string) (string, error)
 	// Apply runs a script that changes the server, as the engine's admin.
 	Apply func(ctx context.Context, engine protocol.DatabaseAccessEngine, script string) error
+	// AdminCLI feeds a script to redis-cli, valkey-cli or mongosh as the
+	// engine's administrator; nil means SystemAdminCLI.
+	AdminCLI func(ctx context.Context, engine protocol.DatabaseAccessEngine, port int, script string) (string, error)
 	// NewPassword makes the access account's password; nil means
 	// randomPassword.
 	NewPassword func() (string, error)
@@ -50,6 +55,15 @@ type Service struct {
 	LookupUser func(uid uint32) (name, home string, err error)
 
 	Audit func(audit.Event)
+
+	// DumpDir holds dumps while they're read back (root only). "" means
+	// a folder in the system's temp directory, for tests.
+	DumpDir string
+	// RunDump runs one dump command into w; nil means SystemDump.
+	RunDump func(ctx context.Context, spec DumpSpec, w io.Writer) error
+
+	dumpOnce sync.Once
+	dumpJobs *dumps
 }
 
 // Register adds the databases.* methods.
@@ -59,6 +73,9 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodDatabasesAccessCreate, s.AccessCreate)
 	rpc.Register(srv, protocol.MethodDatabasesAccessDrop, s.AccessDrop)
 	rpc.Register(srv, protocol.MethodDatabasesSqliteQuery, s.SqliteQuery)
+	rpc.Register(srv, protocol.MethodDatabasesDumpStart, s.DumpStart)
+	rpc.Register(srv, protocol.MethodDatabasesDumpRead, s.DumpRead)
+	rpc.Register(srv, protocol.MethodDatabasesDumpDelete, s.DumpDelete)
 }
 
 func (s *Service) record(e audit.Event) {

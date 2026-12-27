@@ -217,6 +217,7 @@ func run() error {
 		},
 	}).Register(srv)
 	(&audit.Viewer{Path: filepath.Join(*stateDir, "audit.log")}).Register(srv)
+	(&audit.Recorder{Record: auditLog.Record}).Register(srv)
 	(&access.Service{ConfigPath: *configPath, Record: auditLog.Record}).Register(srv)
 	(&alerts.Service{
 		Units: func(ctx context.Context) (protocol.ServicesListResult, error) {
@@ -240,6 +241,7 @@ func run() error {
 		Apply:      databases.SystemApply(recipes.SystemExecutor{BackupDir: filepath.Join(*stateDir, "job-backups"), JobID: "databases"}),
 		InstallDir: *installDir,
 		Audit:      auditLog.Record,
+		DumpDir:    filepath.Join(*stateDir, "dumps"),
 	}).Register(srv)
 	lspService := &lsp.Service{
 		Inspect:    lsp.FolderInspector(recipeService.Probe),

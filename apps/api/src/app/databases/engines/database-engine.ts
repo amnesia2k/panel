@@ -6,13 +6,15 @@ import type {
   EngineOverview,
   EngineUsers,
 } from './health';
+import type { ChangePreview, ChangeResult, DataChange } from './data-change';
 
 /**
- * The one shape every database adapter fills (PLAN.md 5.9.3). Screens
- * and services never branch on an engine's name: they read its model and
- * capabilities. Phase 7.1 has the relational model only.
+ * The shapes database adapters fill (PLAN.md 5.9.3). Screens and services
+ * never branch on an engine's name: they read its model and capabilities.
+ * Each model has its own interface (relational here, key-value and
+ * document in their own files) on a shared EngineBase.
  */
-export type DataModel = 'relational';
+export type DataModel = 'relational' | 'key-value' | 'document';
 
 export interface EngineCapabilities {
   /** Has schemas inside a database (PostgreSQL); MySQL's "schema" is its database. */
@@ -42,6 +44,8 @@ export interface ConnectionTarget {
   tlsMode: TlsMode;
   caCert: string;
   sqlitePath: string;
+  /** MongoDB: the database the login is checked against; '' for the default. */
+  authSource: string;
 }
 
 /** Per request: the session's helper ticket, for adapters that go through the helper. */
@@ -115,9 +119,14 @@ export interface TableInfo {
 export interface QueryRequest {
   database: string;
   sql: string;
-  params?: Array<string | number | null>;
+  params?: Array<string | number | boolean | null>;
   /** Enforced by the engine itself (a READ ONLY transaction, a read-only file). */
   readOnly: boolean;
+  /**
+   * For a change the API built: roll back, and throw ChangeGuardError,
+   * if the statement changed more rows than this.
+   */
+  maxRowsAffected?: number;
   timeoutMs: number;
   /** Rows kept; more are read and dropped, and hasMore says so. */
   maxRows: number;
@@ -163,19 +172,25 @@ export interface SqlDialect {
   qualify(ref: TableRef): string;
 }
 
-export interface DatabaseEngine<Pool = unknown> {
+/** What every adapter has, whatever its model. */
+export interface EngineBase<Pool = unknown> {
   readonly id: SupportedEngine;
   readonly label: string;
   readonly model: DataModel;
   readonly capabilities: EngineCapabilities;
   readonly defaultPort: number;
-  readonly dialect: SqlDialect;
 
-  /** Creates the pool; nothing connects until the first query. */
+  /** Creates the pool; nothing need connect until the first request. */
   open(target: ConnectionTarget): Promise<Pool>;
   close(pool: Pool): Promise<void>;
-
   version(pool: Pool, ctx: CallContext): Promise<string>;
+}
+
+/** A relational adapter: databases, schemas, tables and SQL. */
+export interface DatabaseEngine<Pool = unknown> extends EngineBase<Pool> {
+  readonly model: 'relational';
+  readonly dialect: SqlDialect;
+
   tree(pool: Pool, ctx: CallContext, database: string): Promise<DatabaseTree>;
   table(pool: Pool, ctx: CallContext, ref: TableRef): Promise<TableInfo>;
   query(
@@ -203,7 +218,22 @@ export interface DatabaseEngine<Pool = unknown> {
     mode: EndQueryMode,
   ): Promise<boolean>;
   users?(pool: Pool, ctx: CallContext): Promise<EngineUsers>;
+  /**
+   * Structured changes (Phase 7.3) for models whose statements the API
+   * can't build from a SqlDialect (documents, keys). Relational engines
+   * leave these out: the changes service builds their SQL itself.
+   */
+  previewChange?(
+    pool: Pool,
+    ctx: CallContext,
+    change: DataChange,
+  ): Promise<ChangePreview>;
+  applyChange?(
+    pool: Pool,
+    ctx: CallContext,
+    change: DataChange,
+  ): Promise<ChangeResult>;
 }
 
-/** DI token for the list of adapters. */
+/** DI token for the list of adapters (every model). */
 export const DATABASE_ENGINES = Symbol('DATABASE_ENGINES');

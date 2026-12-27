@@ -12,7 +12,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
+  registerDecorator,
+  type ValidationOptions,
 } from 'class-validator';
 import {
   MAX_STATEMENT_TIMEOUT_MS,
@@ -22,6 +25,7 @@ import {
   type SupportedEngine,
   type TlsMode,
 } from '../databases.constants';
+import { ACCESS_ENGINES, type AccessEngine } from '../domain/discovered';
 import { FILTER_OPS, type FilterOp } from '../domain/rows-query';
 
 /** Linux's PATH_MAX. */
@@ -139,12 +143,18 @@ export class SaveConnectionDto {
   @Min(MIN_STATEMENT_TIMEOUT_MS)
   @Max(MAX_STATEMENT_TIMEOUT_MS)
   statementTimeoutMs?: number;
+
+  /** MongoDB: the database the login is checked against (often admin). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  authSource?: string;
 }
 
 /** ?engine=&mode= for the panel's access account. */
 export class AccessQueryDto {
-  @IsIn(['postgresql', 'mysql', 'mariadb'])
-  engine!: 'postgresql' | 'mysql' | 'mariadb';
+  @IsIn(ACCESS_ENGINES)
+  engine!: AccessEngine;
 
   @IsIn(['read', 'write'])
   mode!: 'read' | 'write';
@@ -241,6 +251,15 @@ export class QueryDto {
   @IsOptional()
   @IsBoolean()
   allowWrites?: boolean;
+
+  /**
+   * The database's name, typed to confirm a destructive statement (DROP,
+   * TRUNCATE, DELETE or UPDATE without WHERE).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  confirm?: string;
 }
 
 /** POST /databases/connections/:id/explain */
@@ -303,4 +322,224 @@ export class OpenSqliteDto {
   @MaxLength(MAX_PATH)
   @Matches(/^\//, { message: 'path must be an absolute path' })
   path!: string;
+}
+
+/** Redis types the key browser can filter by (SCAN … TYPE). */
+const KV_TYPES = [
+  '',
+  'string',
+  'hash',
+  'list',
+  'set',
+  'zset',
+  'stream',
+  'ReJSON-RL',
+] as const;
+/** A key is bytes; it travels as base64. Redis allows 512 MB keys, the panel a sane 64 KB. */
+const MAX_KEY_REF = 90_000;
+
+/** Which logical database (Redis 0–15; servers can have more). */
+class KvDatabaseDto {
+  @IsInt()
+  @Min(0)
+  @Max(1023)
+  database!: number;
+}
+
+/** POST /databases/connections/:id/kv/scan */
+export class KvScanDto extends KvDatabaseDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  pattern?: string;
+
+  @IsOptional()
+  @IsIn(KV_TYPES)
+  type?: (typeof KV_TYPES)[number];
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{0,20}$/)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/kv/value */
+export class KvValueDto extends KvDatabaseDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_KEY_REF)
+  @Matches(/^[A-Za-z0-9+/]+={0,2}$/, {
+    message: 'ref must be the key in base64',
+  })
+  ref!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[0-9-]*$/)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/kv/command: one console line. */
+export class KvCommandDto extends KvDatabaseDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  command!: string;
+
+  /** Run a command that writes. Needs a read-write connection, an admin and a fresh password. */
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
+}
+
+/** ?database= for a document database's collections. */
+export class DocTreeQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+}
+
+/** ?database=&collection= */
+export class DocCollectionQueryDto extends DocTreeQueryDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  collection!: string;
+}
+
+/** Extended JSON from the page: a filter, a sort, a projection, a pipeline. */
+const MAX_JSON_CHARS = MAX_SQL_CHARS;
+
+/** POST /databases/connections/:id/documents/find */
+export class DocFindDto extends DocCollectionQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_JSON_CHARS)
+  filter?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  sort?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  projection?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/documents/query */
+export class DocQueryDto extends DocCollectionQueryDto {
+  @IsIn(['find', 'aggregate', 'count'])
+  operation!: 'find' | 'aggregate' | 'count';
+
+  @IsString()
+  @MaxLength(MAX_JSON_CHARS)
+  body!: string;
+
+  /** Allow a pipeline that writes ($out, $merge): read-write connection, admin, fresh password. */
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
+}
+
+/** A cell's value: text, a number, true/false, or null (SQL NULL). */
+function IsCellValue(options?: ValidationOptions) {
+  return (target: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isCellValue',
+      target: target.constructor,
+      propertyName,
+      options: {
+        message: `${propertyName} must be text, a number, true/false or null`,
+        ...options,
+      },
+      validator: {
+        validate: (value: unknown) =>
+          value === null ||
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value)) ||
+          (typeof value === 'string' && value.length <= MAX_SQL_CHARS),
+      },
+    });
+  };
+}
+
+/** One column and its value in a change. */
+export class CellValueDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  column!: string;
+
+  /** Named cellValue so the XSS pipe lets a column hold HTML (it is bound, never rendered as HTML). */
+  @ValidateIf((_, value) => value !== null)
+  @IsCellValue()
+  cellValue!: string | number | boolean | null;
+}
+
+/** One row's primary key, for a delete. */
+export class RowKeyDto {
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  key!: CellValueDto[];
+}
+
+/** POST /databases/connections/:id/changes[/preview] (Phase 7.3). */
+export class ChangeDto extends TableQueryDto {
+  @IsIn(['row.update', 'row.insert', 'row.delete'])
+  kind!: 'row.update' | 'row.insert' | 'row.delete';
+
+  /** row.update: the row's whole primary key. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  key?: CellValueDto[];
+
+  /** row.update and row.insert: the new values. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => CellValueDto)
+  set?: CellValueDto[];
+
+  /** row.delete: the rows, each by its primary key. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => RowKeyDto)
+  rows?: RowKeyDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PATH)
+  confirm?: string;
+}
+
+/** POST /databases/connections/:id/dumps */
+export class DumpStartDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+}
+
+/** GET /databases/dumps/:dumpId */
+export class DumpIdParamDto {
+  @IsString()
+  @Matches(/^[a-f0-9]{32}$/)
+  dumpId!: string;
 }

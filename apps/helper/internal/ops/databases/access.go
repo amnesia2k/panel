@@ -47,8 +47,10 @@ func engineTitle(e protocol.DatabaseAccessEngine) string {
 		return "PostgreSQL"
 	case protocol.DatabaseAccessEngineMariadb:
 		return "MariaDB"
+	case protocol.DatabaseAccessEngineMysql:
+		return "MySQL"
 	}
-	return "MySQL"
+	return nosqlTitle(e)
 }
 
 // safeName refuses names with control characters: they can't be quoted
@@ -191,7 +193,8 @@ func mysqlIdentified(engine protocol.DatabaseAccessEngine, password string) stri
 
 func validAccess(engine protocol.DatabaseAccessEngine, mode protocol.DatabaseAccessMode) error {
 	switch engine {
-	case protocol.DatabaseAccessEnginePostgresql, protocol.DatabaseAccessEngineMysql, protocol.DatabaseAccessEngineMariadb:
+	case protocol.DatabaseAccessEnginePostgresql, protocol.DatabaseAccessEngineMysql, protocol.DatabaseAccessEngineMariadb,
+		protocol.DatabaseAccessEngineRedis, protocol.DatabaseAccessEngineValkey, protocol.DatabaseAccessEngineMongodb:
 	default:
 		return rpc.Errorf(protocol.RpcErrorCodeBadRequest, "The panel can't create its account on %q yet.", engine)
 	}
@@ -325,6 +328,9 @@ func (s *Service) AccessPreview(ctx context.Context, _ rpc.Caller, p protocol.Da
 	if err := validAccess(p.Engine, p.Mode); err != nil {
 		return protocol.DatabasesAccessPreviewResult{}, err
 	}
+	if isNoSQL(p.Engine) {
+		return s.nosqlPreview(ctx, p)
+	}
 	lines, err := s.statements(ctx, p.Engine, p.Mode, maskedPassword)
 	if err != nil {
 		return protocol.DatabasesAccessPreviewResult{}, err
@@ -352,6 +358,9 @@ func (s *Service) AccessCreate(ctx context.Context, c rpc.Caller, p protocol.Dat
 	password, err := newPassword()
 	if err != nil {
 		return out, err
+	}
+	if isNoSQL(p.Engine) {
+		return s.nosqlCreate(ctx, p, password)
 	}
 	lines, err := s.statements(ctx, p.Engine, p.Mode, password)
 	if err != nil {
@@ -389,6 +398,9 @@ func (s *Service) AccessDrop(ctx context.Context, c rpc.Caller, p protocol.Datab
 		s.record(audit.Event{Action: "databases.access", User: c.User, OK: err == nil,
 			Detail: fmt.Sprintf("drop %s on %s", user, engineTitle(p.Engine))})
 	}()
+	if isNoSQL(p.Engine) {
+		return s.nosqlDrop(ctx, p)
+	}
 	var lines []string
 	if p.Engine == protocol.DatabaseAccessEnginePostgresql {
 		rows, err := s.query(ctx, p.Engine, "", fmt.Sprintf("SELECT 1 FROM pg_roles WHERE rolname = '%s'", user))

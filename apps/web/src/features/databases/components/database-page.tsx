@@ -1,21 +1,28 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, DatabaseBackup } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { cn } from "@/lib/cn";
 import { useMutation } from "@tanstack/react-query";
-import { testSavedConnection } from "../databases-api";
 import { useSession } from "@/features/auth/auth-hooks";
-import { DATABASE_TAB_LABEL, visibleDatabaseTabs, type DatabaseTab, type TableView } from "../database-tabs";
+import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
+import { useWithPassword } from "@/features/auth/use-with-password";
+import { dumpDownloadUrl, startDump, testSavedConnection } from "../databases-api";
+import { databaseTabLabel, visibleDatabaseTabs, type DatabaseTab, type TableView } from "../database-tabs";
 import { useHealthTabs } from "../database-health-hooks";
+import type { Connection } from "../databases-contracts";
 import { connectionWhere, engineLabel } from "../databases-format";
 import { useConnection } from "../databases-hooks";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
-import { DatabaseGuide } from "./databases-guides";
 import { ActivityTab } from "./activity-tab";
+import { DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide } from "./databases-guides";
+import { DocumentBrowse } from "./document-browse";
+import { DocumentQuery } from "./document-query";
+import { KeyValueBrowse } from "./key-value-browse";
+import { KeyValueConsole } from "./key-value-console";
 import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
 import { UsersTab } from "./users-tab";
@@ -26,9 +33,13 @@ export interface DatabaseSearch {
   schema?: string;
   table?: string;
   view: TableView;
+  /** Key-value Browse: the open key, in base64. */
+  key?: string;
+  /** Document Browse: the open collection. */
+  collection?: string;
 }
 
-/** One connection: Browse its tables, Query it with SQL, and (where the engine reports them) its health, activity and accounts. */
+/** One connection: Browse its data or Query it (the screens follow the engine's data model), and where the engine reports them its health, activity and accounts. */
 export function DatabasePage({ id, search }: { id: string; search: DatabaseSearch }) {
   const connection = useConnection(id);
   const healthTabs = useHealthTabs(id);
@@ -36,6 +47,9 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   const isAdmin = session.data?.role === "admin";
   const test = useMutation({ mutationFn: () => testSavedConnection(id) });
   const [tested, setTested] = useState(false);
+  const [dumpError, setDumpError] = useState<string>();
+  const [dumping, setDumping] = useState(false);
+  const password = useWithPassword(setDumpError);
 
   if (connection.isPending) return <LoadingState label="Opening the connection…" />;
   if (connection.isError) return <ErrorState message={connection.error.message} />;
@@ -43,6 +57,24 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   const tabs = visibleDatabaseTabs(healthTabs.data, isAdmin);
   // A tab the engine or role doesn't offer (an old link) falls back to Browse.
   const tab: DatabaseTab = tabs.includes(search.tab) || healthTabs.isPending || session.isPending ? search.tab : "browse";
+  const canDump = isAdmin && c.local;
+
+  const downloadDump = () => {
+    setDumpError(undefined);
+    void password.run(async () => {
+      setDumping(true);
+      try {
+        const started = await startDump(c.id, search.database);
+        // A plain link: the browser streams the file to disk as it's written.
+        const link = document.createElement("a");
+        link.href = dumpDownloadUrl(started.dumpId);
+        link.download = started.filename;
+        link.click();
+      } finally {
+        setDumping(false);
+      }
+    });
+  };
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -62,9 +94,16 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
             {engineLabel(c.engine)} · {connectionWhere(c)}
           </span>
         }
-        help={<DatabaseGuide />}
+        help={<ModelGuide connection={c} />}
         actions={
           <div className="flex flex-col items-end gap-1">
+            <div className="flex gap-2">
+            {canDump ? (
+              <Button size="sm" variant="outline" isPending={dumping} pendingLabel="Starting…" onClick={downloadDump}>
+                <DatabaseBackup aria-hidden className="h-3.5 w-3.5" />
+                Download dump
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="outline"
@@ -77,6 +116,8 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
             >
               Test connection
             </Button>
+            </div>
+            {dumpError ? <span className="text-xs text-danger">{dumpError}</span> : null}
             {tested && test.data ? (
               <span className={cn("text-xs", test.data.ok ? "text-signal-strong" : "text-danger")}>
                 {test.data.ok ? `Connected in ${test.data.durationMs} ms` : test.data.message}
@@ -99,17 +140,39 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
               t === tab ? "border-signal-strong font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {DATABASE_TAB_LABEL[t]}
+            {databaseTabLabel(t, c.model)}
           </Link>
         ))}
       </nav>
-      {tab === "browse" ? <BrowseTab connection={c} search={search} /> : null}
-      {tab === "query" ? <QueryTab connection={c} database={search.database} /> : null}
+      {tab === "browse" || tab === "query" ? <ModelTab connection={c} search={{ ...search, tab }} /> : null}
       {tab === "overview" && tabs.includes("overview") ? <OverviewTab connection={c} isAdmin={isAdmin} /> : null}
       {tab === "activity" && tabs.includes("activity") ? (
         <ActivityTab connection={c} canEnd={healthTabs.data?.endQuery === true} />
       ) : null}
       {tab === "users" && tabs.includes("users") ? <UsersTab connection={c} /> : null}
+      <ReauthDialog open={password.asking} action="download a copy of this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
     </div>
   );
+}
+
+function ModelTab({ connection, search }: { connection: Connection; search: DatabaseSearch }) {
+  const browse = search.tab === "browse";
+  switch (connection.model) {
+    case "key-value":
+      return browse ? <KeyValueBrowse connection={connection} search={search} /> : <KeyValueConsole connection={connection} database={search.database} />;
+    case "document":
+      return browse ? (
+        <DocumentBrowse connection={connection} search={search} />
+      ) : (
+        <DocumentQuery connection={connection} database={search.database} collection={search.collection} />
+      );
+    default:
+      return browse ? <BrowseTab connection={connection} search={search} /> : <QueryTab connection={connection} database={search.database} />;
+  }
+}
+
+function ModelGuide({ connection }: { connection: Connection }) {
+  if (connection.model === "key-value") return <KeyValueGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "document") return <DocumentDatabaseGuide port={connection.port} />;
+  return <DatabaseGuide />;
 }

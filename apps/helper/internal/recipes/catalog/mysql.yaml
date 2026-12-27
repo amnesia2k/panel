@@ -1,0 +1,17 @@
+id: mysql
+title: MySQL
+description: Ubuntu's MySQL server (Oracle's MySQL 8). It only accepts connections from this server (the package's default). On Debian, which ships MariaDB instead, use MariaDB.
+group: software
+# A MySQL server already running here is kept as it is.
+set_up_when:
+  packages: [mysql-server]
+steps:
+  - kind: guard.packaged
+    packages: [mysql-server]
+  # MySQL and MariaDB use the same files and port; moving between them
+  # means moving every database.
+  - kind: apt.install
+    packages: [mysql-server]
+    conflicts: [mariadb-server]
+  - kind: service.enable
+    unit: mysql.service

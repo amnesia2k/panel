@@ -17,6 +17,15 @@ type Way = "fields" | "string";
 const TLS_LABEL: Record<TlsMode, string> = { disable: "Off", require: "Require (no check)", verify: "Verify certificate" };
 const SECONDS = 1000;
 
+/** Where each engine usually keeps its socket on a Linux server. */
+const SOCKET_PLACEHOLDER: Partial<Record<Engine, string>> = {
+  postgresql: "/var/run/postgresql",
+  redis: "/run/redis/redis-server.sock",
+  valkey: "/run/valkey/valkey.sock",
+  mongodb: "/tmp/mongodb-27017.sock",
+  memcached: "/run/memcached/memcached.sock",
+};
+
 interface ConnectionDialogProps {
   engines: DatabasesOverview["engines"];
   /** Given when editing; the password is never sent back, so it stays unless replaced. */
@@ -41,11 +50,15 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
   const [caCert, setCaCert] = useState("");
   const [readOnly, setReadOnly] = useState(connection?.readOnly ?? true);
   const [allowPrivate, setAllowPrivate] = useState(connection?.allowPrivate ?? false);
+  const [authSource, setAuthSource] = useState(connection?.authSource ?? "");
   const [timeoutSeconds, setTimeoutSeconds] = useState(String((connection?.statementTimeoutMs ?? 30 * SECONDS) / SECONDS));
   const [formError, setFormError] = useState<string>();
   const save = useSaveConnection(connection?.id);
   const test = useMutation({ mutationFn: (input: ConnectionInput) => testConnection(input) });
   const isSqlite = connection?.engine === "sqlite";
+  // Memcached's text protocol has no login and no connection string.
+  const isMemcached = engine === "memcached";
+  const keyValue = engines.find((e) => e.id === engine)?.model === "key-value";
 
   const pickEngine = (next: string) => {
     const id = next as Engine;
@@ -69,14 +82,15 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
       ...(caCert.trim() ? { caCert: caCert.trim() } : {}),
     };
     if (isSqlite) return { ...common, engine: "sqlite" };
-    if (way === "string") {
+    if (way === "string" && !isMemcached) {
       const fromString = engineFromConnectionString(connectionString);
       if (!fromString) {
-        setFormError("Paste a postgres://, mysql:// or mariadb:// connection string.");
+        setFormError("Paste a postgres://, mysql://, mariadb://, redis:// or mongodb:// connection string.");
         return undefined;
       }
-      // mysql:// fits MariaDB too: keep MariaDB when it is the one picked.
-      const picked = fromString === "mysql" && engine === "mariadb" ? "mariadb" : fromString;
+      // mysql:// fits MariaDB and redis:// fits Valkey: keep the one picked.
+      const picked =
+        (fromString === "mysql" && engine === "mariadb") || (fromString === "redis" && engine === "valkey") ? engine : fromString;
       return { ...common, engine: picked, connectionString: connectionString.trim() };
     }
     return {
@@ -85,9 +99,10 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
       host: socket ? "" : host.trim(),
       port: socket ? 0 : Number(port) || DEFAULT_PORT[engine],
       socket: socket.trim(),
-      database: database.trim(),
-      username: username.trim(),
-      ...(password ? { password } : {}),
+      database: isMemcached ? "" : database.trim(),
+      username: isMemcached ? "" : username.trim(),
+      ...(password && !isMemcached ? { password } : {}),
+      ...(engine === "mongodb" ? { authSource: authSource.trim() } : {}),
     };
   };
 
@@ -141,7 +156,7 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
               onChange={pickEngine}
               options={choices.map((e) => ({ value: e.id, label: e.label }))}
             />
-            <div role="tablist" aria-label="How to connect" className="flex gap-1 border-b border-border">
+            <div role="tablist" aria-label="How to connect" className={cn("flex gap-1 border-b border-border", isMemcached && "hidden")}>
               {(["fields", "string"] as const).map((w) => (
                 <button
                   key={w}
@@ -158,12 +173,18 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
                 </button>
               ))}
             </div>
-            {way === "string" ? (
+            {way === "string" && !isMemcached ? (
               <TextField
                 label="Connection string"
                 value={connectionString}
                 onChange={(e) => setConnectionString(e.target.value)}
-                placeholder="postgres://app:password@db.example.com:5432/shop"
+                placeholder={
+                  engine === "mongodb"
+                    ? "mongodb://app:password@127.0.0.1:27017/shop?authSource=admin"
+                    : keyValue
+                      ? "redis://default:password@127.0.0.1:6379/0"
+                      : "postgres://app:password@db.example.com:5432/shop"
+                }
                 autoComplete="off"
                 spellCheck={false}
                 className="font-mono"
@@ -177,19 +198,46 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
                   label="Socket (optional)"
                   value={socket}
                   onChange={(e) => setSocket(e.target.value)}
-                  placeholder={engine === "postgresql" ? "/var/run/postgresql" : "/run/mysqld/mysqld.sock"}
+                  placeholder={SOCKET_PLACEHOLDER[engine] ?? "/run/mysqld/mysqld.sock"}
                   hint="Used instead of host and port when set."
                 />
-                <TextField label="Database" value={database} onChange={(e) => setDatabase(e.target.value)} autoComplete="off" />
-                <TextField label="User" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
-                <TextField
-                  label="Password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                  hint={connection?.hasPassword ? "Leave empty to keep the saved one." : undefined}
-                />
+                {!isMemcached ? (
+                  <>
+                    <TextField
+                      label={keyValue ? "Database number" : "Database"}
+                      value={database}
+                      onChange={(e) => setDatabase(e.target.value)}
+                      autoComplete="off"
+                      placeholder={keyValue ? "0" : undefined}
+                      inputMode={keyValue ? "numeric" : undefined}
+                    />
+                    <TextField
+                      label="User"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      autoComplete="off"
+                      hint={keyValue ? "Leave empty for a password-only server (requirepass)." : undefined}
+                    />
+                    <TextField
+                      label="Password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                      hint={connection?.hasPassword ? "Leave empty to keep the saved one." : undefined}
+                    />
+                    {engine === "mongodb" ? (
+                      <TextField
+                        label="Auth database (optional)"
+                        value={authSource}
+                        onChange={(e) => setAuthSource(e.target.value)}
+                        autoComplete="off"
+                        placeholder="admin"
+                        hint="Where the user was created. Empty means the database above, or admin."
+                      />
+                    ) : null}
+                  </>
+                ) : null}
               </div>
             )}
             <SelectField

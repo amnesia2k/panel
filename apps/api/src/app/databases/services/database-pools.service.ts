@@ -4,11 +4,11 @@ import {
   POOL_IDLE_MS,
   POOL_SWEEP_MS,
 } from '../databases.constants';
-import type { DatabaseEngine } from '../engines/database-engine';
+import type { EngineBase } from '../engines/database-engine';
 
 interface OpenPool {
   connectionId: string;
-  engine: DatabaseEngine;
+  engine: EngineBase;
   pool: unknown;
   lastUsed: number;
   /** Requests using it right now: never closed under them. */
@@ -40,7 +40,7 @@ export class DatabasePoolsService implements OnModuleDestroy {
   async use<T>(
     key: string,
     connectionId: string,
-    engine: DatabaseEngine,
+    engine: EngineBase,
     open: () => Promise<unknown>,
     work: (pool: unknown) => Promise<T>,
   ): Promise<T> {
@@ -58,7 +58,7 @@ export class DatabasePoolsService implements OnModuleDestroy {
   private async get(
     key: string,
     connectionId: string,
-    engine: DatabaseEngine,
+    engine: EngineBase,
     open: () => Promise<unknown>,
   ): Promise<OpenPool> {
     const existing = this.pools.get(key);
