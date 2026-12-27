@@ -460,6 +460,18 @@ session, 24 in all) · `1008` the client sent something. Closing the socket
 stops the server. Helper methods: `lsp.start`, `lsp.send`, `lsp.receive`
 (long poll, up to 20 s, on its own helper connection), `lsp.stop`.
 
+### Databases: helper methods (Phase 7.1)
+
+The API calls these; the browser never reaches the helper.
+
+| Helper method | Role | What it does |
+|---|---|---|
+| `databases.discover` | admin | Databases on this server: listening servers matched to their process (version from dpkg, never by logging in), running containers from known images with a published port, SQLite files under `/var/www`, `/srv` and `/home` |
+| `databases.accessPreview` | admin | The statements `accessCreate` would run on a local PostgreSQL, MySQL or MariaDB, password shown as `********` |
+| `databases.accessCreate` | admin, re-auth | Creates or resets `panel_ro` / `panel_rw` and returns `{ user, password, host: 127.0.0.1, port, socket }`. The API stores the password encrypted and never shows it. `socket` is empty for PostgreSQL (Debian's peer rule keeps other accounts off its socket); MySQL/MariaDB return `/run/mysqld/mysqld.sock` |
+| `databases.accessDrop` | admin, re-auth | Removes that account (`dropped: false` when it was already gone) |
+| `databases.sqliteQuery` | viewer | One statement on a discovered SQLite file, run as the file's owner by `api/apps/api/dist/workers/sqlite-worker.js`. At most 25 s (the helper's call limit), blobs as `"base64:..."`, integers past 2^53 as strings. Viewers always get a read-only open |
+
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
 
