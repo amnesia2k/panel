@@ -3,9 +3,12 @@ package recipes
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +68,24 @@ func withArch(t *testing.T, arch string) {
 }
 
 const mongoPassword = "correct horse battery"
+
+// mongoParams decodes the values a mongosh script was given.
+func mongoParams(t *testing.T, script string) map[string]string {
+	t.Helper()
+	m := regexp.MustCompile(`Buffer\.from\("([A-Za-z0-9+/=]+)", "base64"\)`).FindStringSubmatch(script)
+	if m == nil {
+		t.Fatalf("no params in: %s", script)
+	}
+	raw, err := base64.StdEncoding.DecodeString(m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p map[string]string
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
 
 func TestMongoDBRepositoryFollowsWhatMongoDBPublishes(t *testing.T) {
 	for _, tc := range []struct {
@@ -154,9 +175,13 @@ func TestMongoDBAdminPasswordNeverReachesACommandLineOrTheLog(t *testing.T) {
 			t.Fatalf("password on a command line: %v", argv)
 		}
 	}
-	// JSON quoting keeps a quote in the password from ending the string.
-	if !strings.Contains(ex.stdin[0], `pwd = "correct horse battery\"; quit()"`) {
-		t.Fatalf("script: %s", ex.stdin[0])
+	// The values travel as base64 JSON: a quote in the password can't end
+	// a string or add code.
+	if p := mongoParams(t, ex.stdin[0]); p["pwd"] != mongoPassword+`"; quit()` || p["user"] != "admin" {
+		t.Fatalf("params: %v", p)
+	}
+	if strings.Contains(ex.stdin[0], "quit()") {
+		t.Fatalf("the password is in the script's source: %s", ex.stdin[0])
 	}
 	if strings.Contains(log.String(), "horse") {
 		t.Fatalf("password in the job log: %s", log.String())
@@ -184,7 +209,10 @@ func TestMongoDBDatabaseLogsInAsTheAdmin(t *testing.T) {
 	if _, err := (&Applier{Exec: ex, Probe: m}).Apply(context.Background(), c, &log); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(ex.stdin[0], `auth("admin", "admin horse battery")`) || !strings.Contains(ex.stdin[0], `role: "readWrite", db: "shop"`) {
+	if p := mongoParams(t, ex.stdin[0]); p["admin"] != "admin" || p["adminPwd"] != "admin horse battery" || p["db"] != "shop" || p["pwd"] != mongoPassword {
+		t.Fatalf("params: %v", p)
+	}
+	if !strings.Contains(ex.stdin[0], `role: "readWrite", db: p.db`) {
 		t.Fatalf("script: %s", ex.stdin[0])
 	}
 	if strings.Contains(log.String(), "horse") || strings.Contains(strings.Join(ex.argv[0], " "), "horse") {

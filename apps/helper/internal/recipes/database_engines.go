@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -380,10 +381,20 @@ func scrub(text string, secrets []string) string {
 	return text
 }
 
-// jsString quotes s for a mongosh script; JSON strings are JavaScript ones.
+// jsString is s as a JSON string, the form scrub also blanks.
 func jsString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// mongoScript puts the values a script needs in front of its fixed body
+// as base64 of their JSON, decoded into p: no value is ever spliced into
+// JavaScript source, so none can end a string or add code. It returns
+// the encoded values too, for scrub (an echoed script line holds them).
+func mongoScript(params map[string]string, body string) (script, encoded string) {
+	b, _ := json.Marshal(params)
+	encoded = base64.StdEncoding.EncodeToString(b)
+	return "const p = JSON.parse(Buffer.from(\"" + encoded + "\", \"base64\").toString(\"utf8\"));\n" + body, encoded
 }
 
 func (a *Applier) waitForMongo(ctx context.Context, out io.Writer) error {
@@ -417,13 +428,12 @@ func (a *Applier) applyMongoAdmin(ctx context.Context, c Change, out io.Writer) 
 	// Logins aren't required yet, so no password is needed to make the
 	// first account. updateUser covers a data folder kept from an earlier
 	// install: the person's new password is the one that counts.
-	script := fmt.Sprintf(`const admin = db.getSiblingDB("admin");
-const user = %s, pwd = %s;
+	script, encoded := mongoScript(map[string]string{"user": c.User, "pwd": c.Secret}, `const admin = db.getSiblingDB("admin");
 const roles = [{ role: "root", db: "admin" }];
-if (admin.getUser(user)) { admin.updateUser(user, { pwd, roles }); print("Updated the admin account " + user); }
-else { admin.createUser({ user, pwd, roles }); print("Created the admin account " + user); }
-`, jsString(c.User), jsString(c.Secret))
-	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret}, out)
+if (admin.getUser(p.user)) { admin.updateUser(p.user, { pwd: p.pwd, roles }); print("Updated the admin account " + p.user); }
+else { admin.createUser({ user: p.user, pwd: p.pwd, roles }); print("Created the admin account " + p.user); }
+`)
+	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret, encoded}, out)
 }
 
 func (a *Applier) applyMongoDatabase(ctx context.Context, c Change, out io.Writer) error {
@@ -431,13 +441,13 @@ func (a *Applier) applyMongoDatabase(ctx context.Context, c Change, out io.Write
 	if !identifierPattern.MatchString(c.User) || !identifierPattern.MatchString(c.Database) || !identifierPattern.MatchString(admin) {
 		return fmt.Errorf("bad database or account name")
 	}
-	script := fmt.Sprintf(`db.getSiblingDB("admin").auth(%s, %s);
-const target = db.getSiblingDB(%s);
-const user = %s;
-if (target.getUser(user)) { print("The account " + user + " exists; it is left as it is"); }
-else { target.createUser({ user, pwd: %s, roles: [{ role: "readWrite", db: %s }] }); print("Created the account " + user); }
-`, jsString(admin), jsString(c.AdminSecret), jsString(c.Database), jsString(c.User), jsString(c.Secret), jsString(c.Database))
-	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret, c.AdminSecret}, out)
+	params := map[string]string{"admin": admin, "adminPwd": c.AdminSecret, "db": c.Database, "user": c.User, "pwd": c.Secret}
+	script, encoded := mongoScript(params, `db.getSiblingDB("admin").auth(p.admin, p.adminPwd);
+const target = db.getSiblingDB(p.db);
+if (target.getUser(p.user)) { print("The account " + p.user + " exists; it is left as it is"); }
+else { target.createUser({ user: p.user, pwd: p.pwd, roles: [{ role: "readWrite", db: p.db }] }); print("Created the account " + p.user); }
+`)
+	return a.runScrubbed(ctx, []string{mongoshBin, "--quiet", "--norc", mongoURL}, script, []string{c.Secret, c.AdminSecret, encoded}, out)
 }
 
 // redisErrorLine matches the replies redis-cli prints for a failed command
