@@ -21,6 +21,8 @@ import type {
   TableInfo,
   TableRef,
 } from './database-engine';
+import type { EngineOverview } from './health';
+import { sqliteOverview } from './sqlite.health';
 
 /** A SQLite "pool" is just the file: every query is one helper call. */
 export interface SqliteHandle {
@@ -343,5 +345,9 @@ export class SqliteEngine implements DatabaseEngine<SqliteHandle> {
 
   cancel(): Promise<boolean> {
     return Promise.resolve(false);
+  }
+
+  overview(handle: SqliteHandle, ctx: CallContext): Promise<EngineOverview> {
+    return sqliteOverview((sql) => this.catalog(handle, ctx, sql));
   }
 }

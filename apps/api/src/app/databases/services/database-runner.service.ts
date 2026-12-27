@@ -247,6 +247,21 @@ export class DatabaseRunnerService {
         'This connection is read-only. An admin can switch it to read-write in its settings.',
       );
     }
+    await this.requireFreshPassword(
+      session,
+      'Confirm your password to run statements that change data.',
+    );
+  }
+
+  /**
+   * The password within the last 5 minutes (the re-auth flow), for actions
+   * that touch a live database without changing its data: ending someone
+   * else's query. The helper keeps when the password was last checked.
+   */
+  async requireFreshPassword(
+    session: RequestSession,
+    message: string,
+  ): Promise<void> {
     let lastAuthAt: string;
     try {
       lastAuthAt = (
@@ -261,10 +276,7 @@ export class DatabaseRunnerService {
       Date.now() - checkedAt > REAUTH_WINDOW_MS
     ) {
       throw new HttpException(
-        {
-          message: 'Confirm your password to run statements that change data.',
-          code: ErrorCodes.REAUTH_REQUIRED,
-        },
+        { message, code: ErrorCodes.REAUTH_REQUIRED },
         HttpStatus.FORBIDDEN,
       );
     }

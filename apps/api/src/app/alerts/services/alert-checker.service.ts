@@ -20,6 +20,9 @@ import {
   ALERT_CHECK_INTERVAL_MS,
   ALERT_FIRST_CHECK_DELAY_MS,
   CPU_MINUTES_MAX,
+  DATABASE_DOWN_AFTER_FAILURES,
+  DATABASE_PROBE_INTERVAL_MS,
+  DATABASE_PROBE_TIMEOUT_MS,
   SITE_DOWN_AFTER_FAILURES,
 } from '../alerts.constants';
 import type { AlertRule } from '../domain/alerts';
@@ -28,6 +31,10 @@ import {
   ALERTS_REPOSITORY,
   type AlertsRepository,
 } from '../repositories/alerts.repository';
+import {
+  DATABASE_PROBE,
+  type DatabaseProbe,
+} from '../providers/database-probe.interface';
 import {
   SITE_PROBE,
   type SiteProbe,
@@ -54,6 +61,10 @@ export class AlertCheckerService implements OnModuleInit, OnModuleDestroy {
   private running = false;
   /** Failed checks in a row per domain; in memory, so a restart starts over. */
   private readonly siteFailures = new Map<string, number>();
+  /** Failed tries in a row per database connection id, like siteFailures. */
+  private readonly databaseFailures = new Map<string, number>();
+  /** When the databases were last tried; between tries the last answer stands. */
+  private lastDatabaseProbe = Number.NEGATIVE_INFINITY;
 
   /** The clock, swappable in tests. */
   now: () => number = () => Date.now();
@@ -63,6 +74,7 @@ export class AlertCheckerService implements OnModuleInit, OnModuleDestroy {
     @Inject(METRICS_REPOSITORY) private readonly metrics: MetricsRepository,
     @Inject(HELPER_RPC) private readonly helper: HelperRpc,
     @Inject(SITE_PROBE) private readonly probe: SiteProbe,
+    @Inject(DATABASE_PROBE) private readonly databases: DatabaseProbe,
     private readonly sampler: MetricsSamplerService,
     private readonly delivery: AlertDeliveryService,
   ) {}
@@ -149,6 +161,11 @@ export class AlertCheckerService implements OnModuleInit, OnModuleDestroy {
         .map((p) => ({ ts: p.ts, value: p.value }));
     }
 
+    if (rules.some((r) => r.kind === 'database_down')) {
+      facts.databases = this.databases.list();
+      facts.downDatabases = await this.probeDatabases(rules, facts.databases, now);
+    }
+
     if (!rules.some((r) => HELPER_KINDS.has(r.kind))) return facts;
     let helperFacts: AlertsFactsResult;
     try {
@@ -199,5 +216,42 @@ export class AlertCheckerService implements OnModuleInit, OnModuleDestroy {
     for (const domain of this.siteFailures.keys())
       if (!seen.has(domain)) this.siteFailures.delete(domain);
     return down;
+  }
+
+  /**
+   * Tries the connections a database_down rule watches, at most every
+   * DATABASE_PROBE_INTERVAL_MS, and counts failures in a row. Between tries
+   * the last answer stands, so an alert neither fires nor clears early.
+   */
+  private async probeDatabases(
+    rules: readonly AlertRule[],
+    databases: NonNullable<AlertFacts['databases']>,
+    now: number,
+  ): Promise<Set<string>> {
+    const down = (): Set<string> =>
+      new Set(
+        [...this.databaseFailures.entries()]
+          .filter(([, failures]) => failures >= DATABASE_DOWN_AFTER_FAILURES)
+          .map(([id]) => id),
+      );
+    if (now - this.lastDatabaseProbe < DATABASE_PROBE_INTERVAL_MS) return down();
+    this.lastDatabaseProbe = now;
+    const watched = rules.filter((r) => r.kind === 'database_down');
+    const wanted = databases.filter((d) =>
+      watched.some((r) => r.target === '' || r.target === d.id),
+    );
+    const results = await Promise.all(
+      wanted.map(
+        async (d) => [d.id, await this.databases.isUp(d.id, DATABASE_PROBE_TIMEOUT_MS)] as const,
+      ),
+    );
+    const seen = new Set<string>();
+    for (const [id, up] of results) {
+      seen.add(id);
+      this.databaseFailures.set(id, up ? 0 : (this.databaseFailures.get(id) ?? 0) + 1);
+    }
+    for (const id of this.databaseFailures.keys())
+      if (!seen.has(id)) this.databaseFailures.delete(id);
+    return down();
   }
 }

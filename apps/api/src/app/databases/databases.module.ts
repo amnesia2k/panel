@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
+import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
 import { DATABASE_ENGINES } from './engines/database-engine';
 import { MariadbEngine, MysqlEngine } from './engines/mysql.engine';
@@ -9,12 +10,14 @@ import { DATABASES_REPOSITORY } from './repositories/databases.repository';
 import { SqliteDatabasesRepository } from './repositories/sqlite-databases.repository';
 import { DatabaseBrowserService } from './services/database-browser.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
+import { DatabaseHealthService } from './services/database-health.service';
 import { DatabasePoolsService } from './services/database-pools.service';
 import {
   DatabaseRunnerService,
   DNS_LOOKUP,
 } from './services/database-runner.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
+import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
  * Databases (Phase 7.1): saved connections, this server's databases, and
@@ -22,7 +25,7 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
  * in engines/, listed under DATABASE_ENGINES (PLAN.md 5.9.3).
  */
 @Module({
-  controllers: [DatabasesController],
+  controllers: [DatabasesController, DatabaseHealthController],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
     {
@@ -43,6 +46,10 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
     DatabaseRunnerService,
     DatabaseConnectionsService,
     DatabaseBrowserService,
+    DatabaseHealthService,
+    SavedDatabaseProbe,
   ],
+  // The alerts module watches saved connections (database_down).
+  exports: [SavedDatabaseProbe],
 })
 export class DatabasesModule {}

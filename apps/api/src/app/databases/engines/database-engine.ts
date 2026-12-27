@@ -1,5 +1,11 @@
 import type { SupportedEngine, TlsMode } from '../databases.constants';
 import type { Cell } from '../domain/cells';
+import type {
+  EndQueryMode,
+  EngineActivity,
+  EngineOverview,
+  EngineUsers,
+} from './health';
 
 /**
  * The one shape every database adapter fills (PLAN.md 5.9.3). Screens
@@ -184,6 +190,19 @@ export interface DatabaseEngine<Pool = unknown> {
   ): Promise<ExplainNode[]>;
   /** Stops a running query; false when it had already finished. */
   cancel(pool: Pool, queryId: string): Promise<boolean>;
+
+  // Health and administration (Phase 7.4, engines/health.ts). Optional:
+  // a tab only shows when its engine fills it.
+  overview?(pool: Pool, ctx: CallContext): Promise<EngineOverview>;
+  activity?(pool: Pool, ctx: CallContext): Promise<EngineActivity>;
+  /** Ends another session's query (or the session); false when it was gone. */
+  endQuery?(
+    pool: Pool,
+    ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean>;
+  users?(pool: Pool, ctx: CallContext): Promise<EngineUsers>;
 }
 
 /** DI token for the list of adapters. */
