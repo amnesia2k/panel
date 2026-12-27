@@ -497,24 +497,27 @@ This covers this server's databases and any reached by a connection string. It c
   - relational: edit a cell, insert a row, delete rows
   - document: edit (validated JSON), insert, delete
   - key-value: set a value or TTL, rename, delete, add fields or members
-- [ ] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
-- [ ] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
-- [ ] Destructive statements need the database's name typed to confirm:
+  - In progress: relational is done (PostgreSQL, MySQL/MariaDB, SQLite; tables with a primary key only, up to 500 rows per delete). The `document.*` and `key.*` change kinds are reserved in `engines/data-change.ts` for 7.2's adapters to implement with `previewChange`/`applyChange`
+- [x] Every change previewed as the exact statement or command with its values; runs in a transaction where the engine has one; changed-row count shown after
+- [x] Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (`auth.reauth`)
+- [x] Destructive statements need the database's name typed to confirm:
   - `DROP`, `TRUNCATE`, `ALTER ... DROP`, and `DELETE` or `UPDATE` without a `WHERE`
   - `FLUSHDB` and `FLUSHALL`
   - dropping a collection, index or database
   - deleting by time range
 
   A per-adapter tokenizer flags them; it is a confirmation step, while read-only mode is the security boundary
-- [ ] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
-- [ ] Query history (per account, values left out) and saved queries
+  - SQL is checked in the query editor and on the server; the Redis and MongoDB classifiers exist in `domain/destructive.ts` for 7.2's adapters to call. Deleting by time range waits for those adapters
+- [x] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
+- [x] Query history (per account, values left out) and saved queries
 - [ ] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
   - `pg_dump`
   - `mysqldump`/`mariadb-dump`
   - `mongodump --archive`
   - `redis-cli --rdb`
   - `sqlite3 .backup` as the file's owner
-- [ ] Guides: what a change can't undo, taking a dump before a big change, transactions
+  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB and SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner). MongoDB and Redis join with 7.2's adapters. Not yet tried on a real server
+- [x] Guides: what a change can't undo, taking a dump before a big change, transactions
 
 ### 7.4 Health and admin (v0.11.0)
 - [ ] Overview tab:

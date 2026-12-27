@@ -187,6 +187,21 @@ Shared data rules:
 > private, link-local and metadata addresses unless allowed, and the driver
 > connects to the checked address with the name kept for TLS. Read-only is
 > the engine's own read-only transaction, never a parse of the SQL.
+>
+> Changing data (7.3) never takes SQL from the browser for row edits: the
+> browser sends a `DataChange` (`engines/data-change.ts`) naming the row by
+> its whole primary key, and `domain/row-change.ts` builds the parameterized
+> statement against a fresh read of the table. It runs in a transaction with
+> `maxRowsAffected`, so a change that would touch more rows than expected
+> rolls back (`guardRows`). `domain/destructive.ts` tokenizes SQL (and Redis
+> and MongoDB commands, for 7.2's adapters) to ask for the database's name
+> before `DROP`, `TRUNCATE` or an unfiltered `DELETE`/`UPDATE`; that is a
+> confirmation step, while read-only connections stay the boundary. The
+> API checks access first and records each change in the helper's audit log
+> afterwards (`database-audit.service.ts`, helper `audit.record`). Dumps run
+> in the helper as the engine's or file's owner, gzip to a 0600 file, and
+> the API streams it to the browser in chunks while it is written
+> (`database-dumps.service.ts`), since helper calls don't stream.
 
 ## 4. Background work
 
