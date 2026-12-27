@@ -2,9 +2,14 @@ import type { DiscoveredDatabase } from '@panel/protocol';
 import { isSupportedEngine } from '../databases.constants';
 import type { SavedConnection } from './connection';
 
-/** MySQL and MariaDB answer the same way; a saved "mysql" matches a found MariaDB. */
+/**
+ * Engines that speak the same protocol match each other: a saved "mysql"
+ * matches a found MariaDB, a saved "redis" a found Valkey.
+ */
 function family(engine: string): string {
-  return engine === 'mariadb' ? 'mysql' : engine;
+  if (engine === 'mariadb') return 'mysql';
+  if (engine === 'valkey') return 'redis';
+  return engine;
 }
 
 const LOCAL_HOSTS = new Set(['', '127.0.0.1', '::1', 'localhost']);
@@ -29,16 +34,24 @@ export function matchingConnections(
 }
 
 /** Engines the panel can create its own login on (DatabaseAccessEngine). */
-export function canCreateAccess(
-  engine: string,
-): engine is 'postgresql' | 'mysql' | 'mariadb' {
-  return engine === 'postgresql' || engine === 'mysql' || engine === 'mariadb';
+export const ACCESS_ENGINES = [
+  'postgresql',
+  'mysql',
+  'mariadb',
+  'redis',
+  'valkey',
+  'mongodb',
+] as const;
+export type AccessEngine = (typeof ACCESS_ENGINES)[number];
+
+export function canCreateAccess(engine: string): engine is AccessEngine {
+  return (ACCESS_ENGINES as readonly string[]).includes(engine);
 }
 
 export interface DiscoveredView extends DiscoveredDatabase {
   /** Saved connections to it, so the page can open one straight away. */
   connectionIds: string[];
-  /** The API has an adapter for this engine (7.1: PostgreSQL, MySQL/MariaDB, SQLite). */
+  /** The API has an adapter for this engine. */
   supported: boolean;
   /** "Let the panel log in" is offered. */
   canCreateAccess: boolean;

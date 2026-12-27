@@ -25,6 +25,7 @@ function targetFrom(
     tlsMode: 'disable',
     caCert: '',
     sqlitePath: '',
+    authSource: '',
   };
 }
 

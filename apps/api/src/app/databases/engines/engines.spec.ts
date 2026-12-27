@@ -138,6 +138,7 @@ const target = (over: Partial<ConnectionTarget> = {}): ConnectionTarget => ({
   tlsMode: 'verify',
   caCert: '',
   sqlitePath: '',
+  authSource: '',
   ...over,
 });
 

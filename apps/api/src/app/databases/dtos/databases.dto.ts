@@ -22,6 +22,7 @@ import {
   type SupportedEngine,
   type TlsMode,
 } from '../databases.constants';
+import { ACCESS_ENGINES, type AccessEngine } from '../domain/discovered';
 import { FILTER_OPS, type FilterOp } from '../domain/rows-query';
 
 /** Linux's PATH_MAX. */
@@ -139,12 +140,18 @@ export class SaveConnectionDto {
   @Min(MIN_STATEMENT_TIMEOUT_MS)
   @Max(MAX_STATEMENT_TIMEOUT_MS)
   statementTimeoutMs?: number;
+
+  /** MongoDB: the database the login is checked against (often admin). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  authSource?: string;
 }
 
 /** ?engine=&mode= for the panel's access account. */
 export class AccessQueryDto {
-  @IsIn(['postgresql', 'mysql', 'mariadb'])
-  engine!: 'postgresql' | 'mysql' | 'mariadb';
+  @IsIn(ACCESS_ENGINES)
+  engine!: AccessEngine;
 
   @IsIn(['read', 'write'])
   mode!: 'read' | 'write';
@@ -303,4 +310,130 @@ export class OpenSqliteDto {
   @MaxLength(MAX_PATH)
   @Matches(/^\//, { message: 'path must be an absolute path' })
   path!: string;
+}
+
+/** Redis types the key browser can filter by (SCAN … TYPE). */
+const KV_TYPES = [
+  '',
+  'string',
+  'hash',
+  'list',
+  'set',
+  'zset',
+  'stream',
+  'ReJSON-RL',
+] as const;
+/** A key is bytes; it travels as base64. Redis allows 512 MB keys, the panel a sane 64 KB. */
+const MAX_KEY_REF = 90_000;
+
+/** Which logical database (Redis 0–15; servers can have more). */
+class KvDatabaseDto {
+  @IsInt()
+  @Min(0)
+  @Max(1023)
+  database!: number;
+}
+
+/** POST /databases/connections/:id/kv/scan */
+export class KvScanDto extends KvDatabaseDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  pattern?: string;
+
+  @IsOptional()
+  @IsIn(KV_TYPES)
+  type?: (typeof KV_TYPES)[number];
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{0,20}$/)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/kv/value */
+export class KvValueDto extends KvDatabaseDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_KEY_REF)
+  @Matches(/^[A-Za-z0-9+/]+={0,2}$/, {
+    message: 'ref must be the key in base64',
+  })
+  ref!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  @Matches(/^[0-9-]*$/)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/kv/command: one console line. */
+export class KvCommandDto extends KvDatabaseDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_SQL_CHARS)
+  command!: string;
+
+  /** Run a command that writes. Needs a read-write connection, an admin and a fresh password. */
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
+}
+
+/** ?database= for a document database's collections. */
+export class DocTreeQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  database?: string;
+}
+
+/** ?database=&collection= */
+export class DocCollectionQueryDto extends DocTreeQueryDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_IDENT)
+  collection!: string;
+}
+
+/** Extended JSON from the page: a filter, a sort, a projection, a pipeline. */
+const MAX_JSON_CHARS = MAX_SQL_CHARS;
+
+/** POST /databases/connections/:id/documents/find */
+export class DocFindDto extends DocCollectionQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_JSON_CHARS)
+  filter?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  sort?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10_000)
+  projection?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  cursor?: string;
+}
+
+/** POST /databases/connections/:id/documents/query */
+export class DocQueryDto extends DocCollectionQueryDto {
+  @IsIn(['find', 'aggregate', 'count'])
+  operation!: 'find' | 'aggregate' | 'count';
+
+  @IsString()
+  @MaxLength(MAX_JSON_CHARS)
+  body!: string;
+
+  /** Allow a pipeline that writes ($out, $merge): read-write connection, admin, fresh password. */
+  @IsOptional()
+  @IsBoolean()
+  allowWrites?: boolean;
 }

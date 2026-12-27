@@ -170,4 +170,14 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX database_saved_queries_account ON database_saved_queries (account, connection_id);
     `,
   },
+  {
+    id: 6,
+    name: 'database connection auth source',
+    // MongoDB checks a login against one database (its authSource), often
+    // admin while the data lives elsewhere (TODO.md › Phase 7.2). Empty
+    // means the engine's own default; other engines ignore it.
+    sql: `
+      ALTER TABLE database_connections ADD COLUMN auth_source TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];
