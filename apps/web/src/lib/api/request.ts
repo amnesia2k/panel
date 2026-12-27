@@ -27,6 +27,11 @@ export class ApiContractError extends Error {
 
 function toRequestError(error: unknown): ApiRequestError {
   if (!isAxiosError(error)) return new ApiRequestError(0, "Something went wrong. Try again.");
+  // Axios gave up waiting: the panel is up but the server is slow to answer,
+  // which "can't be reached" would wrongly blame on the connection.
+  if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+    return new ApiRequestError(0, "The server took too long to answer. Try again in a moment; if it keeps happening, check Logs.");
+  }
   if (!error.response) return new ApiRequestError(0, "The panel can't be reached. Check your connection.");
   const body = apiErrorSchema.safeParse(error.response.data);
   return new ApiRequestError(

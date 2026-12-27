@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"panel/helper/internal/execx"
 )
 
 // testKey builds a well-formed public key line of the given type.
@@ -466,5 +468,17 @@ func TestGroupUndoSkipsGroupsTheUserIsNotIn(t *testing.T) {
 	undo := Undo{Kind: undoGroupsRemove, User: "alice", Groups: []string{"docker", "sudo"}}
 	if err := a.Revert(context.Background(), undo, io.Discard); err != nil || len(rec.argv) != 1 || !slices.Contains(rec.argv[0], "docker") {
 		t.Fatalf("err %v, ran %v", err, rec.argv)
+	}
+}
+
+func TestGrepFoundNothing(t *testing.T) {
+	if !grepFoundNothing(execx.Result{ExitCode: 1}) {
+		t.Error("exit 1 with no stderr is journalctl's \"no match\"")
+	}
+	if grepFoundNothing(execx.Result{ExitCode: 1, Stderr: []byte("journalctl: unrecognized option '--grep'\n")}) {
+		t.Error("a refused option must fall back to reading every line")
+	}
+	if grepFoundNothing(execx.Result{ExitCode: 0}) {
+		t.Error("exit 0 is a match, not nothing")
 	}
 }
