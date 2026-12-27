@@ -7,6 +7,7 @@ import {
 } from '../databases.constants';
 import { CellCollector } from '../domain/cells';
 import { pgPlanToTree } from '../domain/explain-tree';
+import { guardRows } from './data-change';
 import type {
   CallContext,
   ConnectionTarget,
@@ -375,6 +376,7 @@ export class PostgresqlEngine implements DatabaseEngine<Pool> {
       // from inside the statement.
       if (request.readOnly) await client.query('SELECT 1');
       const result = await this.run(client, request);
+      guardRows(request, result);
       // A read-only transaction is always rolled back, which also undoes
       // any SET the statement made on this pooled connection.
       await client.query(request.readOnly ? 'ROLLBACK' : 'COMMIT');

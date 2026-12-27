@@ -1,4 +1,6 @@
-import type { Cell, Connection, Discovered, Engine } from "./databases-contracts";
+import { API_ERROR_CODES } from "@/lib/api/error-codes";
+import { ApiRequestError } from "@/lib/api/request";
+import type { Cell, CellValueInput, Connection, Discovered, Engine } from "./databases-contracts";
 
 export const ENGINE_LABEL: Record<string, string> = {
   postgresql: "PostgreSQL",
@@ -100,4 +102,52 @@ export function resultSummary(result: { rows: readonly unknown[]; rowsAffected: 
   }
   const count = `${result.rows.length}${result.hasMore ? "+" : ""}`;
   return `${count} ${result.rows.length === 1 && !result.hasMore ? "row" : "rows"} in ${time}`;
+}
+
+/**
+ * The primary key of one row on screen, to pick it out in a change. None
+ * when the table has no key, or a key value was cut for display (it
+ * wouldn't match the row any more).
+ */
+export function rowKeyFor(
+  columns: readonly string[],
+  row: readonly Cell[],
+  primaryKey: readonly string[],
+  cutColumns: ReadonlySet<number> = new Set(),
+): CellValueInput[] | undefined {
+  if (primaryKey.length === 0) return undefined;
+  const key: CellValueInput[] = [];
+  for (const column of primaryKey) {
+    const index = columns.indexOf(column);
+    if (index === -1 || cutColumns.has(index)) return undefined;
+    const value = row[index];
+    if (value === undefined || value === null) return undefined;
+    key.push({ column, cellValue: value });
+  }
+  return key;
+}
+
+/** The [row, column] pairs cut for display, as the columns cut in each row. */
+export function cutColumnsByRow(truncated: readonly (readonly [number, number])[]): Map<number, Set<number>> {
+  const byRow = new Map<number, Set<number>>();
+  for (const [row, column] of truncated) {
+    const set = byRow.get(row) ?? new Set<number>();
+    set.add(column);
+    byRow.set(row, set);
+  }
+  return byRow;
+}
+
+/** What the API needs typed to run a destructive statement, from its 4111 error. */
+export function confirmFromError(error: unknown): { reason: string; confirmName: string } | undefined {
+  if (!(error instanceof ApiRequestError) || error.code !== API_ERROR_CODES.databaseConfirmRequired) return undefined;
+  const details = error.body?.data.details ?? {};
+  const confirmName = typeof details.confirmName === "string" ? details.confirmName : "";
+  if (confirmName === "") return undefined;
+  return { reason: typeof details.reason === "string" ? details.reason : "", confirmName };
+}
+
+/** "1 row changed", "3 rows changed". */
+export function rowsChangedText(count: number): string {
+  return `${count} ${count === 1 ? "row" : "rows"} changed`;
 }

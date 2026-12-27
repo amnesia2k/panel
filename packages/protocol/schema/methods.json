@@ -560,6 +560,27 @@
       "role": "admin",
       "destructive": false,
       "setup": false
+    },
+    "databases.dumpStart": {
+      "params": "DatabasesDumpStartParams",
+      "result": "DatabasesDumpStartResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "databases.dumpRead": {
+      "params": "DatabasesDumpReadParams",
+      "result": "DatabasesDumpReadResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "databases.dumpDelete": {
+      "params": "DatabasesDumpDeleteParams",
+      "result": "DatabasesDumpDeleteResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
     }
   }
 }

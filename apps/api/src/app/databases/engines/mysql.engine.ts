@@ -11,6 +11,7 @@ import {
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { CellCollector } from '../domain/cells';
+import { guardRows } from './data-change';
 import { jsonPlanToTree } from '../domain/explain-tree';
 import type {
   CallContext,
@@ -352,6 +353,7 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
         void rows(pool, `KILL QUERY ${conn.threadId}`).catch(() => undefined);
       }, request.timeoutMs + 1_000);
       const result = await this.run(conn, request);
+      guardRows(request, result);
       await rows(conn, request.readOnly ? 'ROLLBACK' : 'COMMIT');
       return result;
     } catch (error) {

@@ -7,8 +7,11 @@ import { PostgresqlEngine } from './engines/postgresql.engine';
 import { SqliteEngine } from './engines/sqlite.engine';
 import { DATABASES_REPOSITORY } from './repositories/databases.repository';
 import { SqliteDatabasesRepository } from './repositories/sqlite-databases.repository';
+import { DatabaseAuditService } from './services/database-audit.service';
 import { DatabaseBrowserService } from './services/database-browser.service';
+import { DatabaseChangesService } from './services/database-changes.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
+import { DatabaseDumpsService } from './services/database-dumps.service';
 import { DatabasePoolsService } from './services/database-pools.service';
 import {
   DatabaseRunnerService,
@@ -43,6 +46,9 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
     DatabaseRunnerService,
     DatabaseConnectionsService,
     DatabaseBrowserService,
+    DatabaseAuditService,
+    DatabaseChangesService,
+    DatabaseDumpsService,
   ],
 })
 export class DatabasesModule {}

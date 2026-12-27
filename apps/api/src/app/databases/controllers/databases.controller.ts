@@ -18,7 +18,10 @@ import {
 import { ResponseMessage } from '../../../common/interceptors/response.interceptor';
 import {
   AccessQueryDto,
+  ChangeDto,
   ConnectionIdParamDto,
+  DumpIdParamDto,
+  DumpStartDto,
   CreateAccessDto,
   ExplainDto,
   ExportDto,
@@ -33,21 +36,26 @@ import {
   TreeQueryDto,
 } from '../dtos/databases.dto';
 import { DatabaseBrowserService } from '../services/database-browser.service';
+import { DatabaseChangesService } from '../services/database-changes.service';
+import { DatabaseDumpsService } from '../services/database-dumps.service';
 import { DatabaseConnectionsService } from '../services/database-connections.service';
 
 /** Rows and schemas are the user's data: never kept by the browser or a proxy. */
 const NO_STORE = 'no-store';
 
 /**
- * Databases (Phase 7.1). Anyone logged in may open a saved connection,
- * always read-only for viewers; only admins add, change or delete
- * connections, see this server's databases, or create the panel's login.
+ * Databases (Phase 7.1, editing 7.3). Anyone logged in may open a saved
+ * connection, always read-only for viewers; only admins add, change or
+ * delete connections, see this server's databases, create the panel's
+ * login, change data (with a fresh password) or download a dump.
  */
 @Controller('databases')
 export class DatabasesController {
   constructor(
     private readonly connections: DatabaseConnectionsService,
     private readonly browser: DatabaseBrowserService,
+    private readonly changes: DatabaseChangesService,
+    private readonly dumps: DatabaseDumpsService,
   ) {}
 
   @Get()
@@ -280,5 +288,54 @@ export class DatabasesController {
     @Param() params: SavedQueryParamDto,
   ) {
     return this.browser.deleteSavedQuery(session, params.savedId);
+  }
+
+  /** The exact statement a change would run, before it runs. */
+  @Post('connections/:id/changes/preview')
+  @MinRole('admin')
+  @Header('Cache-Control', NO_STORE)
+  @ResponseMessage('Change previewed')
+  previewChange(
+    @CurrentSession() session: RequestSession,
+    @Param() params: ConnectionIdParamDto,
+    @Body() dto: ChangeDto,
+  ) {
+    return this.changes.preview(session, params.id, dto);
+  }
+
+  /** Runs it: read-write connection, admin, password within 5 minutes. */
+  @Post('connections/:id/changes')
+  @MinRole('admin')
+  @Header('Cache-Control', NO_STORE)
+  @ResponseMessage('Change saved')
+  applyChange(
+    @CurrentSession() session: RequestSession,
+    @Param() params: ConnectionIdParamDto,
+    @Body() dto: ChangeDto,
+  ) {
+    return this.changes.apply(session, params.id, dto);
+  }
+
+  /** Starts a dump of this server's database (needs a fresh password). */
+  @Post('connections/:id/dumps')
+  @MinRole('admin')
+  @ResponseMessage('Dump started')
+  startDump(
+    @CurrentSession() session: RequestSession,
+    @Param() params: ConnectionIdParamDto,
+    @Body() dto: DumpStartDto,
+  ) {
+    return this.dumps.start(session, params.id, dto.database);
+  }
+
+  /** The dump as a .sql.gz download, streamed while it's written. Once per dump. */
+  @Get('dumps/:dumpId')
+  @MinRole('admin')
+  @Header('Cache-Control', NO_STORE)
+  downloadDump(
+    @CurrentSession() session: RequestSession,
+    @Param() params: DumpIdParamDto,
+  ): StreamableFile {
+    return this.dumps.download(session, params.dumpId);
   }
 }

@@ -245,6 +245,18 @@ connects to the checked address. Data routes answer with
 4109 refused by a read-only connection, 4110 the statement failed (with the
 engine's message, passwords scrubbed).
 
+Changing data (Phase 7.3) needs an admin, a read-write connection and the
+password within 5 minutes (1006). Row changes are built on the server as
+parameterized statements keyed by the table's whole primary key, run in a
+transaction, and rolled back if they would touch more rows than expected.
+Destructive statements (`DROP`, `TRUNCATE`, `DELETE`/`UPDATE` without a
+`WHERE`) need `confirm` set to the database's name (the file name for
+SQLite). Every change and every write query is recorded in the audit log
+(helper `audit.record`) with values replaced by `?`. Errors: 4111 type the
+name to confirm (`details: { reason, confirmName }`), 4112 the change would
+have touched a different number of rows and was rolled back, 4113 the change
+was refused (no primary key, unknown column, a view).
+
 | Method | Path | Auth | Body | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
@@ -261,10 +273,14 @@ engine's message, passwords scrubbed).
 | GET | `/api/v1/databases/connections/:id/tree` | viewer | `database?` | `{ databases, current, schemas: [{ name, tables: [{ name, kind, estimatedRows }] }] }` |
 | GET | `/api/v1/databases/connections/:id/table` | viewer | `database?`, `schema`, `table` | `{ ref, kind, columns, primaryKey, indexes, foreignKeys, ddl }` |
 | POST | `/api/v1/databases/connections/:id/rows` | viewer | `{ database?, schema, table, sort?, dir, filters: [{ column, op, filterText? }], cursor? }` | A page of up to 500 rows: `{ columns, rows, truncated, hasMore, nextCursor, rowsAffected, command, durationMs }`. Keyset paging on a single-column primary key, else OFFSET. POST so filters travel in a body |
-| POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites? }`: one statement | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
+| POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites?, confirm? }`: one statement; a destructive one needs `confirm` (4111) | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
 | POST | `/api/v1/databases/connections/:id/explain` | viewer | `{ database?, sql }` | `[{ label, detail, children }]` |
 | POST | `/api/v1/databases/connections/:id/queries/:queryId/cancel` | viewer (own queries) | | `null`. PostgreSQL `pg_cancel_backend`, MySQL/MariaDB `KILL QUERY`; SQLite has no cancel (its time limit stops it) |
 | POST | `/api/v1/databases/connections/:id/export` | viewer | `{ format: csv \| json, database?, sql? \| schema, table }` | A file download, streamed, capped at 100 MB and 1,000,000 rows. CSV cells that look like formulas are prefixed with `'` |
+| POST | `/api/v1/databases/connections/:id/changes/preview` | admin | `{ database?, schema, table, kind: row.update \| row.insert \| row.delete, key?: [{ column, cellValue }], set?: [{ column, cellValue }], rows?: [{ key }] }` | `{ statement, destructive, reason? }`: the exact statement with its values. Values travel as text (or `null`) and the database casts them |
+| POST | `/api/v1/databases/connections/:id/changes` | admin, read-write connection, password within 5 min (1006) | same as preview, plus `confirm?` | `{ rowsChanged, statement }`. Up to 500 rows per delete; 4111, 4112, 4113 as above |
+| POST | `/api/v1/databases/connections/:id/dumps` | admin, password within 5 min (1006, checked by the helper) | `{ database? }` | `{ dumpId, filename }`. This server's PostgreSQL, MySQL, MariaDB (by socket or loopback) and SQLite only |
+| GET | `/api/v1/databases/dumps/:dumpId` | admin (the one who started it) | | The `.gz` download, streamed while the dump runs. Open within 10 minutes of starting it; the file is deleted once read or abandoned |
 | GET | `/api/v1/databases/connections/:id/history` | viewer | | Your last 50 statements here (redacted): `[{ id, statement, durationMs, rowCount, createdAt }]` |
 | GET | `/api/v1/databases/connections/:id/saved-queries` | viewer | | `[{ id, name, statement, createdAt }]`: yours |
 | POST | `/api/v1/databases/connections/:id/saved-queries` | viewer | `{ name, statement }` | the saved query |
@@ -502,7 +518,7 @@ session, 24 in all) · `1008` the client sent something. Closing the socket
 stops the server. Helper methods: `lsp.start`, `lsp.send`, `lsp.receive`
 (long poll, up to 20 s, on its own helper connection), `lsp.stop`.
 
-### Databases: helper methods (Phase 7.1)
+### Databases: helper methods (Phase 7.1, 7.3)
 
 The API calls these; the browser never reaches the helper.
 
@@ -513,6 +529,10 @@ The API calls these; the browser never reaches the helper.
 | `databases.accessCreate` | admin, re-auth | Creates or resets `panel_ro` / `panel_rw` and returns `{ user, password, host: 127.0.0.1, port, socket }`. The API stores the password encrypted and never shows it. `socket` is empty for PostgreSQL (Debian's peer rule keeps other accounts off its socket); MySQL/MariaDB return `/run/mysqld/mysqld.sock` |
 | `databases.accessDrop` | admin, re-auth | Removes that account (`dropped: false` when it was already gone) |
 | `databases.sqliteQuery` | viewer | One statement on a discovered SQLite file, run as the file's owner by `api/apps/api/dist/workers/sqlite-worker.js`. At most 25 s (the helper's call limit), blobs as `"base64:..."`, integers past 2^53 as strings. Viewers always get a read-only open |
+| `databases.dumpStart` | admin, re-auth | Starts `pg_dump` (as `postgres`), `mariadb-dump`/`mysqldump --single-transaction` or `sqlite3 -readonly .dump` (as the file's owner) into a gzip file (0600) under the helper's state folder. At most 2 at once, 2 hours each. Audited as `databases.dump` |
+| `databases.dumpRead` | admin (the starter) | `{ dumpId, offset }` → up to 512 KiB base64, `done`, `size`, `error`. The file is removed when the last chunk is read or the dump failed |
+| `databases.dumpDelete` | admin (the starter) | Stops the dump and removes its file |
+| `audit.record` | admin | `{ action: databases.*, target, detail, rows }` written to the audit log with the user from the ticket. The API calls it after each change or write query |
 
 Every other path under the base path serves the web app (`index.html` with
 the base path filled in), so client-side routes survive a reload.
