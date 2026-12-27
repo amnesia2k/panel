@@ -9,8 +9,16 @@ import {
   appliedChangeSchema,
   changePreviewSchema,
   connectionSchema,
+  docCollectionSchema,
+  docPageSchema,
+  docQueryRunSchema,
+  docTreeSchema,
   dumpStartedSchema,
   explainNodeSchema,
+  kvCommandRunSchema,
+  kvDatabasesSchema,
+  kvScanSchema,
+  kvValueSchema,
   historySchema,
   overviewSchema,
   queryRunSchema,
@@ -28,6 +36,15 @@ import {
   type ConnectionInput,
   type DatabasesOverview,
   type DatabaseTree,
+  type DocCollectionInfo,
+  type DocOperation,
+  type DocPage,
+  type DocQueryRun,
+  type DocTree,
+  type KvCommandRun,
+  type KvDatabase,
+  type KvScan,
+  type KvValue,
   type ExplainNode,
   type HistoryEntry,
   type QueryRun,
@@ -193,6 +210,80 @@ export async function exportResult(id: string, request: ExportRequest, timeoutMs
     }
     throw new ApiRequestError(0, "The export failed. Check your connection.");
   }
+}
+
+// Key-value stores.
+
+export function getKvDatabases(id: string, signal?: AbortSignal): Promise<KvDatabase[]> {
+  return requestData(api.get<unknown>(`${connectionPath(id)}/kv/databases`, { signal, timeout: 45_000 }), kvDatabasesSchema);
+}
+
+export interface KvScanRequest {
+  database: number;
+  pattern?: string;
+  type?: string;
+  cursor?: string;
+}
+
+export function scanKeys(id: string, request: KvScanRequest, signal?: AbortSignal): Promise<KvScan> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/kv/scan`, request, { signal, timeout: 45_000 }), kvScanSchema);
+}
+
+export function getKvValue(id: string, request: { database: number; ref: string; cursor?: string }, signal?: AbortSignal): Promise<KvValue> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/kv/value`, request, { signal, timeout: 45_000 }), kvValueSchema);
+}
+
+export function runKvCommand(
+  id: string,
+  body: { database: number; command: string; allowWrites?: boolean },
+  timeoutMs: number,
+): Promise<KvCommandRun> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/kv/command`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), kvCommandRunSchema);
+}
+
+// Document databases.
+
+export function getDocTree(id: string, database: string, signal?: AbortSignal): Promise<DocTree> {
+  return requestData(
+    api.get<unknown>(`${connectionPath(id)}/documents/tree`, { params: database ? { database } : {}, signal, timeout: 45_000 }),
+    docTreeSchema,
+  );
+}
+
+export function getDocCollection(id: string, ref: { database: string; collection: string }, signal?: AbortSignal): Promise<DocCollectionInfo> {
+  return requestData(
+    api.get<unknown>(`${connectionPath(id)}/documents/collection`, {
+      params: { ...(ref.database ? { database: ref.database } : {}), collection: ref.collection },
+      signal,
+      timeout: 45_000,
+    }),
+    docCollectionSchema,
+  );
+}
+
+export interface DocFindRequest {
+  database: string;
+  collection: string;
+  filter?: string;
+  sort?: string;
+  projection?: string;
+  cursor?: string;
+}
+
+export function findDocuments(id: string, request: DocFindRequest, timeoutMs: number, signal?: AbortSignal): Promise<DocPage> {
+  const { database, ...rest } = request;
+  return requestData(
+    api.post<unknown>(`${connectionPath(id)}/documents/find`, { ...rest, ...(database ? { database } : {}) }, { signal, timeout: timeoutMs + QUERY_GRACE_MS }),
+    docPageSchema,
+  );
+}
+
+export function runDocQuery(
+  id: string,
+  body: { database?: string; collection: string; operation: DocOperation; body: string; allowWrites?: boolean },
+  timeoutMs: number,
+): Promise<DocQueryRun> {
+  return requestData(api.post<unknown>(`${connectionPath(id)}/documents/query`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), docQueryRunSchema);
 }
 
 /** The exact statement a change would run. */

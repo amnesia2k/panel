@@ -17,6 +17,8 @@ export interface SavedConnection {
   allowPrivate: boolean;
   sqlitePath: string;
   statementTimeoutMs: number;
+  /** MongoDB: the database the login is checked against; '' for the default (admin, or the database). */
+  authSource: string;
   /** AES-GCM ciphertext of the password; '' when there is none. Never leaves the API. */
   secretCiphertext: string;
   createdBy: string;

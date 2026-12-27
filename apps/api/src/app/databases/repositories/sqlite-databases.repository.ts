@@ -50,6 +50,7 @@ function toConnection(row: Row): SavedConnection | undefined {
     allowPrivate: num(row, 'allow_private') === 1,
     sqlitePath: text(row, 'sqlite_path'),
     statementTimeoutMs: num(row, 'statement_timeout_ms'),
+    authSource: text(row, 'auth_source'),
     secretCiphertext: text(row, 'secret_ciphertext'),
     createdBy: text(row, 'created_by'),
     createdAt: num(row, 'created_at'),
@@ -108,9 +109,9 @@ export class SqliteDatabasesRepository implements DatabasesRepository {
       .prepare(
         `INSERT OR REPLACE INTO database_connections
            (id, server_id, name, engine, host, port, socket, database, username, tls_mode, ca_cert,
-            read_only, allow_private, sqlite_path, statement_timeout_ms, secret_ciphertext,
+            read_only, allow_private, sqlite_path, statement_timeout_ms, auth_source, secret_ciphertext,
             created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         c.id,
@@ -128,6 +129,7 @@ export class SqliteDatabasesRepository implements DatabasesRepository {
         c.allowPrivate ? 1 : 0,
         c.sqlitePath,
         c.statementTimeoutMs,
+        c.authSource,
         c.secretCiphertext,
         c.createdBy,
         c.createdAt,

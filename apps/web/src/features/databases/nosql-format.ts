@@ -1,0 +1,142 @@
+import type { DocItem, KvReply } from "./databases-contracts";
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Highest logical database the API accepts (Redis defaults to 16, servers may set more). */
+const MAX_KV_DATABASE = 1023;
+
+/** "never expires", "45 s", "12 min", "3 h 4 min", "2 d 3 h": a key's time to live. */
+export function formatTtl(ms: number | null): string {
+  if (ms === null) return "never expires";
+  if (ms < MINUTE) return `${Math.max(0, Math.ceil(ms / SECOND))} s`;
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`;
+  if (ms < DAY) {
+    const minutes = Math.floor((ms % HOUR) / MINUTE);
+    return `${Math.floor(ms / HOUR)} h${minutes ? ` ${minutes} min` : ""}`;
+  }
+  const hours = Math.floor((ms % DAY) / HOUR);
+  return `${Math.floor(ms / DAY)} d${hours ? ` ${hours} h` : ""}`;
+}
+
+/** "512 B", "1.2 KB", "3.4 MB": memory a key takes ('' when the server won't say). */
+export function formatBytes(bytes: number | null): string {
+  if (bytes === null) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The ?database= of a key-value connection as its number (0 when missing or not one). */
+export function kvDatabaseNumber(value: string | undefined): number {
+  if (value === undefined || !/^\d{1,4}$/.test(value)) return 0;
+  const n = Number(value);
+  return n <= MAX_KV_DATABASE ? n : 0;
+}
+
+/** The console's text as commands: one per line; blank lines and # comments skipped. */
+export function consoleLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+}
+
+/** A reply the way redis-cli prints it: "(nil)", "(integer) 3", numbered lines for arrays. */
+export function replyText(reply: KvReply, indent = ""): string {
+  if (reply === null) return "(nil)";
+  if (typeof reply === "number") return `(integer) ${reply}`;
+  if (typeof reply === "string") return JSON.stringify(reply);
+  if (!Array.isArray(reply)) return `(error) ${reply.error}`;
+  if (reply.length === 0) return "(empty array)";
+  const width = String(reply.length).length;
+  return reply
+    .map((item, i) => {
+      const label = `${String(i + 1).padStart(width)}) `;
+      const body = replyText(item, `${indent}${" ".repeat(label.length)}`);
+      return `${i === 0 ? "" : indent}${label}${body}`;
+    })
+    .join("\n");
+}
+
+export function isReplyError(reply: KvReply): reply is { error: string } {
+  return reply !== null && typeof reply === "object" && !Array.isArray(reply);
+}
+
+export type JsonShape = "object" | "array";
+
+/**
+ * Checks a filter, sort, projection or pipeline before it is sent: JSON
+ * (Extended JSON is JSON), of the right shape. Returns why not, or
+ * undefined. Empty means "none" where `optional`.
+ */
+export function jsonProblem(text: string, shape: JsonShape, optional = true): string | undefined {
+  const trimmed = text.trim();
+  if (trimmed === "") return optional ? undefined : `Type a JSON ${shape === "array" ? "array (a pipeline)" : "object"}.`;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    // The usual slip is shell syntax copied from mongosh: { age: { $gt: 30 } }.
+    return /^[[{]\s*[$\w]+\s*:/.test(trimmed) || /[,{]\s*[$\w]+\s*:/.test(trimmed)
+      ? 'This is not JSON: put keys in double quotes, like { "age": { "$gt": 30 } }.'
+      : "This is not valid JSON.";
+  }
+  if (shape === "array" && !Array.isArray(parsed)) return "A pipeline is a JSON array of stages, like [ { \"$match\": {} } ].";
+  if (shape === "object" && (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))) return "This must be a JSON object, like { }.";
+  return undefined;
+}
+
+/** Shown in place of a value too long for a table cell. */
+const CELL_LIMIT = 120;
+
+/** Top-level fields of a page of documents for the table view: _id first, then by first appearance. */
+export function documentColumns(documents: readonly DocItem[]): string[] {
+  const seen = new Set<string>(["_id"]);
+  for (const doc of documents) {
+    const parsed = parseDocument(doc);
+    if (parsed) for (const key of Object.keys(parsed)) seen.add(key);
+  }
+  return [...seen];
+}
+
+/** A document's Extended JSON as an object, or undefined when it was cut short or isn't one. */
+export function parseDocument(doc: DocItem): Record<string, unknown> | undefined {
+  if (doc.truncated) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(doc.json);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One field as a table cell: "" when absent, Extended JSON wrappers shown by their value. */
+export function documentCell(doc: Record<string, unknown> | undefined, field: string): string {
+  if (!doc || !(field in doc)) return "";
+  const value = unwrapExtended(doc[field]);
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text.length > CELL_LIMIT ? `${text.slice(0, CELL_LIMIT)}…` : text;
+}
+
+/** {"$oid": "…"}, {"$date": "…"}, {"$numberLong": "…"}… read as the value inside. */
+function unwrapExtended(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const keys = Object.keys(value);
+  if (keys.length !== 1 || !keys[0]?.startsWith("$")) return value;
+  const inner = (value as Record<string, unknown>)[keys[0]];
+  if (keys[0] === "$date" && inner !== null && typeof inner === "object") return unwrapExtended(inner);
+  return typeof inner === "string" || typeof inner === "number" ? inner : value;
+}
+
+/** A document's JSON, indented for reading. */
+export function prettyDocument(doc: DocItem): string {
+  if (doc.truncated) return doc.json;
+  try {
+    return JSON.stringify(JSON.parse(doc.json), null, 2);
+  } catch {
+    return doc.json;
+  }
+}

@@ -21,6 +21,18 @@ export interface BuiltRowChange {
 
 export type RowEngine = 'postgresql' | 'mysql' | 'mariadb' | 'sqlite';
 
+const ROW_ENGINES: readonly string[] = [
+  'postgresql',
+  'mysql',
+  'mariadb',
+  'sqlite',
+];
+
+/** Engines whose rows the structured editor changes (the relational ones). */
+export function isRowEngine(engine: string): engine is RowEngine {
+  return ROW_ENGINES.includes(engine);
+}
+
 /**
  * A value written into a statement for reading. Never run: the statement
  * that runs binds the value as a parameter. MySQL also reads a backslash

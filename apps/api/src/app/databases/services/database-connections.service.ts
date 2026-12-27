@@ -30,7 +30,7 @@ import {
   parseConnectionString,
 } from '../domain/connection-string';
 import { toDiscoveredView, type DiscoveredView } from '../domain/discovered';
-import type { EngineCapabilities } from '../engines/database-engine';
+import type { DataModel, EngineCapabilities } from '../engines/database-engine';
 import type { AccessQueryDto, SaveConnectionDto } from '../dtos/databases.dto';
 import {
   DATABASES_REPOSITORY,
@@ -46,6 +46,8 @@ export interface ConnectionView {
   name: string;
   engine: SupportedEngine;
   engineLabel: string;
+  /** Which screens open it: relational, key-value or document. */
+  model: DataModel;
   host: string;
   port: number;
   socket: string;
@@ -58,6 +60,8 @@ export interface ConnectionView {
   allowPrivate: boolean;
   sqlitePath: string;
   statementTimeoutMs: number;
+  /** MongoDB: where the login is checked; '' for the default. */
+  authSource: string;
   /** This server (a socket, loopback or a SQLite file). */
   local: boolean;
   capabilities: EngineCapabilities;
@@ -69,6 +73,7 @@ export interface ConnectionView {
 export interface EngineView {
   id: SupportedEngine;
   label: string;
+  model: DataModel;
   defaultPort: number;
   capabilities: EngineCapabilities;
 }
@@ -94,6 +99,13 @@ export interface TestResult {
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
+/** The database a new access-account connection opens first. */
+const ACCESS_DEFAULT_DATABASE: Partial<Record<SupportedEngine, string>> = {
+  postgresql: 'postgres',
+  redis: '0',
+  valkey: '0',
+};
+
 /** Names a SQLite file by its own name: /srv/shop/data/app.db → app.db. */
 function baseName(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
@@ -115,12 +127,13 @@ export class DatabaseConnectionsService {
   ) {}
 
   toView(connection: SavedConnection): ConnectionView {
-    const engine = this.runner.engine(connection.engine);
+    const engine = this.runner.anyEngine(connection.engine);
     return {
       id: connection.id,
       name: connection.name,
       engine: connection.engine,
       engineLabel: engine.label,
+      model: engine.model,
       host: connection.host,
       port: connection.port,
       socket: connection.socket,
@@ -133,6 +146,7 @@ export class DatabaseConnectionsService {
       allowPrivate: connection.allowPrivate,
       sqlitePath: connection.sqlitePath,
       statementTimeoutMs: connection.statementTimeoutMs,
+      authSource: connection.authSource,
       local:
         connection.engine === 'sqlite' ||
         connection.socket !== '' ||
@@ -176,6 +190,7 @@ export class DatabaseConnectionsService {
       engines: this.runner.allEngines().map((engine) => ({
         id: engine.id,
         label: engine.label,
+        model: engine.model,
         defaultPort: engine.defaultPort,
         capabilities: engine.capabilities,
       })),
@@ -212,7 +227,15 @@ export class DatabaseConnectionsService {
       const sameFamily =
         parsed.engine === dto.engine ||
         (parsed.engine === 'mysql' && dto.engine === 'mariadb') ||
-        (parsed.engine === 'mariadb' && dto.engine === 'mysql');
+        (parsed.engine === 'mariadb' && dto.engine === 'mysql') ||
+        (parsed.engine === 'redis' && dto.engine === 'valkey');
+      if (
+        dto.connectionString.trim().toLowerCase().startsWith('mongodb+srv:')
+      ) {
+        throw new BadRequestException(
+          "mongodb+srv:// strings name a DNS record the panel would have to follow to hosts it hasn't checked. Paste the standard mongodb:// string instead (Atlas shows it under Connect › Drivers, older driver versions).",
+        );
+      }
       if (!sameFamily || !isSupportedEngine(parsed.engine)) {
         throw new BadRequestException(
           `That is a ${parsed.engine} connection string, not ${dto.engine}.`,
@@ -224,10 +247,12 @@ export class DatabaseConnectionsService {
       fields.username = parsed.username;
       if (parsed.password !== '') fields.password = parsed.password;
       if (parsed.tls) fields.tlsMode = parsed.tls;
+      if (parsed.options.authSource)
+        fields.authSource = parsed.options.authSource;
       fields.socket = '';
     }
 
-    const engine = this.runner.engine(dto.engine);
+    const engine = this.runner.anyEngine(dto.engine);
     const now = Date.now();
     const socket = (fields.socket ?? existing?.socket ?? '').trim();
     const host = (fields.host ?? existing?.host ?? '').trim();
@@ -269,6 +294,10 @@ export class DatabaseConnectionsService {
             DEFAULT_STATEMENT_TIMEOUT_MS,
         ),
       ),
+      authSource:
+        dto.engine === 'mongodb'
+          ? (fields.authSource ?? existing?.authSource ?? '').trim()
+          : '',
       secretCiphertext,
       createdBy: existing?.createdBy ?? session.username,
       createdAt: existing?.createdAt ?? now,
@@ -371,10 +400,9 @@ export class DatabaseConnectionsService {
     const connection = this.find(id);
     const started = Date.now();
     try {
-      const version = await this.runner.run(
+      const version = await this.runner.runAny(
         session,
         connection,
-        undefined,
         ({ engine, pool, ctx }) => engine.version(pool, ctx),
       );
       return {
@@ -445,7 +473,7 @@ export class DatabaseConnectionsService {
       );
     }
     this.runner.checkSocket(socket);
-    const label = this.runner.engine(dto.engine).label;
+    const label = this.runner.anyEngine(dto.engine).label;
     const existing = this.repo
       .listConnections(LOCAL_SERVER_ID)
       .find(
@@ -465,8 +493,7 @@ export class DatabaseConnectionsService {
       host,
       port: result.port,
       socket,
-      database:
-        existing?.database ?? (dto.engine === 'postgresql' ? 'postgres' : ''),
+      database: existing?.database ?? ACCESS_DEFAULT_DATABASE[dto.engine] ?? '',
       username: result.user,
       tlsMode: 'disable',
       caCert: '',
@@ -475,6 +502,8 @@ export class DatabaseConnectionsService {
       sqlitePath: '',
       statementTimeoutMs:
         existing?.statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS,
+      // The helper creates MongoDB's access account in admin.
+      authSource: dto.engine === 'mongodb' ? 'admin' : '',
       secretCiphertext: this.secrets.encrypt(result.password),
       createdBy: existing?.createdBy ?? session.username,
       createdAt: existing?.createdAt ?? now,

@@ -27,6 +27,7 @@ function targetFrom(
     tlsMode: 'disable',
     caCert: '',
     sqlitePath: '',
+    authSource: '',
   };
 }
 
@@ -39,7 +40,7 @@ interface Case {
   name: string;
   url: string | undefined;
   engine: () => DatabaseEngine;
-  kind: ConnectionTarget['engine'];
+  kind: 'postgresql' | 'mariadb';
   schema: (target: ConnectionTarget) => string;
   setup: string[];
 }

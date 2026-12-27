@@ -1,12 +1,16 @@
 /**
- * Engines the API has an adapter for in Phase 7.1. The protocol knows more
- * (DatabaseEngine): Redis, Valkey and MongoDB arrive in 7.2, the rest in 7.5.
+ * Engines the API has an adapter for. The protocol knows more
+ * (DatabaseEngine): the rest arrive in Phase 7.5.
  */
 export const SUPPORTED_ENGINES = [
   'postgresql',
   'mysql',
   'mariadb',
   'sqlite',
+  'redis',
+  'valkey',
+  'mongodb',
+  'memcached',
 ] as const;
 export type SupportedEngine = (typeof SUPPORTED_ENGINES)[number];
 
@@ -49,3 +53,14 @@ export const CONNECT_TIMEOUT_MS = 10_000;
 export const HISTORY_KEEP_PER_ACCOUNT = 200;
 /** How long a password check lets an admin run statements that change data. */
 export const REAUTH_WINDOW_MS = 5 * 60_000;
+
+/** Keys asked for per SCAN call: enough for a page, small enough not to stall Redis. */
+export const SCAN_COUNT = 500;
+/** Keys a key-value page lists at most, however many SCAN calls that takes. */
+export const KEYS_PAGE = 200;
+/** SCAN calls one key page may make before it hands back a cursor: a sparse pattern mustn't loop for ever. */
+export const MAX_SCAN_CALLS = 50;
+/** Items of a hash, list, set, sorted set or stream shown per page. */
+export const VALUE_ITEMS_PAGE = 200;
+/** Documents per page in the document browser and per query. */
+export const DOCUMENTS_PAGE = 100;

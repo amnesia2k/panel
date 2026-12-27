@@ -5,8 +5,8 @@ export function DatabasesGuide() {
   return (
     <HelpGuide title="Need help? Databases">
       <p>
-        Browse tables and run SQL against PostgreSQL, MySQL, MariaDB and SQLite, on this server or anywhere the server can reach.
-        Every connection opens <strong>read-only</strong> unless you say otherwise.
+        Browse and query PostgreSQL, MySQL, MariaDB and SQLite, plus Redis, Valkey, Memcached and MongoDB, on this server or
+        anywhere the server can reach. Every connection opens <strong>read-only</strong> unless you say otherwise.
       </p>
       <GuideHeading>Two ways in</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
@@ -33,12 +33,13 @@ export function ConnectionGuide() {
     <HelpGuide title="Need help? Adding a connection">
       <Steps>
         <Step title="Pick the engine and where it is">
-          A database on this server is usually <code>127.0.0.1</code> (PostgreSQL port 5432, MySQL/MariaDB 3306), or a socket
-          such as <code>/run/mysqld/mysqld.sock</code>.
+          A database on this server is usually <code>127.0.0.1</code> (PostgreSQL port 5432, MySQL/MariaDB 3306, Redis/Valkey
+          6379, MongoDB 27017, Memcached 11211), or a socket such as <code>/run/mysqld/mysqld.sock</code>.
         </Step>
         <Step title="Or paste a connection string">
-          Your app&apos;s <code>DATABASE_URL</code> works as is. The password in it is stored encrypted; the string itself is not
-          kept.
+          Your app&apos;s <code>DATABASE_URL</code> (or <code>REDIS_URL</code>, <code>MONGODB_URI</code>) works as is. The
+          password in it is stored encrypted; the string itself is not kept. A <code>mongodb+srv://</code> string needs the
+          standard <code>mongodb://host1,host2/…</code> form instead; Atlas shows it under &quot;standard connection string&quot;.
         </Step>
         <Step title="Test, then save">Test tries to log in and shows the server&apos;s version, or why it failed.</Step>
       </Steps>
@@ -80,6 +81,13 @@ export function AccessGuide() {
         </li>
       </ul>
       <Note>Removing access drops the panel&apos;s account and its saved connection; your data is untouched.</Note>
+      <GuideHeading>Redis, Valkey and MongoDB</GuideHeading>
+      <p>
+        The panel makes an ACL user on Redis/Valkey (read: <code>+@read</code>; write adds <code>+@write</code>, never admin
+        commands) or a MongoDB user with <code>readAnyDatabase</code> / <code>readWriteAnyDatabase</code>. This only works
+        while the server lets local logins in without a password. If yours asks for one, the panel says so and stops: it never
+        reads a database&apos;s own password files. Use <em>Add connection</em> with your own login instead.
+      </p>
       <GuideHeading>Doing it yourself over SSH (PostgreSQL)</GuideHeading>
       <Command text={"sudo -u postgres psql -c \"CREATE ROLE panel_reader LOGIN PASSWORD 'choose-one'\""} />
       <Command text={"sudo -u postgres psql -d DBNAME -c \"GRANT pg_read_all_data TO panel_reader\""} />
@@ -139,6 +147,107 @@ export function DatabaseGuide() {
       <Command text="ssh -N -L 5432:127.0.0.1:5432 you@your-server" />
       <p>MySQL or MariaDB:</p>
       <Command text="ssh -N -L 3306:127.0.0.1:3306 you@your-server" />
+    </HelpGuide>
+  );
+}
+
+/** The SSH tunnel command for reaching a port on this server from a desktop. */
+function TunnelCommand({ port }: { port: number }) {
+  return <Command text={`ssh -N -L ${port}:127.0.0.1:${port} you@your-server`} />;
+}
+
+/** A key-value store's page: keys, values, the console, and connecting an app. */
+export function KeyValueGuide({ engine, port }: { engine: string; port: number }) {
+  const memcached = engine === "memcached";
+  const where = port || (memcached ? 11211 : 6379);
+  return (
+    <HelpGuide title="Need help? Keys and the console">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Browse</strong> lists keys a page at a time with <code>SCAN</code>. Type a pattern such as{" "}
+          <code>session:*</code> and pick a type to narrow it; <em>Load more</em> carries on where the last page stopped.
+        </li>
+        <li>
+          <strong>Console</strong>: one command per line, run in order, stopping at the first error. Lines starting with{" "}
+          <code>#</code> are skipped.
+        </li>
+        <li>
+          <strong>TTL</strong> is how long a key has left before the server deletes it; &quot;never expires&quot; means no time
+          limit was set.
+        </li>
+      </ul>
+      <GuideHeading>Why SCAN and never KEYS</GuideHeading>
+      <p>
+        <code>KEYS *</code> walks every key in one go and blocks the server while it does, which can stall a busy production
+        cache for seconds. <code>SCAN</code> looks at a few hundred keys per call, so your apps keep running. The console refuses{" "}
+        <code>KEYS</code>, <code>MONITOR</code>, <code>SUBSCRIBE</code> and other commands that block or never end.
+      </p>
+      <GuideHeading>Why read-only</GuideHeading>
+      <p>
+        The console checks every command against the server&apos;s own command table and only runs ones marked read-only, so a
+        mistyped <code>DEL</code> or <code>FLUSHALL</code> can&apos;t run. On a read-write connection, admins can tick{" "}
+        <em>Allow changes</em> and confirm their password.
+      </p>
+      {memcached ? (
+        <Note>
+          Memcached can only list keys when its <code>lru_crawler</code> is on (the default since 1.5). Values are read with{" "}
+          <code>get</code>; changes use <code>set key value [seconds]</code> and <code>delete key</code>.
+        </Note>
+      ) : null}
+      <GuideHeading>Connecting your app</GuideHeading>
+      <p>An app on this server connects with:</p>
+      <Command text={memcached ? `127.0.0.1:${where}` : `redis://USER:PASSWORD@127.0.0.1:${where}/0`} />
+      <Warning>
+        Keep {memcached ? "Memcached" : "Redis"} bound to <code>127.0.0.1</code> and closed in the firewall. An open cache
+        port on the internet is one of the most common ways servers get broken into.
+      </Warning>
+      <GuideHeading>Using a desktop client (SSH tunnel)</GuideHeading>
+      <p>
+        Run this on your computer and leave it open, then point your client (RedisInsight, Another Redis Desktop Manager) at{" "}
+        <code>127.0.0.1:{where}</code>:
+      </p>
+      <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** A document database's page: collections, filters, the query editor, connecting an app. */
+export function DocumentDatabaseGuide({ port }: { port: number }) {
+  const where = port || 27017;
+  return (
+    <HelpGuide title="Need help? Collections and queries">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Browse</strong>: pick a collection to see its documents, 100 at a time, as JSON or as a table.
+        </li>
+        <li>
+          <strong>Filter, Sort, Projection</strong> take JSON with keys in double quotes, for example{" "}
+          <code>{'{ "status": "active" }'}</code>, <code>{'{ "createdAt": -1 }'}</code> and <code>{'{ "name": 1 }'}</code>.
+          Extended JSON such as <code>{'{ "_id": { "$oid": "…" } }'}</code> works too.
+        </li>
+        <li>
+          <strong>Query</strong>: <code>find</code>, <code>aggregate</code> (a pipeline array) or <code>countDocuments</code>,
+          stopped after the connection&apos;s time limit (<code>maxTimeMS</code>). <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it.
+        </li>
+      </ul>
+      <GuideHeading>Why read-only</GuideHeading>
+      <p>
+        Reads only run <code>find</code>, <code>aggregate</code> and <code>count</code>. A pipeline with <code>$out</code> or{" "}
+        <code>$merge</code> writes into a collection, so it is refused unless the connection is read-write, you are an admin,
+        you tick the box and confirm your password.
+      </p>
+      <GuideHeading>Connecting your app</GuideHeading>
+      <Command text={`mongodb://USER:PASSWORD@127.0.0.1:${where}/DBNAME?authSource=admin`} />
+      <Warning>
+        Keep MongoDB bound to <code>127.0.0.1</code> with authorization on. Servers left open without a password are wiped and
+        held for ransom by bots within hours.
+      </Warning>
+      <GuideHeading>Using a desktop client (SSH tunnel)</GuideHeading>
+      <p>
+        Run this on your computer and leave it open, then connect MongoDB Compass to{" "}
+        <code>mongodb://127.0.0.1:{where}/?directConnection=true</code>:
+      </p>
+      <TunnelCommand port={where} />
     </HelpGuide>
   );
 }

@@ -188,6 +188,21 @@ Shared data rules:
 > connects to the checked address with the name kept for TLS. Read-only is
 > the engine's own read-only transaction, never a parse of the SQL.
 >
+> Adapters come in three models on a shared `EngineBase`
+> (`engines/engine-models.ts`): `DatabaseEngine` (relational),
+> `KeyValueEngine` (Redis and Valkey through `ioredis`, Memcached through a
+> small text-protocol client) and `DocumentEngine` (MongoDB through the
+> `mongodb` driver, no optional native add-ons). The runner hands a
+> service the adapter for the model it asks for, so services and the web
+> page branch on the model, never on an engine name. Read-only there is
+> the server's own word too: Redis's `COMMAND INFO` flags (cached per pool),
+> MongoDB's `find`/`aggregate`/`countDocuments` with writing stages refused.
+> Keys travel as base64 (they are bytes); documents as Extended JSON text.
+> The helper's `databases.accessCreate` makes the panel's own Redis/Valkey
+> ACL user or MongoDB user through `redis-cli`/`mongosh` on the loopback
+> port, and refuses when the server needs a password rather than read a
+> database's password files.
+>
 > Changing data (7.3) never takes SQL from the browser for row edits: the
 > browser sends a `DataChange` (`engines/data-change.ts`) naming the row by
 > its whole primary key, and `domain/row-change.ts` builds the parameterized

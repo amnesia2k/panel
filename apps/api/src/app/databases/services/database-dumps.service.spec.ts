@@ -30,6 +30,7 @@ function connection(over: Partial<SavedConnection> = {}): SavedConnection {
     readOnly: true,
     allowPrivate: false,
     sqlitePath: '',
+    authSource: '',
     statementTimeoutMs: 30_000,
     secretCiphertext: '',
     createdBy: 'ada',

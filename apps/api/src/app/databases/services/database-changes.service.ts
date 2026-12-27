@@ -3,7 +3,7 @@ import type { RequestSession } from '../../../common/auth/request-session';
 import type { SavedConnection } from '../domain/connection';
 import { confirmName, requireConfirm } from '../domain/confirm';
 import { redactStatement } from '../domain/redact';
-import { buildRowChange } from '../domain/row-change';
+import { buildRowChange, isRowEngine } from '../domain/row-change';
 import type { TableRef } from '../engines/database-engine';
 import {
   ChangeRefusedError,
@@ -118,9 +118,10 @@ export class DatabaseChangesService {
       return { preview, built: undefined };
     }
     if (
-      change.kind !== 'row.update' &&
-      change.kind !== 'row.insert' &&
-      change.kind !== 'row.delete'
+      (change.kind !== 'row.update' &&
+        change.kind !== 'row.insert' &&
+        change.kind !== 'row.delete') ||
+      !isRowEngine(connection.engine)
     ) {
       throw new ChangeRefusedError(
         'That kind of change is for another kind of database.',

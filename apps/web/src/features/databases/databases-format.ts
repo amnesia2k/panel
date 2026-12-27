@@ -21,7 +21,16 @@ export const ENGINE_LABEL: Record<string, string> = {
   mssql: "SQL Server",
 };
 
-export const DEFAULT_PORT: Record<Engine, number> = { postgresql: 5432, mysql: 3306, mariadb: 3306, sqlite: 0 };
+export const DEFAULT_PORT: Record<Engine, number> = {
+  postgresql: 5432,
+  mysql: 3306,
+  mariadb: 3306,
+  sqlite: 0,
+  redis: 6379,
+  valkey: 6379,
+  mongodb: 27017,
+  memcached: 11211,
+};
 
 export function engineLabel(engine: string): string {
   return ENGINE_LABEL[engine] ?? engine;
@@ -58,6 +67,9 @@ export function engineFromConnectionString(text: string): Engine | undefined {
   if (scheme === "postgres" || scheme === "postgresql") return "postgresql";
   if (scheme === "mysql") return "mysql";
   if (scheme === "mariadb") return "mariadb";
+  if (scheme === "redis" || scheme === "rediss") return "redis";
+  // mongodb+srv too: the API answers it with what to paste instead.
+  if (scheme === "mongodb" || scheme === "mongodb+srv") return "mongodb";
   return undefined;
 }
 

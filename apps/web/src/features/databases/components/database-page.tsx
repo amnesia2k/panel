@@ -10,12 +10,17 @@ import { useSession } from "@/features/auth/auth-hooks";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useWithPassword } from "@/features/auth/use-with-password";
 import { dumpDownloadUrl, startDump, testSavedConnection } from "../databases-api";
-import { DATABASE_TAB_LABEL, DATABASE_TABS, type DatabaseTab, type TableView } from "../database-tabs";
+import { DATABASE_TABS, databaseTabLabel, type DatabaseTab, type TableView } from "../database-tabs";
+import type { Connection } from "../databases-contracts";
 import { connectionWhere, engineLabel } from "../databases-format";
 import { useConnection } from "../databases-hooks";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
-import { DatabaseGuide } from "./databases-guides";
+import { DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide } from "./databases-guides";
+import { DocumentBrowse } from "./document-browse";
+import { DocumentQuery } from "./document-query";
+import { KeyValueBrowse } from "./key-value-browse";
+import { KeyValueConsole } from "./key-value-console";
 import { QueryTab } from "./query-tab";
 
 export interface DatabaseSearch {
@@ -24,9 +29,13 @@ export interface DatabaseSearch {
   schema?: string;
   table?: string;
   view: TableView;
+  /** Key-value Browse: the open key, in base64. */
+  key?: string;
+  /** Document Browse: the open collection. */
+  collection?: string;
 }
 
-/** One connection: Browse its tables, or Query it with SQL. */
+/** One connection: Browse its data, or Query it. Which screens depends on the engine's data model. */
 export function DatabasePage({ id, search }: { id: string; search: DatabaseSearch }) {
   const connection = useConnection(id);
   const test = useMutation({ mutationFn: () => testSavedConnection(id) });
@@ -76,7 +85,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
             {engineLabel(c.engine)} · {connectionWhere(c)}
           </span>
         }
-        help={<DatabaseGuide />}
+        help={<ModelGuide connection={c} />}
         actions={
           <div className="flex flex-col items-end gap-1">
             <div className="flex gap-2">
@@ -122,12 +131,34 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
               t === search.tab ? "border-signal-strong font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {DATABASE_TAB_LABEL[t]}
+            {databaseTabLabel(t, c.model)}
           </Link>
         ))}
       </nav>
-      {search.tab === "browse" ? <BrowseTab connection={c} search={search} /> : <QueryTab connection={c} database={search.database} />}
+      <ModelTab connection={c} search={search} />
       <ReauthDialog open={password.asking} action="download a copy of this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
     </div>
   );
+}
+
+function ModelTab({ connection, search }: { connection: Connection; search: DatabaseSearch }) {
+  const browse = search.tab === "browse";
+  switch (connection.model) {
+    case "key-value":
+      return browse ? <KeyValueBrowse connection={connection} search={search} /> : <KeyValueConsole connection={connection} database={search.database} />;
+    case "document":
+      return browse ? (
+        <DocumentBrowse connection={connection} search={search} />
+      ) : (
+        <DocumentQuery connection={connection} database={search.database} collection={search.collection} />
+      );
+    default:
+      return browse ? <BrowseTab connection={connection} search={search} /> : <QueryTab connection={connection} database={search.database} />;
+  }
+}
+
+function ModelGuide({ connection }: { connection: Connection }) {
+  if (connection.model === "key-value") return <KeyValueGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "document") return <DocumentDatabaseGuide port={connection.port} />;
+  return <DatabaseGuide />;
 }

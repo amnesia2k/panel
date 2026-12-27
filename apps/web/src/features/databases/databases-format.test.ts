@@ -25,7 +25,10 @@ describe("connection strings", () => {
   it("reads the engine", () => {
     expect(engineFromConnectionString(" postgresql://x@h/d")).toBe("postgresql");
     expect(engineFromConnectionString("mysql://x@h/d")).toBe("mysql");
-    expect(engineFromConnectionString("redis://h")).toBeUndefined();
+    expect(engineFromConnectionString("redis://h")).toBe("redis");
+    expect(engineFromConnectionString("rediss://h")).toBe("redis");
+    expect(engineFromConnectionString("mongodb+srv://h/d")).toBe("mongodb");
+    expect(engineFromConnectionString("memcached://h")).toBeUndefined();
   });
 });
 

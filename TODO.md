@@ -477,20 +477,24 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] ENDPOINTS, ARCHITECTURE updated as each piece ships
 
 ### 7.2 NoSQL (v0.10.0)
-- [ ] Redis/Valkey adapter and key-value screens:
+- [x] Redis/Valkey adapter and key-value screens:
   - databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`)
   - each type shown its own way (string, hash, list, set, sorted set, stream, RedisJSON), with its TTL and memory size
   - command console checked against `COMMAND INFO`, so read-only connections refuse commands flagged `write`
-- [ ] MongoDB adapter (`mongodb` without native add-ons) and document screens:
+- [x] MongoDB adapter (`mongodb` without native add-ons) and document screens:
   - databases → collections with counts and indexes
   - documents paged as JSON or a table of the top fields, with a filter, sort and projection
   - `find` and `aggregate` in the editor; `$out`/`$merge` refused on read-only connections
-- [ ] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+  - `mongodb+srv://` is refused (it needs DNS SRV lookups past the network guard): paste the standard `mongodb://host1,host2/` form. The connection goes straight to the checked address, so a replica set member that is a secondary answers reads (`primaryPreferred`)
+- [x] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+- [x] Helper access accounts for Redis/Valkey (ACL user, `ACL SAVE` or `CONFIG REWRITE`) and MongoDB (`readAnyDatabase`/`readWriteAnyDatabase`), through `redis-cli`/`mongosh` on the loopback port; refused with the reason when the server needs a password (the panel never reads a database's password files)
+  - A MongoDB with authorization on (as the `mongodb` recipe installs it) always needs a password, so access there is refused today; the recipe could create the panel's account at install time
+- [x] Integration tests against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 in the CI `database-engines` job (`nosql.integration.spec.ts`)
 - [x] Recipe `mongodb`: MongoDB 9.0 from MongoDB's apt repository (key `server-9.asc` built in), 127.0.0.1 only, logins required (a systemd drop-in adds `--auth --bind_ip 127.0.0.1`; `/etc/mongod.conf` stays the package's), an admin account the person names and sets a password for. Refused with the reason where MongoDB publishes no `mongodb-org-server`: published for Ubuntu 22.04/24.04 on amd64 and arm64, Debian 12/13 on amd64 only (checked December 2026). An existing MongoDB set up without the panel is left alone
 - [x] Recipe `mongodb-database`: an account with `readWrite` on one database, made by logging in as the admin (whose password is asked for and not kept); an existing account is left as it is; undo leaves it in place. The password is typed by the person, like `postgres-database`, not generated and shown once
 - [x] Recipe `valkey` (Debian 13 and Ubuntu 24.04 and later; refused on Debian 12 and Ubuntu 22.04, and next to Redis, which uses the same port); recipe `redis-user` (an ACL account per app for Redis or Valkey: password sent as its SHA-256, no admin or dangerous commands, optionally only keys starting with `<name>:`, saved with `CONFIG REWRITE` or `ACL SAVE`; undo deletes it)
 - [x] Recipes `mysql` (Ubuntu's package; refused on Debian, which packages MariaDB instead, rather than MySQL's apt repository, whose setup package asks questions nobody can answer), `mysql-database`, `memcached` (127.0.0.1, memory size through a systemd drop-in), `sqlite` (the command-line tool). New step kinds: `guard.packaged`, `service.reconfigure` (daemon-reload then restart), `mongodb.admin`, `mongodb.database`, `redis.user`, `mysql.database`
-- [ ] Catalog entries under Software › Databases and a guide for every recipe and screen (recipes done: catalog group and guides for all of them; screens come with the adapters)
+- [x] Catalog entries under Software › Databases and a guide for every recipe and screen
 
 ### 7.3 Editing (v0.10.0)
 - [ ] Structured edits built on the server as parameterized statements:

@@ -42,6 +42,13 @@ export function dumpEngine(
   connection: SavedConnection,
 ): DatabaseDumpEngine | null {
   if (connection.engine === 'sqlite') return 'sqlite';
+  // Redis, Valkey, MongoDB and Memcached have no dump in the helper yet.
+  if (
+    connection.engine !== 'postgresql' &&
+    connection.engine !== 'mysql' &&
+    connection.engine !== 'mariadb'
+  )
+    return null;
   const local = connection.socket !== '' || LOOPBACK.has(connection.host);
   return local ? connection.engine : null;
 }
