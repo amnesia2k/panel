@@ -121,6 +121,7 @@ export const SETUP_SECTIONS: readonly SetupSection[] = [
       { id: "redis-user", need: "optional" },
       { id: "memcached", need: "optional" },
       { id: "sqlite", need: "optional" },
+      { id: "database-container", need: "optional" },
     ],
   },
 ];

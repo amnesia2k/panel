@@ -298,6 +298,11 @@ was refused (no primary key, unknown column, a view).
 | GET | `/api/v1/databases/connections/:id/documents/collection` | viewer | `database?`, `collection` | `{ ref, kind, estimatedCount, indexes: [{ name, keys, unique, sparse, expireAfterSeconds }], fields, options }`; `fields` are the most common top-level fields of a small sample |
 | POST | `/api/v1/databases/connections/:id/documents/find` | viewer | `{ database?, collection, filter?, sort?, projection?, cursor? }` (Extended JSON text) | `{ documents: [{ id, json, truncated }], nextCursor }`: 100 at a time, keyset on `_id` without a sort, skip with one; `maxTimeMS` is the connection's time limit |
 | POST | `/api/v1/databases/connections/:id/documents/query` | viewer; `$out`/`$merge` need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, collection, operation: find \| aggregate \| count, body, allowWrites? }` | `{ documents, hasMore, count, durationMs, wrote }`. `find` takes `{ filter, sort, projection, limit, skip }`, `aggregate` a pipeline, `count` a filter. History keeps the JSON with values replaced by `?` |
+| GET | `/api/v1/databases/connections/:id/health-tabs` | viewer | | `{ overview, activity, endQuery, users }`: which of the health tabs this engine has (SQLite: Overview only) |
+| GET | `/api/v1/databases/connections/:id/overview` | viewer | | `{ version, uptimeSeconds, databases: [{ name, bytes }], connections: { used, max } \| null, health: [{ label, value, unit, hint, warn }], replication: { role, lagSeconds, replicas }, notes }`. PostgreSQL: cache hit rate, deadlocks, rollbacks; MySQL/MariaDB: buffer pool hit rate, slow queries, failed logins; SQLite: free space and journal mode. Read-only, 10 s limit per statement. `no-store` |
+| GET | `/api/v1/databases/connections/:id/activity` | admin | | `{ running: [{ id, user, database, client, state, waiting, ageSeconds, query }], slow: { available, source, howToEnable, queries }, notes }`. Running queries exclude the panel's own; slow ones come from `pg_stat_statements` or `performance_schema` when on (`howToEnable` says how otherwise). `no-store` |
+| POST | `/api/v1/databases/connections/:id/activity/:target/end` | admin, password within 5 min (1006), whatever the connection's mode | `{ mode: cancel \| terminate }` | `{ ended }`: `false` when it had already finished. `cancel` stops the statement (`pg_cancel_backend`, `KILL QUERY`), `terminate` closes the session (`pg_terminate_backend`, `KILL`). Recorded in the audit log (`databases.queryEnd`) |
+| GET | `/api/v1/databases/connections/:id/users` | admin | | `{ users: [{ name, host, canLogin, superuser, attributes }], notes }`. Read-only: accounts are made with the `postgres-database` / `mariadb-database` recipes. `no-store` |
 
 ### Logs
 
@@ -430,8 +435,12 @@ twice. Kinds: `disk` (`threshold` %, optional `target` mount), `cpu`
 (`threshold` %, `durationMinutes`), `unit_failed`, `container_exited` (a
 non-zero exit code, or dead), `site_down` (the panel's enabled sites,
 requested by their address; two failed checks in a row or an answer of 500+),
-and `certificate` (under 14 days left, or certbot's renewal unit failed).
-`target` names one unit, container or domain; empty watches them all.
+`certificate` (under 14 days left, or certbot's renewal unit failed), and
+`database_down` (each saved PostgreSQL, MySQL or MariaDB connection, tried
+every 5 minutes with a 10 s limit; it fires after two failed tries in a row
+and clears on the next success).
+`target` names one unit, container, domain or connection id; empty watches
+them all.
 Failed units, stopped containers and the sites come from the helper's
 `alerts.facts`, a public method (the checker has no session) that returns
 only those facts; a source it couldn't read leaves its rules' alerts as they

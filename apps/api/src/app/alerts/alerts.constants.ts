@@ -6,6 +6,7 @@ export const ALERT_RULE_KINDS = [
   'container_exited',
   'site_down',
   'certificate',
+  'database_down',
 ] as const;
 export type AlertRuleKind = (typeof ALERT_RULE_KINDS)[number];
 
@@ -40,6 +41,17 @@ export const DAY_MS = 24 * 60 * 60_000;
 export const SITE_DOWN_AFTER_FAILURES = 2;
 /** How long a site has to answer. */
 export const SITE_PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * Saved database connections are tried every 5 minutes, not every minute:
+ * each try is a real login on someone's database, and a database outage
+ * worth waking someone for lasts longer than that.
+ */
+export const DATABASE_PROBE_INTERVAL_MS = 5 * 60_000;
+/** A database must fail this many tries in a row (so ~10 minutes) to be "unreachable". */
+export const DATABASE_DOWN_AFTER_FAILURES = 2;
+/** How long a database has to accept the login and answer. */
+export const DATABASE_PROBE_TIMEOUT_MS = 10_000;
 
 /** How long one delivery (SMTP, Telegram, webhook) may take. */
 export const DELIVERY_TIMEOUT_MS = 15_000;

@@ -1,0 +1,16 @@
+id: database-container-remove
+title: Delete a database container
+description: Stop and remove a database container the panel started, and delete its folder. Its data volume is kept unless you type the name again.
+group: software
+instance: true
+no_verify: true
+inputs:
+  - name: name
+    label: Name
+    type: slug
+  - name: confirm_name
+    label: Type the name again to delete its data too
+    help: Leave empty to keep the data volume (panel-db-<name>_data); a new container with the same name then uses it again. Typed, the data is deleted for good.
+    type: login
+steps:
+  - kind: database.container-remove

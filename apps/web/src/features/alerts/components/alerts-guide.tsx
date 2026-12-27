@@ -14,8 +14,12 @@ export function AlertsGuide() {
         <li><strong>A container stopped</strong>: it exited with an error code or died. A clean stop (code 0) doesn&apos;t alert.</li>
         <li><strong>A site is down</strong>: the panel&apos;s own sites, requested by their address as a visitor would. Two failed checks in a row, or an answer of 500 and up.</li>
         <li><strong>Certificate</strong>: under 14 days left (renewal normally happens at 30), or certbot&apos;s renewal failed.</li>
+        <li><strong>A database stops answering</strong>: the panel logs in to each saved database connection every 5 minutes. Two failed tries in a row (about 10 minutes) alert. SQLite files aren&apos;t watched: a file can&apos;t go down.</li>
       </ul>
-      <p>Leave a rule&apos;s target empty to watch everything of that kind, or name one mount, service, container or domain.</p>
+      <p>
+        Leave a rule&apos;s target empty to watch everything of that kind, or name one mount, service, container or domain. For a
+        database, the easiest way is the <em>Alert me</em> button on its Overview tab.
+      </p>
       <GuideHeading>Telegram</GuideHeading>
       <ol className="flex list-decimal flex-col gap-1 pl-5">
         <li>In Telegram, message <strong>@BotFather</strong>, send <code>/newbot</code> and copy the token it gives you.</li>

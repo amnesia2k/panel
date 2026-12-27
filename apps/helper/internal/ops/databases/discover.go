@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -386,6 +387,15 @@ func imageName(image string) (repo, tag string) {
 	return strings.TrimPrefix(image, "library/"), tag
 }
 
+// panelContainerLabel marks the containers the database-container recipe
+// started (recipes/database_container.go).
+const panelContainerLabel = "panel.managed=database-container"
+
+// panelContainer reads docker ps's "key=value,key=value" labels.
+func panelContainer(labels string) bool {
+	return slices.Contains(strings.Split(labels, ","), panelContainerLabel)
+}
+
 // dockerPortPattern reads one published port: "127.0.0.1:5433->5432/tcp".
 var dockerPortPattern = regexp.MustCompile(`^(.*):(\d{1,5})->(\d{1,5})/tcp$`)
 
@@ -394,7 +404,7 @@ var dockerPortPattern = regexp.MustCompile(`^(.*):(\d{1,5})->(\d{1,5})/tcp$`)
 func FromDocker(out []byte) []protocol.DiscoveredDatabase {
 	var list []protocol.DiscoveredDatabase
 	for _, line := range strings.Split(string(out), "\n") {
-		var c struct{ Names, Image, State, Ports string }
+		var c struct{ Names, Image, State, Ports, Labels string }
 		if json.Unmarshal([]byte(line), &c) != nil || c.State != "running" {
 			continue
 		}
@@ -424,6 +434,7 @@ func FromDocker(out []byte) []protocol.DiscoveredDatabase {
 		list = append(list, protocol.DiscoveredDatabase{
 			Engine: eng, Version: upstreamPattern.FindString(tag), Host: host, Port: port,
 			Source: protocol.DiscoveredDatabaseSourceDocker, Container: c.Names,
+			InstalledByPanel: panelContainer(c.Labels),
 		})
 	}
 	return list

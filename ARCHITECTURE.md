@@ -217,6 +217,23 @@ Shared data rules:
 > in the helper as the engine's or file's owner, gzip to a 0600 file, and
 > the API streams it to the browser in chunks while it is written
 > (`database-dumps.service.ts`), since helper calls don't stream.
+> Health and admin (7.4) are optional adapter methods: `overview`,
+> `activity`, `endQuery` and `users` (`engines/*.health.ts`, types in
+> `engines/health.ts`), served by `database-health.service.ts`. Overview is
+> for viewers; activity and users for admins; ending a query needs a fresh
+> password whatever the connection's mode, because it stops someone else's
+> work, and is recorded in the audit log (`databases.queryEnd`). Health
+> methods are relational-only for now; other models report no health tabs.
+> Every statement runs read-only with a 10 s limit. The alert checker
+> reaches the databases through the `DATABASE_PROBE` token
+> (`alerts/providers/database-probe.interface.ts`), which the databases
+> module fills with `SavedDatabaseProbe`, so alerts depend on an interface,
+> not on the module's internals.
+>
+> The helper's `database-container` recipe starts an engine from its
+> official image (pinned by digest in `recipes/database_images.go`) under
+> `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
+> `databases.discover` marks those containers `installedByPanel`.
 
 ## 4. Background work
 

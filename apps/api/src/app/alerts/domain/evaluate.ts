@@ -24,6 +24,10 @@ export interface AlertFacts {
   }[];
   /** Domains that failed enough checks in a row to count as down. */
   downSites?: ReadonlySet<string>;
+  /** Saved database connections the database_down rule can watch. */
+  databases?: readonly { id: string; name: string }[];
+  /** Connection ids that failed enough tries in a row to count as unreachable. */
+  downDatabases?: ReadonlySet<string>;
 }
 
 export interface Evaluation {
@@ -76,6 +80,8 @@ function check(rule: AlertRule, facts: AlertFacts): Found | undefined {
       return facts.sites && facts.downSites && sitesDown(rule, facts.sites, facts.downSites);
     case 'certificate':
       return facts.sites && facts.failedUnits && certificates(rule, facts.sites, facts.failedUnits, facts.now);
+    case 'database_down':
+      return facts.databases && facts.downDatabases && databasesDown(rule, facts.databases, facts.downDatabases);
     default:
       return undefined;
   }
@@ -158,6 +164,17 @@ function sitesDown(
   return sites
     .filter((s) => matches(rule, s.domain) && down.has(s.domain))
     .map((s) => [s.domain, `The site ${s.domain} isn't answering.`]);
+}
+
+/** The subject is the connection id (the rule's target), so a rename doesn't re-fire it. */
+function databasesDown(
+  rule: AlertRule,
+  databases: NonNullable<AlertFacts['databases']>,
+  down: ReadonlySet<string>,
+): Found {
+  return databases
+    .filter((d) => matches(rule, d.id) && down.has(d.id))
+    .map((d) => [d.id, `The database connection "${d.name}" isn't answering.`]);
 }
 
 function certificates(

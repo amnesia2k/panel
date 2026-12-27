@@ -258,5 +258,46 @@ for (const c of cases) {
       });
       expect(plan.length).toBeGreaterThan(0);
     });
+
+    it('reports its health', async () => {
+      const overview = await engine.overview?.(pool, ctx);
+      expect(overview?.version).toMatch(/\d/);
+      expect(overview?.connections?.used).toBeGreaterThan(0);
+      expect(overview?.databases.map((d) => d.name)).toContain(target.database);
+      expect(overview?.replication.role).not.toBe('primary');
+    });
+
+    it('lists a running query and stops it', async () => {
+      const sleep =
+        c.kind === 'postgresql' ? 'SELECT pg_sleep(20)' : 'SELECT SLEEP(20)';
+      const started = Date.now();
+      const running = engine.query(pool, ctx, {
+        database: target.database,
+        sql: sleep,
+        readOnly: true,
+        timeoutMs: 30_000,
+        maxRows: 1,
+        adHoc: true,
+      }).catch(() => undefined);
+      let found: string | undefined;
+      for (let i = 0; i < 20 && !found; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const activity = await engine.activity?.(pool, ctx);
+        found = activity?.running.find((q) => /sleep/i.test(q.query))?.id;
+      }
+      expect(found).toBeDefined();
+      await expect(
+        engine.endQuery?.(pool, ctx, found ?? '0', 'cancel'),
+      ).resolves.toBe(true);
+      await running;
+      expect(Date.now() - started).toBeLessThan(15_000);
+    });
+
+    it("lists accounts, or says why it can't", async () => {
+      const users = await engine.users?.(pool, ctx);
+      expect(users).toBeDefined();
+      if (users && users.users.length === 0) expect(users.notes.length).toBeGreaterThan(0);
+      else expect(users?.users.map((u) => u.name)).toContain(target.username);
+    });
   });
 }

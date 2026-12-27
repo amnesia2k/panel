@@ -33,7 +33,11 @@ func (pl *planner) database(s Step) error {
 	if err != nil {
 		return err
 	}
-	if !installed[eng.Package] {
+	present := installed[eng.Package]
+	if s.Kind == StepPostgresDatabase {
+		present = hasPostgres(installed)
+	}
+	if !present {
 		return &BlockedError{Reason: eng.Title + " isn't installed. Apply " + eng.Recipe + " first."}
 	}
 	db := pl.values[refName(s.Database)].(string)

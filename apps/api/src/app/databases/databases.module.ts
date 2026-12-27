@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
+import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
 import { DatabasesNosqlController } from './controllers/databases-nosql.controller';
 import { DATABASE_ENGINES } from './engines/database-engine';
@@ -15,6 +16,7 @@ import { DatabaseAuditService } from './services/database-audit.service';
 import { DatabaseBrowserService } from './services/database-browser.service';
 import { DatabaseChangesService } from './services/database-changes.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
+import { DatabaseHealthService } from './services/database-health.service';
 import { DatabaseDocumentsService } from './services/database-documents.service';
 import { DatabaseKeyValueService } from './services/database-key-value.service';
 import { DatabaseDumpsService } from './services/database-dumps.service';
@@ -24,6 +26,7 @@ import {
   DNS_LOOKUP,
 } from './services/database-runner.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
+import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
  * Databases (Phase 7.1–7.2): saved connections, this server's databases,
@@ -32,7 +35,11 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
  * DATABASE_ENGINES (PLAN.md 5.9.3).
  */
 @Module({
-  controllers: [DatabasesController, DatabasesNosqlController],
+  controllers: [
+    DatabasesController,
+    DatabasesNosqlController,
+    DatabaseHealthController,
+  ],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
     {
@@ -66,11 +73,15 @@ import { DatabaseSecretsService } from './services/database-secrets.service';
     DatabaseRunnerService,
     DatabaseConnectionsService,
     DatabaseBrowserService,
+    DatabaseHealthService,
+    SavedDatabaseProbe,
     DatabaseKeyValueService,
     DatabaseDocumentsService,
     DatabaseAuditService,
     DatabaseChangesService,
     DatabaseDumpsService,
   ],
+  // The alerts module watches saved connections (database_down).
+  exports: [SavedDatabaseProbe],
 })
 export class DatabasesModule {}

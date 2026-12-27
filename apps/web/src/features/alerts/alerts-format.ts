@@ -13,6 +13,7 @@ export const RULE_LABELS: Record<RuleKind, string> = {
   container_exited: "A container stopped",
   site_down: "A site is down",
   certificate: "A certificate is expiring",
+  database_down: "A database stops answering",
 };
 
 export const CHANNEL_LABELS: Record<ChannelKind, string> = {
@@ -28,6 +29,7 @@ export const TARGET_LABELS: Partial<Record<RuleKind, { label: string; placeholde
   container_exited: { label: "Container (optional)", placeholder: "my-app-web-1" },
   site_down: { label: "Domain (optional)", placeholder: "example.com" },
   certificate: { label: "Domain (optional)", placeholder: "example.com" },
+  database_down: { label: "Connection id (optional)", placeholder: "from the connection's Overview tab" },
 };
 
 /** The rule in one line: "Disk / above 90%", "CPU above 80% for 5 min". */
@@ -46,6 +48,8 @@ export function describeRule(rule: Pick<AlertRule, "kind" | "threshold" | "durat
       return target ? `${target} stops answering` : "Any of the panel's sites stops answering";
     case "certificate":
       return target ? `${target}'s certificate has under 14 days left` : "Any certificate has under 14 days left, or renewal fails";
+    case "database_down":
+      return target ? "One saved database connection stops answering" : "Any saved database connection stops answering";
   }
 }
 

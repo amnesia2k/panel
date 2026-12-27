@@ -1,9 +1,16 @@
 id: postgresql
 title: PostgreSQL
-description: The distribution's PostgreSQL server. It only accepts connections from this server (the package's default).
+description: A PostgreSQL server that only accepts connections from this server (the package's default). The distribution's version by default, or a major version of your choice from PostgreSQL's own repository (its signing key is built into the panel).
 group: software
+inputs:
+  - name: version
+    label: Version
+    help: "distribution: the version your distribution ships and patches. A number: that major version from PostgreSQL's repository (apt.postgresql.org), for an app that needs it. A second version on a server that already has one listens on the next port (5433)."
+    type: choice
+    options: [distribution, "18", "17", "16", "15", "14"]
+    default: distribution
 steps:
-  - kind: apt.install
-    packages: [postgresql]
+  - kind: postgres.install
+    version: "{{ version }}"
   - kind: service.enable
     unit: postgresql.service
