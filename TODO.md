@@ -477,15 +477,19 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] ENDPOINTS, ARCHITECTURE updated as each piece ships
 
 ### 7.2 NoSQL (v0.10.0)
-- [ ] Redis/Valkey adapter and key-value screens:
+- [x] Redis/Valkey adapter and key-value screens:
   - databases 0–15, keys found with `SCAN` and a pattern (never `KEYS *`)
   - each type shown its own way (string, hash, list, set, sorted set, stream, RedisJSON), with its TTL and memory size
   - command console checked against `COMMAND INFO`, so read-only connections refuse commands flagged `write`
-- [ ] MongoDB adapter (`mongodb` without native add-ons) and document screens:
+- [x] MongoDB adapter (`mongodb` without native add-ons) and document screens:
   - databases → collections with counts and indexes
   - documents paged as JSON or a table of the top fields, with a filter, sort and projection
   - `find` and `aggregate` in the editor; `$out`/`$merge` refused on read-only connections
-- [ ] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+  - `mongodb+srv://` is refused (it needs DNS SRV lookups past the network guard): paste the standard `mongodb://host1,host2/` form. The connection goes straight to the checked address, so a replica set member that is a secondary answers reads (`primaryPreferred`)
+- [x] Memcached adapter (small text-protocol client): stats, get and set by key, key listing through `lru_crawler metadump` where enabled
+- [x] Helper access accounts for Redis/Valkey (ACL user, `ACL SAVE` or `CONFIG REWRITE`) and MongoDB (`readAnyDatabase`/`readWriteAnyDatabase`), through `redis-cli`/`mongosh` on the loopback port; refused with the reason when the server needs a password (the panel never reads a database's password files)
+  - A MongoDB with authorization on (as the `mongodb` recipe installs it) always needs a password, so access there is refused today; the recipe could create the panel's account at install time
+- [x] Integration tests against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 in the CI `database-engines` job (`nosql.integration.spec.ts`)
 - [ ] Recipe `mongodb`: MongoDB's apt repository, key built in, 127.0.0.1 only, authorization on, admin password shown once, refused with the reason where MongoDB publishes no packages (check Debian 13 and arm64)
 - [ ] Recipe `mongodb-database`: a database and a `readWrite` account for one app; the connection string is shown once; undo leaves both in place
 - [ ] Recipe `valkey` (distribution package where one exists, otherwise refused and the container route offered); recipe `redis-user` (an ACL user per app, for Redis and Valkey)

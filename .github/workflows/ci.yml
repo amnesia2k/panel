@@ -63,6 +63,29 @@ jobs:
         ports: ['3306:3306']
         options: >-
           --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+      valkey:
+        image: valkey/valkey:8
+        ports: ['6380:6379']
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+      mongo:
+        image: mongo:8
+        env:
+          MONGO_INITDB_ROOT_USERNAME: panel
+          MONGO_INITDB_ROOT_PASSWORD: panel-test
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'" --health-interval 5s --health-timeout 5s --health-retries 30
+      # The image has no shell tools for a health check; it is ready in well
+      # under a second, long before the install step finishes.
+      memcached:
+        image: memcached:1.6
+        ports: ['11211:11211']
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
@@ -78,6 +101,14 @@ jobs:
           DB_TEST_PG_URL: postgres://panel:panel-test@127.0.0.1:5432/panel_test
           DB_TEST_MYSQL_URL: mysql://panel:panel-test@127.0.0.1:3306/panel_test
         run: bunx jest src/app/databases/engines/engines.integration.spec.ts --forceExit
+      - name: Adapters against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6
+        working-directory: apps/api
+        env:
+          DB_TEST_REDIS_URL: redis://127.0.0.1:6379
+          DB_TEST_VALKEY_URL: redis://127.0.0.1:6380
+          DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
+          DB_TEST_MEMCACHED: 127.0.0.1:11211
+        run: bunx jest src/app/databases/engines/nosql.integration.spec.ts --forceExit
   helper:
     # One native build per architecture (cgo can't cross-compile libpam
     # cheaply), on 22.04 so the binary links the oldest supported glibc.
