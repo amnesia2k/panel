@@ -1844,9 +1844,9 @@ export type DatabaseEngine =
   | "mssql";
 
 /**
- * Engines the panel can create its own access account on (Phase 7.1). Redis, Valkey and MongoDB come with their adapters in 7.2.
+ * Engines the panel can create its own access account on.
  */
-export type DatabaseAccessEngine = "postgresql" | "mysql" | "mariadb";
+export type DatabaseAccessEngine = "postgresql" | "mysql" | "mariadb" | "redis" | "valkey" | "mongodb";
 
 /**
  * read: the account can only read data. write: it can also change data, never grant rights or change the server.
@@ -1978,6 +1978,27 @@ export interface DatabasesSqliteQueryResult {
    */
   truncated: boolean;
 }
+
+export interface AuditRecordParams {
+  /**
+   * What was done, such as databases.change or databases.queryEnd. Only database actions: everything else is recorded by the helper itself.
+   */
+  action: string;
+  /**
+   * Which connection and object, such as "prod-pg › public.users".
+   */
+  target: string;
+  /**
+   * The statement with its literal values replaced by ?, never a password or a value.
+   */
+  detail: string;
+  /**
+   * Rows or keys changed, when known.
+   */
+  rows?: number;
+}
+
+export interface AuditRecordResult {}
 
 /**
  * Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint.
@@ -2148,6 +2169,7 @@ export interface RpcMethods {
   "databases.accessCreate": { params: DatabasesAccessCreateParams; result: DatabasesAccessCreateResult };
   "databases.accessDrop": { params: DatabasesAccessDropParams; result: DatabasesAccessDropResult };
   "databases.sqliteQuery": { params: DatabasesSqliteQueryParams; result: DatabasesSqliteQueryResult };
+  "audit.record": { params: AuditRecordParams; result: AuditRecordResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -2232,4 +2254,5 @@ export const METHODS = {
   "databases.accessCreate": { role: "admin", destructive: true, setup: false },
   "databases.accessDrop": { role: "admin", destructive: true, setup: false },
   "databases.sqliteQuery": { role: "viewer", destructive: false, setup: false },
+  "audit.record": { role: "admin", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

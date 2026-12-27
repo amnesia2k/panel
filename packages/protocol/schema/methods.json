@@ -553,6 +553,13 @@
       "role": "viewer",
       "destructive": false,
       "setup": false
+    },
+    "audit.record": {
+      "params": "AuditRecordParams",
+      "result": "AuditRecordResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
     }
   }
 }

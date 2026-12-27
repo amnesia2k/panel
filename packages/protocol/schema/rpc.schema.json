@@ -3624,7 +3624,7 @@
       }
     },
     "DatabaseEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite", "redis", "valkey", "mongodb", "memcached", "clickhouse", "elasticsearch", "opensearch", "couchdb", "influxdb", "neo4j", "cassandra", "mssql"], "description": "A database engine the panel knows. The API's adapters say which ones it can open." },
-    "DatabaseAccessEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb"], "description": "Engines the panel can create its own access account on (Phase 7.1). Redis, Valkey and MongoDB come with their adapters in 7.2." },
+    "DatabaseAccessEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "redis", "valkey", "mongodb"], "description": "Engines the panel can create its own access account on." },
     "DatabaseAccessMode": { "type": "string", "enum": ["read", "write"], "description": "read: the account can only read data. write: it can also change data, never grant rights or change the server." },
     "DiscoveredDatabase": {
       "type": "object",
@@ -3720,6 +3720,18 @@
         "truncated": { "type": "boolean", "description": "More rows matched than maxRows." }
       }
     },
+    "AuditRecordParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "target", "detail"],
+      "properties": {
+        "action": { "type": "string", "pattern": "^databases\\.[a-zA-Z.]{1,60}$", "description": "What was done, such as databases.change or databases.queryEnd. Only database actions: everything else is recorded by the helper itself." },
+        "target": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Which connection and object, such as \"prod-pg › public.users\"." },
+        "detail": { "type": "string", "maxLength": 4096, "description": "The statement with its literal values replaced by ?, never a password or a value." },
+        "rows": { "type": "integer", "minimum": 0, "description": "Rows or keys changed, when known." }
+      }
+    },
+    "AuditRecordResult": { "type": "object", "additionalProperties": false, "properties": {} },
     "LspServer": { "type": "string", "enum": ["typescript", "eslint"], "description": "Which language server: the project's own TypeScript (through typescript-language-server) or its own ESLint." },
     "LspStartParams": {
       "type": "object",

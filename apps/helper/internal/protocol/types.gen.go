@@ -435,6 +435,22 @@ type AuditListResult struct {
 	Truncated bool `json:"truncated"`
 }
 
+type AuditRecordParams struct {
+	// What was done, such as databases.change or databases.queryEnd. Only database
+	// actions: everything else is recorded by the helper itself.
+	Action string `json:"action"`
+
+	// The statement with its literal values replaced by ?, never a password or a
+	// value.
+	Detail string `json:"detail"`
+
+	// Rows or keys changed, when known.
+	Rows *int `json:"rows,omitempty"`
+
+	// Which connection and object, such as "prod-pg › public.users".
+	Target string `json:"target"`
+}
+
 type AuthLoginParams struct {
 	// One-time token printed by the installer. Required until the panel has been
 	// claimed.
@@ -542,8 +558,11 @@ type CronJob struct {
 type DatabaseAccessEngine string
 
 const DatabaseAccessEngineMariadb DatabaseAccessEngine = "mariadb"
+const DatabaseAccessEngineMongodb DatabaseAccessEngine = "mongodb"
 const DatabaseAccessEngineMysql DatabaseAccessEngine = "mysql"
 const DatabaseAccessEnginePostgresql DatabaseAccessEngine = "postgresql"
+const DatabaseAccessEngineRedis DatabaseAccessEngine = "redis"
+const DatabaseAccessEngineValkey DatabaseAccessEngine = "valkey"
 
 type DatabaseAccessMode string
 
