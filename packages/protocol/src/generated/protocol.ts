@@ -370,6 +370,7 @@ export type RecipeStepKind =
   | "nginx.site-renew"
   | "site.auth"
   | "certbot.renew"
+  | "certbot.install"
   | "user.shell"
   | "user.editor"
   | "editor.system"

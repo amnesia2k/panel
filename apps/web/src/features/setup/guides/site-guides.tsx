@@ -116,10 +116,12 @@ export function SiteGuide({ host, values }: GuideContext) {
 
       <GuideHeading>The last step: the configuration</GuideHeading>
       <p>
-        After the preview, the panel shows the Nginx configuration it will write, in an editor. Change it if you need to (a
-        header Cloudflare wants, a longer timeout), press <strong>Continue with my changes</strong>, and the preview is made
-        again from your text. Keep the <code>/.well-known/acme-challenge/</code> block on port 80: certificate renewals go
-        through it. Later edits keep your text; <strong>Rebuild from the form</strong> starts over from the form.
+        After the preview, the panel shows the Nginx file it will write, in an editor: one <code>server</code> block with the
+        domain and the usual proxy headers, as you would write it before running certbot. Change it if you need to (a header
+        Cloudflare wants, a longer timeout), press <strong>Continue with my changes</strong>, and the preview is made again
+        from your text. Leave HTTPS out: certbot adds the certificate&apos;s lines and the http:// redirect when you apply,
+        marked <code># managed by Certbot</code>. Later edits show the file with those lines and keep your text;{" "}
+        <strong>Rebuild from the form</strong> starts over from the form.
       </p>
       <Note>Your text is checked with nginx -t and by opening the site at the end. If either fails, the whole job is undone.</Note>
 
@@ -127,7 +129,7 @@ export function SiteGuide({ host, values }: GuideContext) {
       <Steps>
         <Step title={`Nginx gets a configuration file for ${domain}. Each change is checked with nginx -t before Nginx reloads, so a mistake can't take down your other sites.`} />
         <Step title="With HTTPS on, certbot first does a test run against Let's Encrypt's staging service, then gets the real certificate. The test run catches DNS and firewall problems without using up your weekly certificate limit." />
-        <Step title="The site switches to HTTPS, http:// visitors are sent to https://, and certbot's timer renews the certificate about 30 days before it expires, reloading Nginx." />
+        <Step title="certbot adds HTTPS to the file, as sudo certbot --nginx does: the certificate's lines and a redirect from http:// to https://. Its timer renews the certificate about 30 days before it expires, reloading Nginx." />
         <Step title={`Last, the panel opens https://${domain} from the server itself to check it answers.`} />
       </Steps>
       <Note>If any step fails, the steps before it are undone and your other sites keep running as they were.</Note>

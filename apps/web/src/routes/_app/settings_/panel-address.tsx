@@ -20,7 +20,7 @@ function PanelAddressRoute() {
       options={{
         back: { to: "/settings", label: "Settings", settingsTab: "access" },
         // The same last step as any site: the Nginx file, to change before applying.
-        finalEdit: configStep(),
+        finalEdit: configStep(undefined, true),
         placeholderFor: fileNamePlaceholder,
       }}
     />

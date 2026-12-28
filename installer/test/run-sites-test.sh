@@ -11,8 +11,8 @@
 # from /etc/letsencrypt/cli.ini, and Pebble's roots go in the system trust
 # store, which is what certbot and the helper's HTTPS check both use.
 # Pebble skips the challenge (PEBBLE_VA_ALWAYS_VALID), because the test
-# names only resolve inside the container; the challenge files and the
-# webroot are still written and served, and checked below.
+# names only resolve inside the container; certbot's nginx plugin still
+# writes and removes its challenge configuration, and edits the vhost.
 set -eu
 
 TARBALL="${1:?usage: run-sites-test.sh <release tarball>}"
@@ -83,7 +83,7 @@ for _ in $(seq 1 30); do
 done
 box update-ca-certificates >/dev/null 2>&1
 check "Pebble answers and is trusted" box curl -sf -o /dev/null https://localhost:14000/dir
-box sh -c 'printf "127.0.0.1 a.test www.a.test b.test shop.example www.shop.example\n" >> /etc/hosts'
+box sh -c 'printf "127.0.0.1 a.test www.a.test b.test c.test panel.test shop.example www.shop.example\n" >> /etc/hosts'
 
 docker cp "$TARBALL" "$NAME:/root/panel.tar.gz"
 docker cp installer/install.sh "$NAME:/root/install.sh"
@@ -109,7 +109,8 @@ check "one certificate has all three names" [ "$(names a.test)" = "a.test b.test
 check "http goes to https" [ "$(status http://a.test/x)" = "301 https://a.test/x" ]
 check "www goes to the main domain" [ "$(status https://www.a.test/x)" = "301 https://a.test/x" ]
 check "the extra domain goes to the main domain" [ "$(status https://b.test/x)" = "301 https://a.test/x" ]
-check "the challenge folder is served over http" [ "$(box sh -c 'mkdir -p /var/www/_letsencrypt/.well-known/acme-challenge && echo ok > /var/www/_letsencrypt/.well-known/acme-challenge/t && curl -s http://a.test/.well-known/acme-challenge/t')" = ok ]
+check "the file is the simple one, with certbot's HTTPS lines added" box sh -c 'grep -q "proxy_set_header Connection .upgrade.;" /etc/nginx/sites-available/a && grep -q "ssl_certificate /etc/letsencrypt/live/a.test/fullchain.pem; # managed by Certbot" /etc/nginx/sites-available/a'
+check "certbot can renew it through the nginx plugin" box certbot renew --dry-run --cert-name a.test -q
 check "planning it again changes nothing" [ "$(api run admin site "$SITE")" = "nothing-to-do -" ]
 
 echo "== a login on the site"
@@ -120,11 +121,30 @@ check "with it: the app" [ "$(get https://a.test/ -u 'guest:open sesame 42')" = 
 check "a wrong password: 401" [ "$(status https://a.test/ -u 'guest:nope')" = "401 " ]
 check "the password file is the Nginx worker's, 0440" [ "$(box stat -c '%a %U' /etc/nginx/panel-auth/a.test.htpasswd)" = "440 www-data" ]
 check "it holds a SHA-512 hash, not the password" box sh -c 'grep -qF "guest:\$6\$" /etc/nginx/panel-auth/a.test.htpasswd && ! grep -q sesame /etc/nginx/panel-auth/a.test.htpasswd'
-check "renewals still reach the challenge folder" [ "$(box curl -s http://a.test/.well-known/acme-challenge/t)" = ok ]
+check "renewals still get past the login" box certbot renew --dry-run --cert-name a.test -q
 check "an empty password keeps the login as it is" [ "$(api run admin site "$(echo "$LOCKED" | sed 's/open sesame 42//')")" = "nothing-to-do -" ]
 applied admin site "$SITE" >/dev/null
 check "taking the login off opens it again" [ "$(get https://a.test/)" = "<h1>shop</h1>" ]
 check "and deletes the password file" box test ! -e /etc/nginx/panel-auth/a.test.htpasswd
+
+echo "== a site whose configuration was edited before applying"
+# What the editor holds after the admin adds a line: no HTTPS, certbot adds it.
+EDITED=$("${PYTHON:-python3}" -c 'import json; print(json.dumps({"domain":"c.test","https":True,"www":False,"port":3000,"custom_config":"server {\n    listen 80;\n    server_name c.test;\n\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n        add_header X-Edited yes always;\n    }\n}"}))')
+applied admin site "$EDITED" >/dev/null
+check "https://c.test serves the app" [ "$(get https://c.test/)" = "<h1>shop</h1>" ]
+check "with the added line" box sh -c 'curl -sI https://c.test/ | grep -qi "^x-edited: yes"'
+check "and http goes to https" [ "$(status http://c.test/x)" = "301 https://c.test/x" ]
+check "the same text again changes nothing" [ "$(api run admin site "$EDITED")" = "nothing-to-do -" ]
+applied admin site-remove '{"domain":"c.test","delete_cert":true}' >/dev/null
+
+echo "== the panel on a domain"
+applied admin panel-domain '{"domain":"panel.test"}' >/dev/null
+check "https://panel.test/p-test/ answers" [ "$(status https://panel.test/p-test/api/v1/liveness | cut -c1-3)" = 200 ]
+check "http only redirects, the panel isn't served over it" [ "$(status http://panel.test/p-test/api/v1/liveness)" = "301 https://panel.test/p-test/api/v1/liveness" ]
+check "other paths are 404" [ "$(status https://panel.test/ | cut -c1-3)" = 404 ]
+check "certbot never edited the panel's file" box sh -c '! grep -q "managed by Certbot" /etc/nginx/sites-available/panel'
+check "planning it again changes nothing" [ "$(api run admin panel-domain '{"domain":"panel.test"}')" = "nothing-to-do -" ]
+applied admin site-remove '{"domain":"panel.test","delete_cert":true}' >/dev/null
 
 echo "== renew now"
 BEFORE=$(serial a.test)

@@ -64,32 +64,34 @@ func TestNewHTTPSSiteGetsItsCertificateBeforeServingHTTPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []StepKind{StepFileWrite, StepDirEnsure, StepFileWrite, StepFileSymlink, StepNginxTest, StepNginxReload,
-		StepCertbotCert, StepFileWrite, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	// The certificate first (certbot's nginx plugin answers the challenge
+	// itself), then the simple vhost and its link, then certbot adds HTTPS
+	// to it, and only then the panel's own nginx -t and reload.
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepFileSymlink, StepCertbotInstall, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
 	if got := kinds(p); !slices.Equal(got, want) {
 		t.Fatalf("kinds\n got %v\nwant %v", got, want)
 	}
-	first, final := p.Changes[2], p.Changes[7]
-	if first.Path != siteConf || strings.Contains(first.Content, "listen 443") || !strings.Contains(first.Content, "acme-challenge") {
-		t.Fatalf("first vhost must be HTTP only with the challenge:\n%s", first.Content)
+	vhost := p.Changes[1]
+	if vhost.Path != siteConf || strings.Contains(vhost.Content, "listen 443") || strings.Contains(vhost.Content, "acme-challenge") {
+		t.Fatalf("the vhost is the simple one, HTTPS left to certbot:\n%s", vhost.Content)
 	}
-	if final.Path != siteConf || !strings.Contains(final.Content, "listen 443 ssl") || final.Previous == nil || *final.Previous != first.Content {
-		t.Fatalf("final vhost must be HTTPS, diffed against the first:\n%s", final.Content)
+	if !strings.Contains(vhost.Content, "proxy_pass http://127.0.0.1:3000;") || !strings.Contains(vhost.Content, "proxy_set_header Connection 'upgrade';") {
+		t.Fatalf("proxy:\n%s", vhost.Content)
 	}
-	if !strings.Contains(final.Content, "proxy_pass http://127.0.0.1:3000;") || !strings.Contains(final.Content, "$panel_connection_upgrade") {
-		t.Fatalf("proxy:\n%s", final.Content)
-	}
-	if c := p.Changes[6]; c.Path != acmeWebroot || c.Staging || c.Expand || !slices.Equal(c.Domains, []string{"app.example.com"}) {
+	if c := p.Changes[0]; c.Path != "" || c.Staging || c.Expand || !slices.Equal(c.Domains, []string{"app.example.com"}) {
 		t.Fatalf("cert %+v", c)
 	}
-	if c := p.Changes[11]; c.URL != "https://app.example.com/" || c.ConnectTo != "127.0.0.1" || c.Expect != 0 || c.Insecure {
+	if c := p.Changes[3]; c.Path != siteConf || c.Domain != "app.example.com" {
+		t.Fatalf("install %+v", c)
+	}
+	if c := p.Changes[7]; c.URL != "https://app.example.com/" || c.ConnectTo != "127.0.0.1" || c.Expect != 0 || c.Insecure {
 		t.Fatalf("check %+v", c)
 	}
-	if p.Changes[8].Path != renewHook || !strings.HasPrefix(p.Changes[8].Content, "#!/bin/sh\n") {
-		t.Fatalf("renew hook %+v", p.Changes[8])
+	if p.Changes[4].Path != renewHook || !strings.HasPrefix(p.Changes[4].Content, "#!/bin/sh\n") {
+		t.Fatalf("renew hook %+v", p.Changes[4])
 	}
-	meta, ok := ParseSiteMeta(final.Content)
-	if !ok || meta.Domain != "app.example.com" || meta.Port != 3000 || !meta.HTTPS || !meta.Enabled {
+	meta, ok := ParseSiteMeta(vhost.Content)
+	if !ok || meta.Domain != "app.example.com" || meta.Port != 3000 || !meta.HTTPS || !meta.Enabled || meta.Source == "" {
 		t.Fatalf("meta %+v %v", meta, ok)
 	}
 }
@@ -129,7 +131,7 @@ func TestSiteGuards(t *testing.T) {
 		t.Fatalf("foreign file: %v", err)
 	}
 	// Another name for the file plans the site beside it.
-	if p, err := plan(t, "site", siteInputs(map[string]any{"file_name": "app2"}), m); err != nil || p.Changes[2].Path != sitesAvailable+"app2" {
+	if p, err := plan(t, "site", siteInputs(map[string]any{"file_name": "app2"}), m); err != nil || p.Changes[1].Path != sitesAvailable+"app2" {
 		t.Fatalf("other name: %v", err)
 	}
 	// The same short name as another domain's site is refused.
@@ -164,28 +166,30 @@ func TestAppliedSiteIsDoneAndWWWExpandsTheLiveCertificate(t *testing.T) {
 	}
 	m.modes = map[string]fs.FileMode{renewHook: 0o755}
 	m.links[siteLink] = siteConf
-	m.dir[acmeWebroot] = DirInfo{Exists: true}
 	m.files[siteCert] = testCert(t, "app.example.com")
+	// What certbot.install leaves in the file.
+	m.files[siteConf] += "server {\n    listen 443 ssl; # managed by Certbot\n    ssl_certificate /etc/letsencrypt/live/app.example.com/fullchain.pem; # managed by Certbot\n}\n"
 
 	again, err := plan(t, "site", siteInputs(nil), m)
 	if err != nil || again.State() != StateDone {
 		t.Fatalf("re-plan: %v %v %v", kinds(again), again.State(), err)
 	}
 
-	// Ticking www: HTTPS stays up (no HTTP-only step); certbot expands.
+	// Ticking www: certbot expands the certificate while the live file is
+	// still on disk, then the new file gets HTTPS from certbot.
 	www, err := plan(t, "site", siteInputs(map[string]any{"www": true}), m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []StepKind{StepFileWrite, StepNginxTest, StepNginxReload, StepCertbotCert, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepCertbotInstall, StepNginxTest, StepNginxReload, StepHTTPCheck}
 	if got := kinds(www); !slices.Equal(got, want) {
 		t.Fatalf("www kinds %v", got)
 	}
-	if c := www.Changes[3]; !c.Expand || !slices.Equal(c.Domains, []string{"app.example.com", "www.app.example.com"}) {
+	if c := www.Changes[0]; !c.Expand || !slices.Equal(c.Domains, []string{"app.example.com", "www.app.example.com"}) {
 		t.Fatalf("expand %+v", c)
 	}
-	if !strings.Contains(www.Changes[0].Content, "server_name www.app.example.com;") {
-		t.Fatalf("www block:\n%s", www.Changes[0].Content)
+	if !strings.Contains(www.Changes[1].Content, "server_name app.example.com www.app.example.com;") {
+		t.Fatalf("www names:\n%s", www.Changes[1].Content)
 	}
 
 	// Turning it off removes the link only.
