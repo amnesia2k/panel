@@ -42,6 +42,9 @@ var (
 	ErrNotEmpty    = errors.New("the folder isn't empty")
 	ErrRoot        = errors.New("the panel never writes as root")
 	ErrDenied      = errors.New("the owner may not change that")
+	// ErrReadOnly means the file system (or the helper's sandbox: /usr
+	// and /boot are read-only to it) doesn't take writes.
+	ErrReadOnly = errors.New("read-only file system")
 )
 
 // maxPathLen is Linux's PATH_MAX.
@@ -64,6 +67,26 @@ func ValidRelPath(p string) bool {
 		}
 	}
 	return true
+}
+
+// ValidAbsPath accepts a clean absolute path: "/", "/etc/nginx". Relative
+// paths, "..", trailing and doubled slashes are refused rather than cleaned,
+// so what is opened is exactly what was asked for (the page resolves "~",
+// ".." and relative paths before asking).
+func ValidAbsPath(p string) bool {
+	if p == "/" {
+		return true
+	}
+	return len(p) <= maxPathLen && path.IsAbs(p) && path.Clean(p) == p && !containsNUL(p)
+}
+
+func containsNUL(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // SortEntries puts folders first, then names in a case-blind order, the

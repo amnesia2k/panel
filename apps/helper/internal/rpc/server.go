@@ -21,8 +21,10 @@ import (
 
 const (
 	// MaxMessageBytes caps a single request line. Larger requests are refused
-	// and the connection is closed.
-	MaxMessageBytes = 1 << 20
+	// and the connection is closed. 4 MiB because the file explorer sends
+	// 1 MiB upload chunks and 1 MB files to save, which base64 or JSON
+	// escaping grow past 1 MiB.
+	MaxMessageBytes = 4 << 20
 	// DefaultCallTimeout bounds each handler call.
 	DefaultCallTimeout = 30 * time.Second
 	// ReauthWindow is how recently the caller must have typed their password

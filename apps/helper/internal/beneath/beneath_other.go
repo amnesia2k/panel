@@ -24,6 +24,7 @@ func (*Root) ReadTail(string, int64) ([]byte, int64, error) { return nil, 0, Err
 // Cred is the account a change is made as.
 type Cred struct {
 	UID, GID uint32
+	Groups   []uint32
 }
 
 // Owner always fails off Linux.
