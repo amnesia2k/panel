@@ -542,7 +542,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Activity tab: running queries with their age, end one (confirmed, re-auth, recorded in the audit log as `databases.queryEnd`); slow queries from `pg_stat_statements` if installed, or `performance_schema`; refreshes every 5 s
 - [ ] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
 - [x] Users tab: users and roles listed, read-only; creating a user or changing grants links to the `<engine>-database` recipes
-- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection (engines with health support; Redis, Valkey, MongoDB and Memcached join with theirs) (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
+- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection, and ClickHouse, Elasticsearch, OpenSearch, CouchDB and InfluxDB (engines with an Overview; Redis, Valkey, MongoDB and Memcached join with theirs) (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
 - [x] Recipe `database-container`, for any engine and version from an official image:
   - the image is pinned by digest
   - a named volume
@@ -555,11 +555,13 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] PostgreSQL recipe: choose a major version (14–18) from PostgreSQL's apt repository (PGDG), key built in; the distribution's package stays the default
 
 ### 7.5 More engines (v0.12.0)
-- [ ] HTTP adapters through `fetch` (no dependency):
-  - ClickHouse (relational, read-mostly)
-  - Elasticsearch and OpenSearch (search model: indices, mapping, query DSL, document edits)
-  - CouchDB (document model, Mango queries)
-  - InfluxDB (time-series model: buckets, measurements, Flux/InfluxQL/SQL, a chart, writing a point)
+- [x] HTTP adapters with no dependency (on `node:http`/`node:https`, not `fetch`: see PLAN.md 5.9 decisions):
+  - ClickHouse (relational, read-mostly): `readonly=1`, cancel by `query_id` with `KILL QUERY`, Explain, Overview, Activity and Users
+  - Elasticsearch and OpenSearch (search model: indices with health, documents and size, mapping, query DSL, view/edit/delete a document checked by `seq_no`)
+  - CouchDB (document model on the document screens: databases, docs, Mango `_find`, edits carrying `_rev`)
+  - InfluxDB 2 (time-series model: buckets, measurements, Flux and InfluxQL, a chart of a result, writing points with line protocol, deleting a time range)
+  - Each: http(s):// connection strings, the network guard, TLS, errors in the database-error shape, timeouts, Overview, the "database unreachable" alert, "Connect" from a database found on this server
+  - Not yet: InfluxDB 3's SQL; not yet tried against a real server outside CI
 - [ ] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
 - [ ] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
   - `cassandra-driver`: Cassandra/ScyllaDB
@@ -576,7 +578,7 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run in the `database-engines` CI job; SQLite (through the helper) and the 7.5 engines don't yet
+  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8, Memcached 1.6, ClickHouse 25.8, Elasticsearch 8, CouchDB 3 and InfluxDB 2 run in the `database-engines` CI job (the HTTP engines in `http-engines.integration.spec.ts`, as case blocks ready for the shared contract suite); SQLite (through the helper), OpenSearch and the driver-pack engines don't yet
 - [ ] No saved password in any response, log line, error, audit entry or query history
   - In progress: tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), and literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`). Still missing: a test over log lines
 - [x] The network guard refuses metadata, private and rebinding addresses

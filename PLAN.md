@@ -360,11 +360,11 @@ People who set up a database through the panel still need a desktop client and a
 | Engine | Data model | Adapter | Install |
 |---|---|---|---|
 | Memcached | Key-value (no listing of keys by design; `lru_crawler metadump` where enabled) | Small text-protocol client in the API (no dependency) | Distribution package |
-| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | ClickHouse's apt repository |
-| Elasticsearch | Search | REST through `fetch` | Elastic's apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason |
-| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | OpenSearch's apt repository, with the same RAM check |
-| CouchDB | Document | REST through `fetch` | CouchDB's apt repository |
-| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | InfluxData's apt repository |
+| ClickHouse | Relational, read-mostly | HTTP interface over the API's own HTTP client (no dependency) | ClickHouse's apt repository (not built yet; the container route has it) |
+| Elasticsearch | Search | REST over the same client | Elastic's apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason (not built yet) |
+| OpenSearch | Search | REST (same adapter, OpenSearch flavour) | OpenSearch's apt repository, with the same RAM check (not built yet) |
+| CouchDB | Document | REST over the same client | CouchDB's apt repository (not built yet; the container route has it) |
+| InfluxDB | Time series | REST over the same client (v2 Flux and InfluxQL; v3 SQL not yet) | InfluxData's apt repository (not built yet; the container route has InfluxDB 2) |
 | Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy) |
 | Neo4j | Graph | `neo4j-driver` (driver pack) | Neo4j's apt repository, or the container route |
 | Microsoft SQL Server | Relational | `tedious` (driver pack) | Container route; Microsoft's repository on Ubuntu amd64 only |
@@ -427,7 +427,7 @@ web: features/databases ── REST /databases/... ──> api: app/databases
 | One `DatabaseEngine` interface; adapters are registered by id and declare a model and capabilities | Adding an engine is one folder in `engines/` plus a registry line. Screens and the guard never branch on engine names. Capabilities include `schemas`, `transactions`, `explain`, `cancel`, `listKeys`, `users`, `dump` and `ttl` |
 | Pure-JavaScript drivers only. The four everyday ones (`pg`, `mysql2`, `ioredis`, `mongodb` without its optional native add-ons) are in the release; the heavy, rarely used ones (`tedious`, `oracledb` thin, `cassandra-driver`, `neo4j-driver`) are **driver packs** | Nothing may compile or download a native module on a user's server. A CI check fails the release if any `.node` file or `binding.gyp` is in it. The packs keep the base release near its 150 MB disk budget (2.4): `tedious` alone pulls in Azure's identity libraries |
 | Driver packs are signed tarballs attached to the same GitHub release and checked with the release key before use | Fetched only when someone first connects to that engine, with the same signature check as updates (Phase 6). A server that never uses SQL Server never stores its driver |
-| HTTP-speaking engines (ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB) use `fetch`, no client library | Zero added dependencies and one code path for timeouts, TLS and the network guard |
+| HTTP-speaking engines (ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB) use one small client on `node:http`/`node:https` (`engines/http-transport.ts`), no client library | Zero added dependencies and one code path for timeouts, TLS and the network guard. Not global `fetch`: it can't dial the guard's checked IP while checking TLS against the host name without undici's own `Agent`, which Node doesn't expose |
 | Pools open on first use, close after 5 idle minutes, at most 3 connections per saved connection and 30 in total | The API stays inside its 150 MB budget and `MemoryMax=300M` with several databases open. Measured in the first PR and written into 2.4 |
 | Drivers are loaded with a lazy `require` inside the adapter | An idle panel pays no memory for drivers nobody uses |
 | Results are paged on the server (keyset paging where there's a primary key or `_id`, `LIMIT`/`OFFSET` otherwise) and sent with `Cache-Control: no-store` | No page ever pulls a whole table, and row data never lands in the browser's cache |

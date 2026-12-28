@@ -230,13 +230,33 @@ Shared data rules:
 > `engines/health.ts`), served by `database-health.service.ts`. Overview is
 > for viewers; activity and users for admins; ending a query needs a fresh
 > password whatever the connection's mode, because it stops someone else's
-> work, and is recorded in the audit log (`databases.queryEnd`). Health
-> methods are relational-only for now; other models report no health tabs.
-> Every statement runs read-only with a 10 s limit. The alert checker
+> work, and is recorded in the audit log (`databases.queryEnd`). `overview`
+> sits on `EngineBase`, so any model may offer it (the HTTP engines do);
+> activity and users are still relational-only. Every statement runs
+> read-only with a 10 s limit. The alert checker
 > reaches the databases through the `DATABASE_PROBE` token
 > (`alerts/providers/database-probe.interface.ts`), which the databases
 > module fills with `SavedDatabaseProbe`, so alerts depend on an interface,
 > not on the module's internals.
+>
+> The HTTP engines (7.5) need no driver: `engines/http-transport.ts` is a
+> small pooled client on `node:http`/`node:https`, not global `fetch`,
+> because `fetch` can't dial the network guard's checked IP while checking
+> TLS against the host name without undici's own `Agent`. It dials the IP
+> with the name as `servername` and `Host`, caps a response at 32 MiB,
+> streams line by line, and maps statuses into `DatabaseError`. ClickHouse
+> is relational (HTTP interface, `JSONCompactEachRowWithNamesAndTypes`,
+> `readonly=1` on read-only queries, cancel by `query_id` and `KILL QUERY`).
+> Elasticsearch and OpenSearch are a `search` model (`SearchEngine`) and
+> InfluxDB 2 a `time-series` model (`TimeSeriesEngine`), each with its own
+> service, controller and change type; CouchDB is a `DocumentEngine`, so it
+> reuses the document screens with Mango `_find`. Read-only there has no
+> server switch, so it is the shape of the request: search sends only
+> URLs the API builds (`_search`, `_count`, `_mapping`), CouchDB only
+> `_find`, and InfluxDB checks Flux against a list of reading packages and
+> refuses `to()`, and InfluxQL to `SELECT`/`SHOW`/`EXPLAIN`. Edits carry the
+> engine's own concurrency check (`if_seq_no`/`if_primary_term`, `_rev`),
+> so a document changed since it was read is refused, not overwritten.
 >
 > The helper's `database-container` recipe starts an engine from its
 > official image (pinned by digest in `recipes/database_images.go`) under
