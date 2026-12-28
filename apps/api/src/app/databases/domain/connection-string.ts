@@ -165,27 +165,27 @@ export function parseConnectionString(input: string): ParsedConnectionString {
  */
 function parseJdbcSqlServer(rest: string): ParsedConnectionString {
   const [address = '', ...pairs] = rest.split(';');
-  const options: Record<string, string> = {};
+  // A Map, not an object: the keys come from the pasted text.
+  const options = new Map<string, string>();
   for (const pair of pairs) {
     const eq = pair.indexOf('=');
     if (eq <= 0) continue;
-    options[pair.slice(0, eq).trim().toLowerCase()] = pair.slice(eq + 1).trim();
+    options.set(pair.slice(0, eq).trim().toLowerCase(), pair.slice(eq + 1).trim());
   }
+  const option = (key: string) => options.get(key) ?? '';
   // host, host:port, or host\instance (named instances use the Browser
   // service on UDP 1434, which the panel doesn't ask: give the port).
   const match = /^\[?([^\]\\:]+)\]?(?::(\d+))?/.exec(address);
   if (!match?.[1]) throw new ConnectionStringError('The connection string has no host.');
-  const encrypt = (options.encrypt ?? '').toLowerCase();
-  const trust = (options.trustservercertificate ?? '').toLowerCase() === 'true';
-  const password = options.password ?? '';
-  delete options.password;
+  const encrypt = option('encrypt').toLowerCase();
+  const trust = option('trustservercertificate').toLowerCase() === 'true';
   return {
     engine: 'mssql',
     host: match[1],
     port: match[2] ? Number(match[2]) : null,
-    database: options.databasename ?? options.database ?? '',
-    username: options.user ?? options.username ?? '',
-    password,
+    database: option('databasename') || option('database'),
+    username: option('user') || option('username'),
+    password: option('password'),
     tls:
       encrypt === 'false'
         ? 'disable'
@@ -194,6 +194,7 @@ function parseJdbcSqlServer(rest: string): ParsedConnectionString {
           : trust
             ? 'require'
             : 'verify',
-    options,
+    // Nothing else in the string is used; the password never goes in here.
+    options: {},
   };
 }

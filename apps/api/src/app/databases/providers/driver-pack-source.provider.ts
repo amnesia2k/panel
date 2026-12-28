@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PANEL_CONFIG } from '../../../config/panel-config.module';
 import type { PanelConfig } from '../../../config/panel-config.validation';
@@ -95,14 +95,14 @@ export class DirectoryDriverPackSource implements DriverPackSource {
 
   async fetch(_version: string, file: string, maxBytes: number): Promise<Buffer> {
     checkName(file);
-    const path = join(this.dir, file);
-    let size: number;
+    let data: Buffer;
     try {
-      size = (await stat(path)).size;
+      // Read, then check the size of what was read: no stat-then-read race.
+      data = await readFile(join(this.dir, file));
     } catch {
       throw new DriverPackError('unavailable', `No ${file} in ${this.dir}.`);
     }
-    if (size > maxBytes) throw tooLarge(file);
-    return readFile(path);
+    if (data.length > maxBytes) throw tooLarge(file);
+    return data;
   }
 }

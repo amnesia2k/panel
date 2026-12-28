@@ -37,9 +37,10 @@ interface CqlRow {
   [column: string]: unknown;
 }
 interface CqlResult {
-  rows: CqlRow[];
+  // DDL and writes come back with no rows and no page state at all.
+  rows?: CqlRow[];
   columns: Array<{ name: string }> | null;
-  pageState: string | null;
+  pageState?: string | null;
 }
 interface CqlClient {
   connect(): Promise<void>;
@@ -183,7 +184,7 @@ export class CassandraEngine implements DatabaseEngine<Pooled> {
       prepare: params.length > 0,
       readTimeout: HEALTH_TIMEOUT_MS,
     });
-    return result.rows;
+    return result.rows ?? [];
   }
 
   async version(pooled: Pooled): Promise<string> {
@@ -405,15 +406,15 @@ export class CassandraEngine implements DatabaseEngine<Pooled> {
     });
     const columns = info.columns.map((c) => c.name);
     const collector = new CellCollector();
-    for (const row of result.rows) collector.add(columns.map((c) => plainValue(row[c])));
+    for (const row of result.rows ?? []) collector.add(columns.map((c) => plainValue(row[c])));
     return {
       columns,
       rows: collector.rows,
       truncated: collector.truncated,
-      hasMore: result.pageState !== null,
+      hasMore: Boolean(result.pageState),
       rowsAffected: null,
       command: 'SELECT',
-      nextCursor: encodePageState(result.pageState),
+      nextCursor: encodePageState(result.pageState ?? null),
     };
   }
 
@@ -447,7 +448,7 @@ export class CassandraEngine implements DatabaseEngine<Pooled> {
         request.onColumns?.(columns);
         first = false;
       }
-      const values = result.rows.map((row) => columns.map((c) => plainValue(row[c])));
+      const values = (result.rows ?? []).map((row) => columns.map((c) => plainValue(row[c])));
       if (request.onRow) {
         let stop = false;
         for (const row of values) {
@@ -461,7 +462,7 @@ export class CassandraEngine implements DatabaseEngine<Pooled> {
         continue;
       }
       for (const row of values.slice(0, request.maxRows)) collector.add(row);
-      hasMore = result.pageState !== null || values.length > request.maxRows;
+      hasMore = Boolean(result.pageState) || values.length > request.maxRows;
       break;
     }
     return {

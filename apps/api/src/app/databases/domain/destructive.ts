@@ -274,5 +274,19 @@ export function classifyCypher(query: string): Classification {
 
 /** The query with its string literals blanked, so a { inside a string isn't a property map. */
 function stripCypherStrings(query: string): string {
-  return query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  // One pass, not a regular expression: an unclosed quote followed by many
+  // backslashes made the regex retry from every position (quadratic time).
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < query.length; i += 1) {
+    const ch = query[i] ?? '';
+    if (quote === '') {
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        out += "''";
+      } else out += ch;
+    } else if (ch === '\\') i += 1;
+    else if (ch === quote) quote = '';
+  }
+  return out;
 }
