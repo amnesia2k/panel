@@ -54,6 +54,9 @@ const (
 	MethodFirewallRules          = "firewall.rules"
 	MethodFirewallRuleAdd        = "firewall.ruleAdd"
 	MethodFirewallRuleDelete     = "firewall.ruleDelete"
+	MethodSshKeys                = "ssh.keys"
+	MethodSshAccess              = "ssh.access"
+	MethodSshKeyLoginCheck       = "ssh.keyLoginCheck"
 	MethodToolsList              = "tools.list"
 	MethodToolsConfigGet         = "tools.configGet"
 	MethodToolsConfigSet         = "tools.configSet"
@@ -158,6 +161,9 @@ var Methods = map[string]MethodMeta{
 	MethodFirewallRules:          {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodFirewallRuleAdd:        {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodFirewallRuleDelete:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodSshKeys:                {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodSshAccess:              {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodSshKeyLoginCheck:       {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodToolsList:              {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodToolsConfigGet:         {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodToolsConfigSet:         {Role: RoleAdmin, Destructive: true, Setup: false},

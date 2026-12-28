@@ -351,6 +351,27 @@
       "destructive": true,
       "setup": false
     },
+    "ssh.keys": {
+      "params": "SshKeysParams",
+      "result": "SshKeysResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "ssh.access": {
+      "params": "SshAccessParams",
+      "result": "SshAccessResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "ssh.keyLoginCheck": {
+      "params": "SshKeyLoginCheckParams",
+      "result": "SshKeyLoginCheckResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
     "tools.list": {
       "params": "ToolsListParams",
       "result": "ToolsListResult",

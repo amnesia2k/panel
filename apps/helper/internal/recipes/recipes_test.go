@@ -51,31 +51,33 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	}
 	// Inputs for the recipes that have no defaults for everything.
 	given := map[string]map[string]any{
-		"admin-user":        {"username": "alice", "password": "correct horse battery"},
-		"hostname":          {"hostname": "web-1"},
-		"docker-access":     {"username": "alice"},
-		"node":              {"user": "alice"},
-		"pm2":               {"user": "alice"},
-		"ssh-port":          {"port": float64(2222)},
-		"postgres-database": {"database": "shop", "user": "shop", "password": "correct horse battery"},
-		"mariadb-database":  {"database": "shop", "user": "shop", "password": "correct horse battery"},
-		"site":              {"domain": "app.example.com", "https": false},
-		"site-remove":       {"domain": "app.example.com"},
-		"tool":              {"tool": "htop"},
-		"tool-remove":       {"tool": "htop"},
-		"git-config":        {"user": "alice", "name": "Alice", "email": "alice@example.com"},
-		"tmux-config":       {"user": "alice"},
-		"vim-config":        {"user": "alice"},
-		"neovim-release":    {},
-		"nvim-config":       {"user": "alice"},
-		"user-shell":        {"user": "alice"},
-		"default-editor":    {"user": "alice"},
-		"user-rename":       {"user": "alice", "name": "ada"},
-		"zsh-setup":         {"user": "alice"},
-		"terminal-profile":  {"user": "alice", "aliases": "ll=ls -alF"},
-		"mongodb":           {"admin_user": "admin", "admin_password": "correct horse battery"},
-		"mongodb-database":  {"database": "shop", "user": "shop", "password": "correct horse battery", "admin_password": "another horse battery"},
-		"redis-user":        {"user": "shop", "password": "correct horse battery"},
+		"admin-user":         {"username": "alice", "password": "correct horse battery"},
+		"hostname":           {"hostname": "web-1"},
+		"docker-access":      {"username": "alice"},
+		"node":               {"user": "alice"},
+		"pm2":                {"user": "alice"},
+		"ssh-port":           {"port": float64(2222)},
+		"postgres-database":  {"database": "shop", "user": "shop", "password": "correct horse battery"},
+		"mariadb-database":   {"database": "shop", "user": "shop", "password": "correct horse battery"},
+		"site":               {"domain": "app.example.com", "https": false},
+		"site-remove":        {"domain": "app.example.com"},
+		"tool":               {"tool": "htop"},
+		"tool-remove":        {"tool": "htop"},
+		"git-config":         {"user": "alice", "name": "Alice", "email": "alice@example.com"},
+		"tmux-config":        {"user": "alice"},
+		"vim-config":         {"user": "alice"},
+		"neovim-release":     {},
+		"nvim-config":        {"user": "alice"},
+		"user-shell":         {"user": "alice"},
+		"default-editor":     {"user": "alice"},
+		"user-rename":        {"user": "alice", "name": "ada"},
+		"zsh-setup":          {"user": "alice"},
+		"terminal-profile":   {"user": "alice", "aliases": "ll=ls -alF"},
+		"mongodb":            {"admin_user": "admin", "admin_password": "correct horse battery"},
+		"mongodb-database":   {"database": "shop", "user": "shop", "password": "correct horse battery", "admin_password": "another horse battery"},
+		"redis-user":         {"user": "shop", "password": "correct horse battery"},
+		"ssh-key-add":        {"username": "alice", "key": laptopKey},
+		"ssh-password-login": {"username": "alice", "mode": "allowed"},
 	}
 	m := emptyMachine()
 	// The database recipes need their server; pm2 needs Node.
@@ -89,14 +91,15 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	for _, r := range c.All() {
 		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" || r.ID == "htop-config" || r.ID == "panel-domain" ||
 			r.ID == "mongodb" || r.ID == "mysql" || r.ID == "mysql-database" || r.ID == "valkey" ||
-			r.ID == "database-container" || r.ID == "database-container-remove" {
+			r.ID == "database-container" || r.ID == "database-container-remove" || r.ID == "ssh-key-remove" {
 			// They need an app or a site first (app_test.go, site_test.go),
 			// a repository to read (terminal_test.go), an htoprc htop wrote
 			// (htop_test.go), or a domain pointing here (panel_domain_test.go).
 			// MongoDB, MySQL and Valkey are planned per distribution in
 			// database_engines_test.go (this machine is Debian 12, with
 			// MariaDB, which MySQL can't sit next to). The database
-			// containers need Docker (database_container_test.go).
+			// containers need Docker (database_container_test.go). Removing
+			// a key needs one to remove (ssh_access_test.go).
 			continue
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})
