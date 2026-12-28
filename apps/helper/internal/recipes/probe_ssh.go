@@ -31,7 +31,8 @@ func (p SystemProber) SSHEffective(ctx context.Context, user string) (SSHSetting
 	if _, err := os.Stat(p.Root + sshdBin); errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNoSSHD
 	}
-	if err := os.MkdirAll(p.Root+sshdRunDir, 0o755); err != nil { // #nosec G301 -- sshd's own runtime folder, 0755 as ssh.service makes it.
+	// #nosec G301 -- sshd's own runtime folder, 0755 as ssh.service makes it.
+	if err := os.MkdirAll(p.Root+sshdRunDir, 0o755); err != nil {
 		return nil, err
 	}
 	args := []string{"-T"}

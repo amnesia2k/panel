@@ -607,7 +607,7 @@ func (pl *planner) passwordsOffWarning() error {
 }
 
 // sshPasswordsFile is ssh-hardening's server-wide switch.
-const sshPasswordsFile = "/etc/ssh/sshd_config.d/10-panel-passwords.conf"
+const sshPasswordsFile = "/etc/ssh/sshd_config.d/10-panel-passwords.conf" // #nosec G101 -- a file path, not a credential
 
 // applySSHAccess applies the kinds stepSSHAccess plans.
 func (a *Applier) applySSHAccess(ctx context.Context, c Change, out io.Writer) (Undo, bool, error) {
