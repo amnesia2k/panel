@@ -16,4 +16,8 @@ export const databasesKeys = {
   docCollection: (id: string, database: string, collection: string) =>
     [...databasesKeys.connection(id), "doc-collection", database, collection] as const,
   docFind: (id: string, request: unknown) => [...databasesKeys.connection(id), "doc-find", request] as const,
+  driverPacks: () => [...databasesKeys.all, "driver-packs"] as const,
+  graphSchema: (id: string, database: string) => [...databasesKeys.connection(id), "graph-schema", database] as const,
+  graphItems: (id: string, request: unknown) => [...databasesKeys.connection(id), "graph-items", request] as const,
+  neighbours: (id: string, database: string, nodeId: string) => [...databasesKeys.connection(id), "neighbours", database, nodeId] as const,
 };

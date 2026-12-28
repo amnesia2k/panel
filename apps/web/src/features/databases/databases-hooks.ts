@@ -10,6 +10,11 @@ import {
   getDatabasesOverview,
   getDocCollection,
   getDocTree,
+  getDriverPacks,
+  getGraphItems,
+  getGraphSchema,
+  getNeighbours,
+  installDriverPack,
   getHistory,
   getKvDatabases,
   getKvValue,
@@ -22,10 +27,11 @@ import {
   scanKeys,
   updateConnection,
   type DocFindRequest,
+  type GraphItemsRequest,
   type KvScanRequest,
   type RowsRequest,
 } from "./databases-api";
-import type { ConnectionInput } from "./databases-contracts";
+import type { ConnectionInput, DriverPackName } from "./databases-contracts";
 import { databasesKeys } from "./databases-keys";
 
 /** The catalog changes when someone adds a table, rarely while a page is open. */
@@ -219,5 +225,49 @@ export function useDocuments(id: string, request: DocFindRequest | undefined, ti
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+  });
+}
+
+/** Which driver packs are installed. Changes only when an admin installs one. */
+export function useDriverPacks(enabled = true) {
+  return useQuery({
+    queryKey: databasesKeys.driverPacks(),
+    queryFn: ({ signal }) => getDriverPacks(signal),
+    staleTime: CATALOG_STALE_MS,
+    enabled,
+  });
+}
+
+export function useInstallDriverPack() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: DriverPackName) => installDriverPack(name),
+    // Every screen that failed for want of the driver tries again.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: databasesKeys.all }),
+  });
+}
+
+export function useGraphSchema(id: string, database: string) {
+  return useQuery({
+    queryKey: databasesKeys.graphSchema(id, database),
+    queryFn: ({ signal }) => getGraphSchema(id, database, signal),
+    staleTime: CATALOG_STALE_MS,
+  });
+}
+
+export function useGraphItems(id: string, request: GraphItemsRequest | undefined, timeoutMs: number) {
+  return useQuery({
+    queryKey: databasesKeys.graphItems(id, request),
+    queryFn: ({ signal }) => getGraphItems(id, request ?? { database: "", kind: "nodes", name: "", skip: 0 }, timeoutMs, signal),
+    enabled: request !== undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useNeighbours(id: string, database: string, nodeId: string | undefined, timeoutMs: number) {
+  return useQuery({
+    queryKey: databasesKeys.neighbours(id, database, nodeId ?? ""),
+    queryFn: ({ signal }) => getNeighbours(id, database, nodeId ?? "", timeoutMs, signal),
+    enabled: nodeId !== undefined,
   });
 }
