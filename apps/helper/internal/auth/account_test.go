@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"panel/helper/internal/protocol"
 	"panel/helper/internal/rpc"
@@ -180,5 +181,62 @@ func TestTotpResetByAdminLogsOutTheAccount(t *testing.T) {
 	}
 	if _, ok := f.svc.Tickets.Get(bob.Ticket); ok {
 		t.Fatal("bob's sessions end on a reset")
+	}
+}
+
+// The browser terminal asks for the two-step code again once the last one
+// is more than 5 minutes old, and one code covers several tabs.
+func TestRequireSecondStepForTheTerminal(t *testing.T) {
+	f := newFixture(t, true)
+	withAccounts(t, f)
+	ctx := context.Background()
+	me := loginAs(t, f, "bob", "b-pass")
+	if err := f.svc.RequireSecondStep(me.Ticket, "bob", nil, "203.0.113.1"); err != nil {
+		t.Fatalf("no two-step login, nothing to ask: %v", err)
+	}
+	start, _ := f.svc.totpEnrollStart(ctx, me, rpc.NoParams{})
+	enrol, _ := totp.Code(start.Secret, totp.Step(f.clock.now()))
+	if _, err := f.svc.totpEnrollConfirm(ctx, me, protocol.TotpEnrollConfirmParams{Code: enrol}); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.advance(totp.Period)
+	p := params("bob", "b-pass")
+	c, _ := totp.Code(start.Secret, totp.Step(f.clock.now()))
+	p.TotpCode = &c
+	res, err := f.svc.login(ctx, rpc.Caller{}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RequireSecondStep(res.Ticket, "bob", nil, ""); err != nil {
+		t.Fatalf("the login's own code counts for 5 minutes: %v", err)
+	}
+	f.clock.advance(SecondStepWindow + time.Second)
+	if err := f.svc.RequireSecondStep(res.Ticket, "bob", nil, ""); code(t, err) != protocol.RpcErrorCodeTotpRequired {
+		t.Fatalf("an old code doesn't: %v", err)
+	}
+	if err := f.svc.RequireSecondStep(res.Ticket, "bob", &c, ""); code(t, err) != protocol.RpcErrorCodeTotpRequired {
+		t.Fatal("a used code is refused")
+	}
+	fresh, _ := totp.Code(start.Secret, totp.Step(f.clock.now()))
+	if err := f.svc.RequireSecondStep(res.Ticket, "bob", &fresh, ""); err != nil {
+		t.Fatalf("a fresh code: %v", err)
+	}
+	if err := f.svc.RequireSecondStep(res.Ticket, "bob", nil, ""); err != nil {
+		t.Fatalf("a second tab needs none: %v", err)
+	}
+}
+
+func TestRevokeTellsTheTerminal(t *testing.T) {
+	f := newFixture(t, true)
+	calls := 0
+	f.svc.Tickets.OnRevoke = func() { calls++ }
+	me := loginAs(t, f, "bob", "b-pass")
+	f.svc.Tickets.Revoke(me.Ticket)
+	f.svc.Tickets.RevokeUser("alice", "")
+	if calls != 2 {
+		t.Fatalf("OnRevoke called %d times", calls)
+	}
+	if f.svc.Tickets.Touch(me.Ticket) {
+		t.Fatal("a revoked ticket can't be touched")
 	}
 }

@@ -207,3 +207,38 @@ func (s *Service) totpReset(_ context.Context, c rpc.Caller, p protocol.TotpRese
 	}
 	return protocol.TotpDisableResult{Disabled: on}, nil
 }
+
+// SecondStepWindow is how long a two-step code counts for the browser
+// terminal: the same 5 minutes as the password (rpc.ReauthWindow).
+const SecondStepWindow = rpc.ReauthWindow
+
+func (s *Service) hasSecondStep(user string) bool {
+	if s.TOTP == nil {
+		return false
+	}
+	rec, err := s.TOTP.Get(user)
+	return err == nil && rec != nil
+}
+
+// RequireSecondStep asks a session for its two-step code again, for the
+// browser terminal: a stolen panel session must not quietly become a
+// shell. Accounts without two-step login pass. A code given by this
+// session in the last 5 minutes (at login, or for another tab) counts, so
+// several tabs don't each need one: a code can't be used twice.
+func (s *Service) RequireSecondStep(ticket, user string, code *string, remoteIP string) error {
+	if !s.hasSecondStep(user) {
+		return nil
+	}
+	if t, ok := s.Tickets.Get(ticket); ok && !t.SecondStepAt.IsZero() && s.now().Sub(t.SecondStepAt) <= SecondStepWindow {
+		return nil
+	}
+	if s.Limiter.Blocked(user) {
+		return rpc.Errorf(protocol.RpcErrorCodeRateLimited, "Too many failed attempts. Try again later.")
+	}
+	event := audit.Event{Action: "terminal.secondStep", User: user, RemoteIP: remoteIP}
+	if err := s.checkSecondStep(protocol.AuthLoginParams{Username: user, TotpCode: code, RemoteIp: remoteIP}, event); err != nil {
+		return err
+	}
+	s.Tickets.SecondStepPassed(ticket)
+	return nil
+}

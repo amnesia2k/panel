@@ -1,0 +1,22 @@
+# PAM service for Panel's browser terminal, written by the Panel installer.
+# systemd opens this session for each terminal (PAMName=panel-terminal) after
+# the panel login checked the password, so nothing here asks for one: it is
+# the session part of a login, as /etc/pam.d/sshd and login have.
+#
+# No password is ever checked through this service.
+auth      required  pam_deny.so
+# Expired or locked accounts are refused, as for SSH.
+@include common-account
+password  required  pam_deny.so
+# Optional: a container without CAP_AUDIT_CONTROL can't set the loginuid,
+# and the terminal shouldn't break there.
+session   optional  pam_loginuid.so
+session   optional  pam_keyinit.so force revoke
+# The account's limits (/etc/security/limits.conf), as over SSH.
+session   required  pam_limits.so
+session   optional  pam_env.so readenv=1
+session   optional  pam_env.so readenv=1 envfile=/etc/default/locale
+session   required  pam_unix.so
+# A logind session: `loginctl` lists it and XDG_RUNTIME_DIR is set, which
+# `systemctl --user` needs.
+-session  optional  pam_systemd.so

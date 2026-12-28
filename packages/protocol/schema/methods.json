@@ -581,6 +581,62 @@
       "role": "admin",
       "destructive": false,
       "setup": false
+    },
+    "terminal.status": {
+      "params": "TerminalStatusParams",
+      "result": "TerminalStatusResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "terminal.settings": {
+      "params": "TerminalSettingsParams",
+      "result": "TerminalSettings",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "terminal.settingsSet": {
+      "params": "TerminalSettings",
+      "result": "TerminalSettings",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "terminal.open": {
+      "params": "TerminalOpenParams",
+      "result": "TerminalOpenResult",
+      "role": "viewer",
+      "destructive": true,
+      "setup": false
+    },
+    "terminal.attach": {
+      "params": "TerminalAttachParams",
+      "result": "TerminalAttachResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "terminal.resize": {
+      "params": "TerminalResizeParams",
+      "result": "TerminalResizeResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "terminal.close": {
+      "params": "TerminalCloseParams",
+      "result": "TerminalCloseResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "terminal.list": {
+      "params": "TerminalListParams",
+      "result": "TerminalListResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }

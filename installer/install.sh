@@ -41,6 +41,8 @@ readonly API_DATA_DIR=/var/lib/panel/api
 readonly MANIFEST="$STATE_DIR/install-manifest"
 readonly UNIT_DIR=/etc/systemd/system
 readonly PAM_FILE=/etc/pam.d/panel
+# The browser terminal's login session (limits, environment, logind).
+readonly PAM_TERMINAL_FILE=/etc/pam.d/panel-terminal
 readonly PANELCTL_LINK=/usr/local/bin/panelctl
 readonly PANEL_USER=panel
 readonly DEFAULT_PORT=8443
@@ -333,6 +335,7 @@ print_plan() {
     $ETC_DIR/tls/                 self-signed certificate (P-256)
     $STATE_DIR/                   claim token, audit log, API database
     $PAM_FILE                     login rules (reuses common-auth/common-account)
+    $PAM_TERMINAL_FILE            browser terminal sessions (limits, env, logind; off until turned on)
     $UNIT_DIR/panel-helper.service, panel-api.service
     $PANELCTL_LINK
 PLAN
@@ -608,6 +611,7 @@ write_setup_mode() {
 
 write_system_files() {
   put_file "$OPT_DIR/current/share/pam.d-panel" "$PAM_FILE" 0644 root:root
+  put_file "$OPT_DIR/current/share/pam.d-panel-terminal" "$PAM_TERMINAL_FILE" 0644 root:root
   put_file "$OPT_DIR/current/share/panel-helper.service" "$UNIT_DIR/panel-helper.service" 0644 root:root
   record unit panel-helper.service
   put_file "$OPT_DIR/current/share/panel-api.service" "$UNIT_DIR/panel-api.service" 0644 root:root
@@ -615,7 +619,7 @@ write_system_files() {
   [ -e "$PANELCTL_LINK" ] && die "$PANELCTL_LINK already exists"
   record link "$PANELCTL_LINK"
   ln -s "$OPT_DIR/current/bin/panelctl" "$PANELCTL_LINK"
-  ok "PAM service, systemd units, panelctl"
+  ok "PAM services, systemd units, panelctl"
 }
 
 start_services() {
@@ -762,6 +766,8 @@ replace_file() {
 # release ships them.
 sync_system_files() {
   replace_file "$OPT_DIR/current/share/pam.d-panel" "$PAM_FILE" 0644
+  # Releases before the browser terminal didn't have it; an upgrade adds it.
+  replace_file "$OPT_DIR/current/share/pam.d-panel-terminal" "$PAM_TERMINAL_FILE" 0644
   replace_file "$OPT_DIR/current/share/panel-helper.service" "$UNIT_DIR/panel-helper.service" 0644
   replace_file "$OPT_DIR/current/share/panel-api.service" "$UNIT_DIR/panel-api.service" 0644
   if [ ! -L "$PANELCTL_LINK" ]; then

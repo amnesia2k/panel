@@ -13,6 +13,7 @@ else to install.
   setup-api.py plan NAME RECIPE INPUTS_JSON              prints the plan JSON
   setup-api.py wait NAME JOB                             waits for a running job: "<state> <job id>"
   setup-api.py call NAME METHOD PATH [BODY_JSON]         any route: prints "<status> <data JSON>"
+  setup-api.py raw NAME METHOD PATH [BODY_JSON]          the same, never confirming the password
 
 NAME keeps one session per user (cookie, CSRF token, password for re-auth)
 in /root/setup-test-NAME.json.
@@ -184,6 +185,10 @@ def main(argv):
     elif cmd == "call":
         body = json.loads(rest[2]) if len(rest) > 2 else None
         status, payload = call(name, rest[0], rest[1], body)
+        print(status, json.dumps((payload or {}).get("data")))
+    elif cmd == "raw":
+        body = json.loads(rest[2]) if len(rest) > 2 else None
+        status, payload, _ = request(rest[0], rest[1], body, load(name))
         print(status, json.dumps((payload or {}).get("data")))
     else:
         fail(f"unknown command {cmd}")

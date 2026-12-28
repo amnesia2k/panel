@@ -130,7 +130,7 @@ COPY --from=app /src/apps/api/dist api/apps/api/dist
 COPY --from=app /src/apps/web/dist web
 COPY --from=prod-deps /src/packages/language-servers/node_modules api/packages/language-servers/node_modules
 COPY packages/language-servers/package.json packages/language-servers/eslint-server.cjs api/packages/language-servers/
-COPY installer/systemd/panel-helper.service installer/systemd/panel-api.service installer/files/pam.d-panel share/
+COPY installer/systemd/panel-helper.service installer/systemd/panel-api.service installer/files/pam.d-panel installer/files/pam.d-panel-terminal share/
 COPY LICENSE ./
 RUN set -eu; \
     echo "${VERSION}" > VERSION; echo "${TARGETARCH}" > ARCH; \

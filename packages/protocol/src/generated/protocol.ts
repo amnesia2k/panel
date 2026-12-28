@@ -2172,6 +2172,221 @@ export interface LspStopResult {
   stopped: boolean;
 }
 
+export interface TerminalStatusParams {}
+
+export interface TerminalStatusResult {
+  /**
+   * Settings › Access › Browser terminal is on.
+   */
+  enabled: boolean;
+  /**
+   * The caller may open a terminal.
+   */
+  allowed: boolean;
+  /**
+   * Why not, in plain words, when allowed is false.
+   */
+  reason?: string;
+  /**
+   * The caller may open a root shell (admins).
+   */
+  canRoot: boolean;
+  /**
+   * New terminals are recorded (asciinema files only root can read).
+   */
+  recording: boolean;
+  /**
+   * A terminal with no typing for this long closes.
+   */
+  idleMinutes: number;
+  maxPerPerson: number;
+  maxPerServer: number;
+}
+
+export interface TerminalSettingsParams {}
+
+/**
+ * Settings › Access › Browser terminal. Kept by the helper in /var/lib/panel/terminal.json; no file means off.
+ */
+export interface TerminalSettings {
+  /**
+   * Off on install: a stolen panel session must not quietly become a shell.
+   */
+  enabled: boolean;
+  /**
+   * Admins (the sudo, admin and wheel groups) may use it. On by default.
+   */
+  admins: boolean;
+  /**
+   * Other accounts allowed, by name.
+   *
+   * @maxItems 64
+   */
+  accounts: string[];
+  /**
+   * No typing for this long closes a terminal. At most 30: the panel session itself ends after 30 idle minutes.
+   */
+  idleMinutes: number;
+  /**
+   * Record each terminal's output to /var/lib/panel/recordings (asciinema .cast, root only, kept 30 days). Off by default: passwords get typed into terminals.
+   */
+  recording: boolean;
+}
+
+/**
+ * self: the logged-in account's own shell. root: root's login shell (admins only, the "Root shell" button).
+ */
+export type TerminalMode = "self" | "root";
+
+export interface TerminalInfo {
+  /**
+   * What terminal.open returned: 16 random bytes in hex.
+   */
+  id: string;
+  /**
+   * The Linux account the shell runs as.
+   */
+  account: string;
+  /**
+   * The shell runs as root (a root shell, or root logged in to the panel).
+   */
+  root: boolean;
+  /**
+   * The folder it started in.
+   */
+  dir: string;
+  /**
+   * The login shell from /etc/passwd.
+   */
+  shell: string;
+  /**
+   * Columns, as the browser's terminal measured them.
+   */
+  cols: number;
+  /**
+   * Rows, as the browser's terminal measured them.
+   */
+  rows: number;
+  startedAt: string;
+  /**
+   * A browser tab is showing it now.
+   */
+  attached: boolean;
+  /**
+   * When the last tab went away; after 15 minutes the shell gets SIGHUP.
+   */
+  detachedAt?: string;
+  lastInputAt: string;
+  recording: boolean;
+}
+
+export interface TerminalOpenParams {
+  mode: TerminalMode;
+  /**
+   * Start folder ("Open terminal here"). Given to the shell as its working directory, never typed into it.
+   */
+  dir?: string;
+  /**
+   * Start in the account's home folder instead of /, when no dir is given (Settings › Your terminal › Start in).
+   */
+  home?: boolean;
+  /**
+   * Columns, as the browser's terminal measured them.
+   */
+  cols: number;
+  /**
+   * Rows, as the browser's terminal measured them.
+   */
+  rows: number;
+  /**
+   * The two-step code, when the account has two-step login and none was given in the last 5 minutes.
+   */
+  totpCode?: string;
+  /**
+   * The browser's address, for the audit log.
+   */
+  remoteIp: string;
+}
+
+export interface TerminalOpenResult {
+  terminal: TerminalInfo;
+  /**
+   * Needed for terminal.attach. The browser keeps it, so a reload or a dropped connection reattaches without the password; a copied session cookie alone can't.
+   */
+  resumeKey: string;
+  /**
+   * Something to say in the terminal, such as why it started in / instead of the folder asked for.
+   */
+  notice?: string;
+}
+
+export interface TerminalAttachParams {
+  /**
+   * What terminal.open returned: 16 random bytes in hex.
+   */
+  id: string;
+  resumeKey: string;
+  /**
+   * Columns, as the browser's terminal measured them.
+   */
+  cols?: number;
+  /**
+   * Rows, as the browser's terminal measured them.
+   */
+  rows?: number;
+}
+
+/**
+ * After this answer's line the connection carries raw bytes: the replay, then the terminal's output to the API, and typing from the API. Another attach takes the terminal over and closes this one.
+ */
+export interface TerminalAttachResult {
+  terminal: TerminalInfo;
+  /**
+   * How much kept output (at most 1 MiB) comes first.
+   */
+  replayBytes: number;
+}
+
+export interface TerminalResizeParams {
+  /**
+   * What terminal.open returned: 16 random bytes in hex.
+   */
+  id: string;
+  /**
+   * Columns, as the browser's terminal measured them.
+   */
+  cols: number;
+  /**
+   * Rows, as the browser's terminal measured them.
+   */
+  rows: number;
+}
+
+export interface TerminalResizeResult {}
+
+export interface TerminalCloseParams {
+  /**
+   * What terminal.open returned: 16 random bytes in hex.
+   */
+  id: string;
+}
+
+export interface TerminalCloseResult {
+  /**
+   * False when it had already ended.
+   */
+  closed: boolean;
+}
+
+export interface TerminalListParams {}
+
+export interface TerminalListResult {
+  /**
+   * This login's running terminals, attached or not.
+   */
+  terminals: TerminalInfo[];
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -2258,6 +2473,14 @@ export interface RpcMethods {
   "databases.dumpStart": { params: DatabasesDumpStartParams; result: DatabasesDumpStartResult };
   "databases.dumpRead": { params: DatabasesDumpReadParams; result: DatabasesDumpReadResult };
   "databases.dumpDelete": { params: DatabasesDumpDeleteParams; result: DatabasesDumpDeleteResult };
+  "terminal.status": { params: TerminalStatusParams; result: TerminalStatusResult };
+  "terminal.settings": { params: TerminalSettingsParams; result: TerminalSettings };
+  "terminal.settingsSet": { params: TerminalSettings; result: TerminalSettings };
+  "terminal.open": { params: TerminalOpenParams; result: TerminalOpenResult };
+  "terminal.attach": { params: TerminalAttachParams; result: TerminalAttachResult };
+  "terminal.resize": { params: TerminalResizeParams; result: TerminalResizeResult };
+  "terminal.close": { params: TerminalCloseParams; result: TerminalCloseResult };
+  "terminal.list": { params: TerminalListParams; result: TerminalListResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -2346,4 +2569,12 @@ export const METHODS = {
   "databases.dumpStart": { role: "admin", destructive: true, setup: false },
   "databases.dumpRead": { role: "admin", destructive: false, setup: false },
   "databases.dumpDelete": { role: "admin", destructive: false, setup: false },
+  "terminal.status": { role: "viewer", destructive: false, setup: false },
+  "terminal.settings": { role: "admin", destructive: false, setup: false },
+  "terminal.settingsSet": { role: "admin", destructive: true, setup: false },
+  "terminal.open": { role: "viewer", destructive: true, setup: false },
+  "terminal.attach": { role: "viewer", destructive: false, setup: false },
+  "terminal.resize": { role: "viewer", destructive: false, setup: false },
+  "terminal.close": { role: "viewer", destructive: false, setup: false },
+  "terminal.list": { role: "viewer", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

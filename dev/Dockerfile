@@ -48,6 +48,7 @@ COPY --from=web /src/apps/web/dist /opt/panel/current/web
 COPY dev/config.container.toml /etc/panel/config.toml
 # The same PAM service file the installer writes on a real server.
 COPY installer/files/pam.d-panel /etc/pam.d/panel
+COPY installer/files/pam.d-panel-terminal /etc/pam.d/panel-terminal
 COPY dev/entrypoint.sh /entrypoint.sh
 EXPOSE 8443
 ENTRYPOINT ["/bin/sh", "/entrypoint.sh"]
