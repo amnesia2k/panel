@@ -211,8 +211,28 @@ export function KeyValueGuide({ engine, port }: { engine: string; port: number }
       </ul>
       <Warning>
         A cache your apps write to can change under you: an edit here may be overwritten seconds later, and a deleted key can come
-        back. There is no undo: on a store that matters, save a copy first (<code>redis-cli --rdb backup.rdb</code> over SSH).
+        back. There is no undo: on a store that matters, save a copy first{memcached ? "" : " (Download dump, below)"}.
       </Warning>
+      {!memcached ? (
+        <>
+          <GuideHeading>Dumps: keeping a copy</GuideHeading>
+          <p>
+            <em>Download dump</em> (this server&apos;s Redis or Valkey) copies the whole dataset, every numbered database, as an
+            RDB snapshot (<code>redis-cli --rdb</code>), gzipped. It reads without blocking your apps. It only works while the
+            server lets local clients in without a password; otherwise run it yourself over SSH:
+          </p>
+          <Command text="redis-cli --user admin --askpass --rdb backup.rdb" />
+          <p>
+            To restore, stop the server, put the file in its data folder as <code>dump.rdb</code> (usually{" "}
+            <code>/var/lib/redis</code>), then start it again:
+          </p>
+          <Command text="gunzip -c redis-2026-01-31-10-00-00.rdb.gz | sudo tee /var/lib/redis/dump.rdb > /dev/null" />
+          <Warning>
+            Restoring replaces everything in the server with the snapshot. If append-only mode is on (<code>appendonly yes</code>),
+            Redis loads its AOF instead of the RDB file: turn it off for the restart, then on again.
+          </Warning>
+        </>
+      ) : null}
       {memcached ? (
         <Note>
           Memcached can only list keys when its <code>lru_crawler</code> is on (the default since 1.5). Values are read with{" "}

@@ -30,6 +30,8 @@ import {
   type DocumentChange,
 } from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
+import type { EndQueryMode, EngineActivity, EngineOverview } from './health';
+import { mongoActivity, mongoKillOp, mongoOverview } from './mongodb.health';
 import type {
   CollectionKind,
   DocCollection,
@@ -555,5 +557,35 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
       options,
     );
     return { rowsChanged: result.deletedCount };
+  }
+
+  // ─── Health (7.4, mongodb.health.ts) ───────────────
+
+  /** killOp stops an operation and keeps the client's connection. */
+  readonly endModes: readonly EndQueryMode[] = ['cancel'];
+
+  async overview(pool: MongoPool): Promise<EngineOverview> {
+    return mongoOverview(pool.client, await this.version(pool));
+  }
+
+  async activity(pool: MongoPool): Promise<EngineActivity> {
+    const EJSON = await this.ejson();
+    return mongoActivity(pool.client, pool.database, (doc) =>
+      EJSON.stringify(doc, { relaxed: true }),
+    );
+  }
+
+  async endQuery(
+    pool: MongoPool,
+    _ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean> {
+    if (mode !== 'cancel')
+      throw new DatabaseError(
+        'query_failed',
+        "MongoDB stops an operation, not a client's connection: cancel it instead.",
+      );
+    return mongoKillOp(pool.client, id);
   }
 }

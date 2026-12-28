@@ -526,6 +526,13 @@
       "destructive": false,
       "setup": false
     },
+    "databases.updates": {
+      "params": "DatabasesUpdatesParams",
+      "result": "DatabasesUpdatesResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
     "databases.accessPreview": {
       "params": "DatabasesAccessPreviewParams",
       "result": "DatabasesAccessPreviewResult",

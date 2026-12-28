@@ -18,6 +18,7 @@ import {
 } from '../domain/redis-command-gate';
 import type { BuiltPreview, ChangeResult, KeyChange } from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
+import type { EndQueryMode, EngineActivity, EngineOverview } from './health';
 import {
   bytesToText,
   keyFromBytes,
@@ -34,6 +35,7 @@ import {
   type KvValueRequest,
 } from './key-value-engine';
 import { pgSsl as tlsOptions } from './postgresql.engine';
+import { redisActivity, redisEndClient, redisOverview } from './redis.health';
 
 type IoRedisModule = typeof import('ioredis');
 
@@ -554,6 +556,34 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         return { error: message };
       throw error;
     }
+  }
+
+  // ─── Health (7.4, redis.health.ts) ───────────────
+
+  /** CLIENT KILL closes a client; Redis has no "stop just the command". */
+  readonly endModes: readonly EndQueryMode[] = ['terminate'];
+
+  async overview(pool: RedisPool): Promise<EngineOverview> {
+    const version = await this.version(pool);
+    return redisOverview(await this.client(pool), version);
+  }
+
+  async activity(pool: RedisPool): Promise<EngineActivity> {
+    return redisActivity(await this.client(pool));
+  }
+
+  async endQuery(
+    pool: RedisPool,
+    _ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean> {
+    if (mode !== 'terminate')
+      throw new DatabaseError(
+        'query_failed',
+        'Redis runs one command at a time: end the client instead.',
+      );
+    return redisEndClient(await this.client(pool), id);
   }
 
   previewChange(change: KeyChange): BuiltPreview {

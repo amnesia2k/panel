@@ -61,6 +61,9 @@ type Service struct {
 	DumpDir string
 	// RunDump runs one dump command into w; nil means SystemDump.
 	RunDump func(ctx context.Context, spec DumpSpec, w io.Writer) error
+	// AptPolicy is `apt-cache policy <names>`'s output; nil means
+	// SystemAptPolicy.
+	AptPolicy func(ctx context.Context, names []string) ([]byte, error)
 
 	dumpOnce sync.Once
 	dumpJobs *dumps
@@ -69,6 +72,7 @@ type Service struct {
 // Register adds the databases.* methods.
 func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodDatabasesDiscover, s.Discover)
+	rpc.Register(srv, protocol.MethodDatabasesUpdates, s.Updates)
 	rpc.Register(srv, protocol.MethodDatabasesAccessPreview, s.AccessPreview)
 	rpc.Register(srv, protocol.MethodDatabasesAccessCreate, s.AccessCreate)
 	rpc.Register(srv, protocol.MethodDatabasesAccessDrop, s.AccessDrop)

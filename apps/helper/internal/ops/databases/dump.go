@@ -54,10 +54,19 @@ var dumpIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
 // DumpSpec is one dump command. As is set for SQLite: the tool runs as
 // the file's owner in its own transient unit, like the query worker.
+// ToFile is set for a tool that writes to a file instead of stdout
+// (redis-cli --rdb <file>): the file's path is added as the last
+// argument, in a private folder made for this one dump, and its bytes
+// are streamed into the gzip afterwards.
 type DumpSpec struct {
-	Argv []string
-	As   *WorkerSpec
+	Argv   []string
+	As     *WorkerSpec
+	ToFile bool
 }
+
+// rdbDirPrefix names the private folders redis-cli writes its RDB file
+// into; prune removes any a previous helper process left behind.
+const rdbDirPrefix = "rdb-"
 
 type dumpJob struct {
 	id      string
@@ -120,8 +129,11 @@ func (s *Service) prune(d *dumps, now time.Time) {
 		d.cleaned = true
 		if entries, err := os.ReadDir(s.dumpDir()); err == nil {
 			for _, e := range entries {
-				if strings.HasSuffix(e.Name(), ".gz") {
+				switch {
+				case strings.HasSuffix(e.Name(), ".gz"):
 					_ = os.Remove(filepath.Join(s.dumpDir(), e.Name()))
+				case e.IsDir() && strings.HasPrefix(e.Name(), rdbDirPrefix):
+					_ = os.RemoveAll(filepath.Join(s.dumpDir(), e.Name()))
 				}
 			}
 		}
@@ -162,6 +174,8 @@ func (s *Service) dumpSpec(ctx context.Context, p protocol.DatabasesDumpStartPar
 	switch p.Engine {
 	case protocol.DatabaseDumpEngineMongodb:
 		return s.mongoDumpSpec(ctx, p)
+	case protocol.DatabaseDumpEngineRedis, protocol.DatabaseDumpEngineValkey:
+		return s.redisDumpSpec(ctx, protocol.DatabaseAccessEngine(p.Engine))
 	case protocol.DatabaseDumpEnginePostgresql, protocol.DatabaseDumpEngineMysql, protocol.DatabaseDumpEngineMariadb:
 		db := ""
 		if p.Database != nil {
@@ -253,6 +267,45 @@ func (s *Service) mongoDumpSpec(ctx context.Context, p protocol.DatabasesDumpSta
 	return DumpSpec{Argv: argv}, base, nil
 }
 
+// redisCli is the engine's own client on this server, or the other
+// name (Valkey ships redis-cli-compatible names on some systems), or "".
+func (s *Service) redisCli(engine protocol.DatabaseAccessEngine) string {
+	first, second := redisCliBin, valkeyCliBin
+	if engine == protocol.DatabaseAccessEngineValkey {
+		first, second = valkeyCliBin, redisCliBin
+	}
+	for _, bin := range []string{first, second} {
+		if _, err := os.Stat(s.Root + bin); err == nil {
+			return bin
+		}
+	}
+	return ""
+}
+
+// redisDumpSpec has redis-cli copy the server's snapshot over the
+// replication protocol (--rdb): the whole dataset, every logical
+// database, read without blocking the server. It writes to a file, not
+// stdout (stdout needs Redis 7's client), hence ToFile. Like MongoDB,
+// only on a server that lets a local client in without a password.
+func (s *Service) redisDumpSpec(ctx context.Context, engine protocol.DatabaseAccessEngine) (DumpSpec, string, error) {
+	title := nosqlTitle(engine)
+	bin := s.redisCli(engine)
+	if bin == "" {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest,
+			"Dumping %s needs its command-line client on this server (redis-cli, in the redis-tools package, or valkey-cli). A %s in a Docker container keeps it in the image: docker exec <container> redis-cli --rdb /data/backup.rdb", title, title)
+	}
+	port := s.nosqlPort(ctx, engine)
+	out, err := s.admin(ctx, engine, port, adminLogin{}, "PING\n")
+	if err != nil {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeInternal, "Couldn't reach %s on this server: %s", title, lastLine(err.Error()))
+	}
+	if needsPassword(out) {
+		return DumpSpec{}, "", rpc.Errorf(protocol.RpcErrorCodeBadRequest,
+			"%s on this server asks for a password, and the panel never gives redis-cli one. Run it yourself: redis-cli --user <admin> --askpass --rdb backup.rdb", title)
+	}
+	return DumpSpec{Argv: []string{bin, "-h", "127.0.0.1", "-p", strconv.Itoa(port), "--rdb"}, ToFile: true}, string(engine), nil
+}
+
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // dumpFilename names the download: a SQL text dump, or a mongodump
@@ -263,8 +316,12 @@ func dumpFilename(base string, engine protocol.DatabaseDumpEngine, now time.Time
 		base = "database"
 	}
 	ext := ".sql.gz"
-	if engine == protocol.DatabaseDumpEngineMongodb {
+	switch engine {
+	case protocol.DatabaseDumpEngineMongodb:
 		ext = ".archive.gz"
+	case protocol.DatabaseDumpEngineRedis, protocol.DatabaseDumpEngineValkey:
+		// Restored by stopping the server and putting it in place as dump.rdb.
+		ext = ".rdb.gz"
 	}
 	return base + "-" + now.UTC().Format("2006-01-02-15-04-05") + ext
 }
@@ -337,7 +394,12 @@ func (s *Service) runDump(ctx context.Context, job *dumpJob, f *os.File, spec Du
 	if run == nil {
 		run = SystemDump
 	}
-	err := run(ctx, spec, zw)
+	var err error
+	if spec.ToFile {
+		err = s.dumpViaFile(ctx, run, spec, zw)
+	} else {
+		err = run(ctx, spec, zw)
+	}
 	if cerr := zw.Close(); err == nil {
 		err = cerr
 	}
@@ -353,6 +415,29 @@ func (s *Service) runDump(ctx context.Context, job *dumpJob, f *os.File, spec Du
 		}
 	}
 	job.mu.Unlock()
+}
+
+// dumpViaFile runs a tool that writes its dump to a file: into a folder
+// only root can enter, made for this dump and removed straight after, so
+// the uncompressed copy never outlives the run.
+func (s *Service) dumpViaFile(ctx context.Context, run func(context.Context, DumpSpec, io.Writer) error, spec DumpSpec, w io.Writer) error {
+	dir, err := os.MkdirTemp(s.dumpDir(), rdbDirPrefix) // 0700: MkdirTemp's own mode.
+	if err != nil {
+		return fmt.Errorf("couldn't make a place for the dump: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	file := filepath.Join(dir, "dump.rdb")
+	spec.Argv = append(slices.Clone(spec.Argv), file)
+	if err := run(ctx, spec, io.Discard); err != nil {
+		return err
+	}
+	f, err := os.Open(file) // #nosec G304 -- our own folder, made above.
+	if err != nil {
+		return fmt.Errorf("the dump tool wrote no file: %w", err)
+	}
+	defer f.Close()
+	_, err = io.Copy(w, f)
+	return err
 }
 
 func (s *Service) job(c rpc.Caller, id string) (*dumpJob, error) {
