@@ -243,6 +243,11 @@ const (
 	StepSiteAuth StepKind = "site.auth"
 	// StepCertbotRenew renews one certificate. Planned by site-renew only.
 	StepCertbotRenew StepKind = "certbot.renew"
+	// StepCertbotInstall has certbot's nginx plugin put a certificate in a
+	// site's vhost (the HTTPS lines and the http:// redirect), as
+	// `certbot --nginx` does for a site set up by hand. Undo puts the file
+	// back as it was. Planned by nginx.site only.
+	StepCertbotInstall StepKind = "certbot.install"
 )
 
 var (

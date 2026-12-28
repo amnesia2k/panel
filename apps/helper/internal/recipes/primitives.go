@@ -484,6 +484,9 @@ func (a *Applier) applyMore(ctx context.Context, c Change, out io.Writer) (Undo,
 			undo = Undo{Kind: undoNone, Summary: "The certificate keeps the added names: the ones it had still need it"}
 		}
 		return undo, true, a.certbotCert(ctx, c, out)
+	case StepCertbotInstall:
+		undo, err := a.certbotInstall(ctx, c, out)
+		return undo, true, err
 	case StepCertbotDelete:
 		undo := Undo{Kind: undoNone, Summary: "A deleted certificate can't be restored; get a new one"}
 		return undo, true, a.Exec.Run(ctx, []string{certbotBin, "delete", "--cert-name", c.Domain, "--non-interactive"}, out)
@@ -563,8 +566,15 @@ func (a *Applier) certbotCert(ctx context.Context, c Change, out io.Writer) erro
 	if len(domains) == 0 {
 		domains = []string{c.Domain}
 	}
-	argv := []string{certbotBin, "certonly", "--webroot", "--webroot-path", c.Path, "--cert-name", c.Domain,
-		"--non-interactive", "--agree-tos", "--register-unsafely-without-email"}
+	// A site's certificate comes through certbot's nginx plugin, which
+	// answers the challenge from a temporary server block and leaves the
+	// vhost alone (certbot.install edits it after). A webroot is only for
+	// a recipe that names its folder.
+	argv := []string{certbotBin, "certonly", "--nginx"}
+	if c.Path != "" {
+		argv = []string{certbotBin, "certonly", "--webroot", "--webroot-path", c.Path}
+	}
+	argv = append(argv, "--cert-name", c.Domain, "--non-interactive", "--agree-tos", "--register-unsafely-without-email")
 	for _, d := range domains {
 		argv = append(argv, "--domain", d)
 	}
@@ -579,6 +589,28 @@ func (a *Applier) certbotCert(ctx context.Context, c Change, out io.Writer) erro
 		return fmt.Errorf("the test run failed, so no real certificate was requested: %w", err)
 	}
 	return a.Exec.Run(ctx, argv, out)
+}
+
+// certbotInstall has certbot's nginx plugin add the certificate's lines
+// and the http:// redirect to the vhost. certbot edits the file itself, so
+// its content is saved first: undo writes it back.
+func (a *Applier) certbotInstall(ctx context.Context, c Change, out io.Writer) (Undo, error) {
+	current, mode, exists, err := a.Probe.ReadFile(ctx, c.Path)
+	if err != nil {
+		return Undo{}, err
+	}
+	if !exists {
+		return Undo{}, fmt.Errorf("%s isn't there for certbot to add HTTPS to", c.Path)
+	}
+	backup, err := a.Exec.Backup(c.Path, current, mode)
+	if err != nil {
+		return Undo{}, fmt.Errorf("back up %s: %w", c.Path, err)
+	}
+	prev := string(current)
+	undo := Undo{Kind: undoFileRestore, Path: c.Path, Backup: backup, Previous: &prev, Mode: mode,
+		Summary: "Put " + c.Path + " back as it was before certbot"}
+	argv := []string{certbotBin, "install", "--nginx", "--cert-name", c.Domain, "--redirect", "--non-interactive"}
+	return undo, a.Exec.Run(ctx, argv, out)
 }
 
 func (a *Applier) sysctlWrite(ctx context.Context, settings map[string]string, out io.Writer) error {

@@ -45,8 +45,10 @@ func TestExtraDomainsRedirectAndShareTheCertificate(t *testing.T) {
 		t.Fatalf("certificate names %v", cert.Domains)
 	}
 	vhost := vhostOf(t, p)
+	// One server block for every name (certbot adds HTTPS to it); the extra
+	// domain is sent to the main one over whichever scheme it came in on.
 	if !strings.Contains(vhost, "server_name app.example.com app.example.org;") ||
-		!strings.Contains(vhost, "server_name app.example.org;\n") || strings.Count(vhost, "return 301 https://app.example.com$request_uri;") != 2 {
+		!strings.Contains(vhost, "if ($host != app.example.com) {\n        return 301 $scheme://app.example.com$request_uri;") {
 		t.Fatalf("vhost:\n%s", vhost)
 	}
 
@@ -77,7 +79,9 @@ func TestProtectedSiteHashesThePasswordWhileApplying(t *testing.T) {
 		t.Fatal("the password must not be in the plan")
 	}
 	vhost := vhostOf(t, p)
-	if !strings.Contains(vhost, "auth_basic \"app.example.com\";") || !strings.Contains(vhost, "auth_basic off;") {
+	// No challenge location to exempt: certbot's nginx plugin answers the
+	// challenge with "return 200", before the login is asked for.
+	if !strings.Contains(vhost, "auth_basic \"app.example.com\";") || strings.Contains(vhost, "acme-challenge") {
 		t.Fatalf("vhost:\n%s", vhost)
 	}
 	if slices.Index(kinds(p), StepSiteAuth) > slices.Index(kinds(p), StepNginxTest) {
@@ -194,16 +198,94 @@ func TestReadCertificateFollowsCertbotsLink(t *testing.T) {
 }
 
 func TestVhostWritesTheSitesOwnLogs(t *testing.T) {
-	vhost, err := RenderVhost("site", SiteSettings{Domain: "app.example.com", Upstream: UpstreamPort, Port: 3000, HTTPS: true, MaxUploadMB: 10, Enabled: true}, true)
+	vhost, err := RenderVhost("site", SiteSettings{Domain: "app.example.com", Upstream: UpstreamPort, Port: 3000, HTTPS: true, MaxUploadMB: 10, Enabled: true}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Once in the port-80 server (it redirects, so no body) is fine either way;
-	// the HTTPS server that serves the site must have both.
-	https := vhost[strings.LastIndex(vhost, "listen 443"):]
+	// Sites › Logs reads them; certbot keeps them in the block it adds
+	// HTTPS to.
 	for _, want := range []string{"access_log /var/log/nginx/app.example.com.access.log;", "error_log /var/log/nginx/app.example.com.error.log;"} {
-		if !strings.Contains(https, want) {
-			t.Errorf("missing %q in\n%s", want, https)
+		if !strings.Contains(vhost, want) {
+			t.Errorf("missing %q in\n%s", want, vhost)
 		}
+	}
+}
+
+// The file the panel writes is the one people write before certbot: one
+// server block, the usual proxy headers, nothing certbot adds itself.
+func TestVhostIsTheSimpleTemplate(t *testing.T) {
+	s := SiteSettings{Domain: "api.example.com", Upstream: UpstreamPort, Port: 3300, HTTPS: true, MaxUploadMB: 1, Enabled: true}
+	vhost, err := RenderVhost("site", s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `server {
+    listen 80;
+    listen [::]:80;
+    server_name api.example.com;
+
+    # Panel's Sites › Logs reads these two files.
+    access_log /var/log/nginx/api.example.com.access.log;
+    error_log /var/log/nginx/api.example.com.error.log;
+
+    location / {
+        proxy_pass http://127.0.0.1:3300;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_cache_bypass $http_upgrade;
+    }
+}
+`
+	if body := CustomBody(vhost) + "\n"; body != want {
+		t.Fatalf("vhost:\n%s", vhost)
+	}
+	meta, _ := ParseSiteMeta(vhost)
+	if meta.Source != bodySource(want) {
+		t.Fatalf("source %q", meta.Source)
+	}
+	// A certificate still renewed the old way keeps its challenge folder.
+	old, _ := RenderVhost("site", s, true)
+	if !strings.Contains(old, "location ^~ /.well-known/acme-challenge/ {\n        root /var/www/_letsencrypt;") {
+		t.Fatalf("webroot renewal:\n%s", old)
+	}
+}
+
+// A form-made site certbot has added HTTPS to stays as it is while the
+// form makes the same file; a change in the form writes the simple file
+// again, and certbot adds HTTPS to it again.
+func TestCertbotEditedSiteIsKept(t *testing.T) {
+	m := appRunning()
+	in := siteInputs(nil)
+	p, err := plan(t, "site", in, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepFileSymlink, StepCertbotInstall, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(p); !slices.Equal(got, want) {
+		t.Fatalf("kinds\n got %v\nwant %v", got, want)
+	}
+	applyWrites(m, p)
+	m.links[siteLink] = siteConf
+	m.files[siteCert] = testCert(t, "app.example.com")
+	// What certbot does to the file.
+	m.files[siteConf] = strings.Replace(m.files[siteConf], "    location / {",
+		"    listen 443 ssl; # managed by Certbot\n    ssl_certificate /etc/letsencrypt/live/app.example.com/fullchain.pem; # managed by Certbot\n\n    location / {", 1)
+	again, err := plan(t, "site", in, m)
+	if err != nil || len(again.Changes) != 0 {
+		t.Fatalf("re-plan: %v %v", err, kinds(again))
+	}
+	in["max_upload"] = float64(50)
+	changed, err := plan(t, "site", in, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []StepKind{StepFileWrite, StepCertbotInstall, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(changed); !slices.Equal(got, want) {
+		t.Fatalf("after a form change\n got %v\nwant %v", got, want)
 	}
 }

@@ -2,6 +2,7 @@ package recipes
 
 import (
 	"context"
+	"io"
 	"io/fs"
 	"slices"
 	"strings"
@@ -49,15 +50,13 @@ func TestCustomConfigIsWrittenAfterTheCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []StepKind{StepFileWrite, StepDirEnsure, StepFileWrite, StepFileSymlink, StepNginxTest, StepNginxReload,
-		StepCertbotCert, StepFileWrite, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	// The text already carries the certificate's lines: certbot gets the
+	// certificate first, and has nothing to add to the file after.
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepFileSymlink, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
 	if got := kinds(p); !slices.Equal(got, want) {
 		t.Fatalf("kinds\n got %v\nwant %v", got, want)
 	}
-	first, final := p.Changes[2], p.Changes[7]
-	if strings.Contains(first.Content, "CF-Connecting-IP") || strings.Contains(first.Content, "listen 443") {
-		t.Fatalf("the challenge vhost comes first, built by the panel:\n%s", first.Content)
-	}
+	final := p.Changes[1]
 	if final.Path != siteConf || !strings.HasSuffix(final.Content, customConf+"\n") || !strings.Contains(final.Summary, "your configuration") {
 		t.Fatalf("final:\n%s", final.Content)
 	}
@@ -98,8 +97,46 @@ func TestCustomConfigWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Warnings) != 2 || !strings.Contains(p.Warnings[0], "acme-challenge") || !strings.Contains(p.Warnings[1], "app.example.com") {
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "app.example.com") {
 		t.Fatalf("warnings %v", p.Warnings)
+	}
+	// A certificate certbot renews through the old challenge folder needs
+	// the folder served.
+	m := appRunning()
+	m.files[letsencryptRenewal+"app.example.com.conf"] = "[renewalparams]\nauthenticator = webroot\n"
+	p, err = plan(t, "site", siteInputs(map[string]any{"custom_config": "server {\n    server_name app.example.com;\n}"}), m)
+	if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "acme-challenge") {
+		t.Fatalf("webroot renewal: %v %v", err, p.Warnings)
+	}
+}
+
+// A hand-written site without HTTPS lines gets them from certbot, after
+// the file is written and linked, with no reload in between.
+func TestCustomConfigWithoutCertificateLinesGoesThroughCertbot(t *testing.T) {
+	conf := "server {\n    server_name app.example.com;\n\n    location / {\n        proxy_pass http://127.0.0.1:3000;\n        real_ip_header CF-Connecting-IP;\n    }\n}"
+	p, err := plan(t, "site", siteInputs(map[string]any{"custom_config": conf}), appRunning())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepFileSymlink, StepCertbotInstall, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(p); !slices.Equal(got, want) {
+		t.Fatalf("kinds\n got %v\nwant %v", got, want)
+	}
+	if c := p.Changes[3]; c.Path != siteConf || c.Domain != "app.example.com" {
+		t.Fatalf("install: %+v", c)
+	}
+	// Applied, and certbot added its lines: the same text plans nothing,
+	// nor does the file as it is now, certbot's lines included.
+	m := appRunning()
+	applyWrites(m, p)
+	m.links[siteLink] = siteConf
+	m.files[siteCert] = testCert(t, "app.example.com")
+	m.files[siteConf] += "server {\n    listen 443 ssl; # managed by Certbot\n    ssl_certificate /etc/letsencrypt/live/app.example.com/fullchain.pem; # managed by Certbot\n}\n"
+	for _, text := range []string{conf, m.files[siteConf]} {
+		again, err := plan(t, "site", siteInputs(map[string]any{"custom_config": text}), m)
+		if err != nil || len(again.Changes) != 0 {
+			t.Fatalf("re-plan: %v %v", err, kinds(again))
+		}
 	}
 }
 
@@ -163,4 +200,33 @@ func applyWrites(m *webMachine, p *Plan) {
 	}
 	m.modes = map[string]fs.FileMode{renewHook: 0o755}
 	m.dir[acmeWebroot] = DirInfo{Exists: true}
+}
+
+// certbot gets a site's certificate through its nginx plugin and leaves
+// the file alone; certbot.install edits the file, so the file is saved
+// first and undo writes it back.
+func TestCertbotStepsUseTheNginxPlugin(t *testing.T) {
+	m := siteMachine()
+	m.files[siteConf] = "server {\n    server_name app.example.com;\n}\n"
+	rec := &recorder{}
+	a := &Applier{Exec: rec, Probe: m}
+	if _, err := a.Apply(context.Background(), Change{Kind: StepCertbotCert, Domain: "app.example.com", Domains: []string{"app.example.com"}, Staging: true}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rec.argv[0], " "); !strings.HasPrefix(got, certbotBin+" certonly --nginx --cert-name app.example.com ") || strings.Contains(got, "webroot") {
+		t.Fatalf("certonly: %s", got)
+	}
+	undo, err := a.Apply(context.Background(), Change{Kind: StepCertbotInstall, Domain: "app.example.com", Path: siteConf}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(rec.argv[1], " "); got != certbotBin+" install --nginx --cert-name app.example.com --redirect --non-interactive" {
+		t.Fatalf("install: %s", got)
+	}
+	if undo.Kind != undoFileRestore || undo.Path != siteConf || undo.Previous == nil || *undo.Previous != m.files[siteConf] {
+		t.Fatalf("undo %+v", undo)
+	}
+	if _, err := a.Apply(context.Background(), Change{Kind: StepCertbotInstall, Domain: "app.example.com", Path: sitesAvailable + "gone"}, io.Discard); err == nil {
+		t.Fatal("a missing file must fail before certbot runs")
+	}
 }

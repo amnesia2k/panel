@@ -56,6 +56,7 @@ const KIND_ICON: Readonly<Record<string, ReactNode>> = {
   "nginx.test": <Search aria-hidden className="h-4 w-4" />,
   "nginx.reload": <Power aria-hidden className="h-4 w-4" />,
   "certbot.cert": <Lock aria-hidden className="h-4 w-4" />,
+  "certbot.install": <Lock aria-hidden className="h-4 w-4" />,
   "certbot.delete": <Trash2 aria-hidden className="h-4 w-4" />,
   "http.check": <Search aria-hidden className="h-4 w-4" />,
   "git.credentials": <KeyRound aria-hidden className="h-4 w-4" />,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -39,29 +40,31 @@ func TestPanelDomainForwardsOnlyTheBasePathOverHTTPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var first, final string
-	for _, c := range p.Changes {
-		if c.Path == sitesAvailable+"panel" {
-			if first == "" {
-				first = c.Content
-			} else {
-				final = c.Content
-			}
-		}
+	// The certificate first, then the vhost with its HTTPS lines already
+	// in: the panel is never served over plain HTTP, and certbot never
+	// edits its file.
+	want := []StepKind{StepCertbotCert, StepFileWrite, StepFileSymlink, StepFileWrite, StepNginxTest, StepNginxReload, StepHTTPCheck}
+	if got := kinds(p); !slices.Equal(got, want) {
+		t.Fatalf("kinds\n got %v\nwant %v", got, want)
 	}
-	// Before the certificate: the challenge and nothing else, never the
-	// panel over plain HTTP.
-	if strings.Contains(first, "proxy_pass") || !strings.Contains(first, "acme-challenge") || !strings.Contains(first, "return 404;") {
-		t.Fatalf("first vhost:\n%s", first)
+	final := p.Changes[1].Content
+	if p.Changes[1].Path != sitesAvailable+"panel" {
+		t.Fatalf("path %s", p.Changes[1].Path)
 	}
 	for _, want := range []string{
 		"listen 443 ssl", "location ^~ /p-7f3a9c/ {", "proxy_pass https://127.0.0.1:8443;", "proxy_ssl_verify off;",
-		"proxy_set_header X-Forwarded-For $remote_addr;", "$panel_connection_upgrade", "location = /p-7f3a9c {",
-		"return 301 https://panel.example.com$request_uri;",
+		"proxy_set_header X-Forwarded-For $remote_addr;", "proxy_set_header Connection 'upgrade';", "location = /p-7f3a9c {",
+		"ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;",
+		"location / {\n        return 301 https://$host$request_uri;",
 	} {
 		if !strings.Contains(final, want) {
 			t.Errorf("final vhost lacks %q:\n%s", want, final)
 		}
+	}
+	// Port 80 only redirects: the base path is only in the HTTPS block.
+	http := final[strings.LastIndex(final, "server {"):]
+	if strings.Contains(http, "proxy_pass") || !strings.Contains(http, "listen 80;") {
+		t.Fatalf("port 80 block:\n%s", http)
 	}
 	meta, ok := ParseSiteMeta(final)
 	if !ok || meta.Upstream != UpstreamPanel || meta.BasePath != "/p-7f3a9c" || meta.Port != 8443 || !meta.HTTPS {
@@ -109,8 +112,8 @@ func TestPanelDomainNeedsTheBasePath(t *testing.T) {
 }
 
 // The panel's own site gets the same last-step editor as any site: a
-// header a CDN like Cloudflare needs survives into the final vhost, after
-// the plain-HTTP challenge vhost and the certificate.
+// header a CDN like Cloudflare needs is written as it is, once the
+// certificate exists.
 func TestPanelDomainKeepsAnEditedConfiguration(t *testing.T) {
 	m := newPanelMachine()
 	custom := "server {\n    listen 80;\n    server_name panel.example.com;\n    location ^~ /.well-known/acme-challenge/ { root /var/www/_letsencrypt; }\n" +
@@ -125,11 +128,14 @@ func TestPanelDomainKeepsAnEditedConfiguration(t *testing.T) {
 		if c.Path == sitesAvailable+"cp" {
 			writes = append(writes, c.Content)
 		}
+		if c.Kind == StepCertbotInstall {
+			t.Fatal("certbot never edits the panel's file")
+		}
 	}
-	if len(writes) != 2 || strings.Contains(writes[0], "CF-Connecting-IP") || !strings.Contains(writes[1], "real_ip_header CF-Connecting-IP;") {
+	if len(writes) != 1 || !strings.Contains(writes[0], "real_ip_header CF-Connecting-IP;") {
 		t.Fatalf("writes of /etc/nginx/sites-available/cp: %q", writes)
 	}
-	if meta, ok := ParseSiteMeta(writes[1]); !ok || meta.Upstream != UpstreamPanel || !meta.Custom || meta.File != "cp" {
+	if meta, ok := ParseSiteMeta(writes[0]); !ok || meta.Upstream != UpstreamPanel || !meta.Custom || meta.File != "cp" {
 		t.Fatalf("settings line: %+v %v", meta, ok)
 	}
 }

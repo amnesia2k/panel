@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -170,15 +171,6 @@ func (pl *planner) planSite(s SiteSettings, custom string) error {
 			return err
 		}
 	}
-	if s.WebSocket && s.Upstream != UpstreamFolder {
-		if err := planWrite(pl.ctx, pl.plan, Step{Kind: StepFileWrite, Path: siteMapsFile, Mode: "0644"},
-			FileContent(pl.recipe.ID, Step{}, siteMaps), pl.probe); err != nil {
-			return err
-		}
-	}
-	if err := pl.ensureDir(acmeWebroot, "0755"); err != nil {
-		return err
-	}
 	if err := pl.siteAuth(s, layout); err != nil {
 		return err
 	}
@@ -187,61 +179,47 @@ func (pl *planner) planSite(s SiteSettings, custom string) error {
 	if err != nil {
 		return err
 	}
-	needCert := s.HTTPS && s.Enabled && !cert.covers(s.Names())
-	before := len(pl.plan.Changes)
-	final, err := RenderVhost(pl.recipe.ID, s, s.HTTPS)
+	webroot, err := pl.renewsByWebroot(s.Domain)
 	if err != nil {
 		return err
 	}
-	finalSummary := "Switch " + layout.file + " to HTTPS, with the new certificate"
-	if s.Custom {
-		if final, err = RenderCustomVhost(pl.recipe.ID, s, custom); err != nil {
-			return err
-		}
-		finalSummary = "Write your configuration to " + layout.file + ", now that the certificate exists"
-		for _, w := range customWarnings(s, custom) {
-			pl.warn(w)
-		}
+	current, _, exists, err := pl.probe.ReadFile(pl.ctx, layout.file)
+	if err != nil {
+		return err
 	}
-	write := Step{Kind: StepFileWrite, Path: layout.file, Mode: "0644"}
-	switch {
-	case needCert && !cert.Exists:
-		// No certificate yet, and nginx -t fails on a vhost naming missing
-		// certificate files: serve plain HTTP (and the challenge) first.
-		first, err := RenderVhost(pl.recipe.ID, s, false)
-		if err != nil {
-			return err
-		}
-		if err := planWrite(pl.ctx, pl.plan, write, first, pl.probe); err != nil {
-			return err
-		}
-		if err := pl.siteLink(layout, true); err != nil {
-			return err
-		}
-		pl.nginxApply()
+	content, err := pl.siteContent(s, custom, string(current), exists, webroot)
+	if err != nil {
+		return err
+	}
+	needCert := s.HTTPS && s.Enabled && !cert.covers(s.Names())
+	// The panel's own site is written with its HTTPS lines in; any other
+	// site gets them from certbot, unless the file already has them.
+	needInstall := s.HTTPS && s.Enabled && s.Upstream != UpstreamPanel && !HasCertificate(content, s.Domain)
+	before := len(pl.plan.Changes)
+
+	// The certificate comes first, while the vhost on disk is still the
+	// old one: certbot's nginx plugin reloads Nginx, and a live HTTPS site
+	// must keep its HTTPS lines until certbot puts them in the new file.
+	// With no server block for the name yet, certbot answers the challenge
+	// from a temporary one of its own.
+	if needCert {
 		pl.planCert(s, cert)
-		if err := pl.overwrite(layout.file, final, finalSummary); err != nil {
-			return err
-		}
-	case needCert:
-		// The certificate lacks a name (www was just ticked). The final
-		// vhost loads with the current certificate, so HTTPS stays up while
-		// certbot adds the name through the challenge on port 80.
-		if err := planWrite(pl.ctx, pl.plan, write, final, pl.probe); err != nil {
-			return err
-		}
-		if err := pl.siteLink(layout, true); err != nil {
-			return err
-		}
-		pl.nginxApply()
-		pl.planCert(s, cert)
-	default:
-		if err := planWrite(pl.ctx, pl.plan, write, final, pl.probe); err != nil {
-			return err
-		}
+	}
+	written := len(pl.plan.Changes)
+	if err := planWrite(pl.ctx, pl.plan, Step{Kind: StepFileWrite, Path: layout.file, Mode: "0644"}, content, pl.probe); err != nil {
+		return err
+	}
+	if s.Custom && len(pl.plan.Changes) > written {
+		pl.plan.Changes[written].Summary = "Write your configuration to " + layout.file
 	}
 	if err := pl.siteLink(layout, s.Enabled); err != nil {
 		return err
+	}
+	if needInstall {
+		// No reload before this: certbot checks and reloads Nginx itself
+		// once its lines are in, so the site never runs without them.
+		pl.change(Change{Kind: StepCertbotInstall, Domain: s.Domain, Path: layout.file,
+			Summary: "Let certbot add HTTPS to " + layout.file + ": the certificate's lines, and a redirect from http:// (as `certbot --nginx` does)"})
 	}
 	if len(pl.plan.Changes) == before {
 		return nil
@@ -256,6 +234,70 @@ func (pl *planner) planSite(s SiteSettings, custom string) error {
 		pl.siteCheck(s)
 	}
 	return nil
+}
+
+// siteContent is the vhost the plan ends with: the person's text, or the
+// form's, header first. A site certbot has since added HTTPS to is kept as
+// it is while the panel would write the same server blocks again (the same
+// Source): rewriting it would only take certbot's lines out to put them
+// back. The same text pasted back (certbot's lines included) is kept too.
+func (pl *planner) siteContent(s SiteSettings, custom, current string, exists bool, webroot bool) (string, error) {
+	var content string
+	var err error
+	if s.Custom {
+		body := CustomBody(custom)
+		for _, w := range customWarnings(s, body, webroot) {
+			pl.warn(w)
+		}
+		content, err = RenderCustomVhost(pl.recipe.ID, s, body)
+	} else {
+		content, err = RenderVhost(pl.recipe.ID, s, webroot)
+	}
+	if err != nil || !exists || s.Upstream == UpstreamPanel {
+		return content, err
+	}
+	if HasCertificate(current, s.Domain) && metaLine(current) == metaLine(content) {
+		return current, nil
+	}
+	if CustomBody(current) == CustomBody(content) && sameSettings(current, content) {
+		return current, nil
+	}
+	return content, nil
+}
+
+// sameSettings is whether two vhosts record the same form, Source aside.
+func sameSettings(a, b string) bool {
+	sa, okA := ParseSiteMeta(a)
+	sb, okB := ParseSiteMeta(b)
+	sa.Source, sb.Source = "", ""
+	return okA && okB && reflect.DeepEqual(sa, sb)
+}
+
+// metaLine is a vhost's settings line, or "" without one.
+func metaLine(content string) string {
+	for _, line := range strings.SplitN(content, "\n", 4) {
+		if strings.HasPrefix(line, siteMetaPrefix) {
+			return line
+		}
+	}
+	return ""
+}
+
+// renewsByWebroot is whether certbot renews the domain's certificate
+// through the old challenge folder (it was got before the panel used the
+// nginx plugin): its vhost must keep serving that folder.
+func (pl *planner) renewsByWebroot(domain string) (bool, error) {
+	conf, _, exists, err := pl.probe.ReadFile(pl.ctx, letsencryptRenewal+domain+".conf")
+	if err != nil || !exists {
+		return false, err
+	}
+	for _, line := range strings.Split(string(conf), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if ok && strings.TrimSpace(key) == "authenticator" {
+			return strings.TrimSpace(value) == "webroot", nil
+		}
+	}
+	return false, nil
 }
 
 // siteOwnership refuses to take over a domain another config already
@@ -574,31 +616,6 @@ func (pl *planner) siteLink(layout siteLayout, enabled bool) error {
 	return nil
 }
 
-// overwrite plans a second write of a file this plan already writes, so
-// the preview diffs it against the first write, not against the disk.
-func (pl *planner) overwrite(file, content, summary string) error {
-	var prev *string
-	for i := len(pl.plan.Changes) - 1; i >= 0; i-- {
-		if c := pl.plan.Changes[i]; c.Kind == StepFileWrite && c.Path == file {
-			p := c.Content
-			prev = &p
-			break
-		}
-	}
-	if prev == nil {
-		current, _, exists, err := pl.probe.ReadFile(pl.ctx, file)
-		if err != nil {
-			return err
-		}
-		if exists {
-			p := string(current)
-			prev = &p
-		}
-	}
-	pl.change(Change{Kind: StepFileWrite, Path: file, Content: content, Previous: prev, Mode: "0644", Summary: summary})
-	return nil
-}
-
 // nginxApply checks the configuration, then reloads Nginx.
 func (pl *planner) nginxApply() {
 	pl.change(Change{Kind: StepNginxTest, Summary: "Check the Nginx configuration (nginx -t)"})
@@ -665,7 +682,8 @@ func ParseCertificate(content []byte) Certificate {
 
 func (pl *planner) planCert(s SiteSettings, cert Certificate) {
 	names := strings.Join(s.Names(), " and ")
-	c := Change{Kind: StepCertbotCert, Domain: s.Domain, Domains: s.Names(), Path: acmeWebroot, Staging: s.Staging,
+	// No Path: the certificate is got through certbot's nginx plugin.
+	c := Change{Kind: StepCertbotCert, Domain: s.Domain, Domains: s.Names(), Staging: s.Staging,
 		Summary: "Get a certificate for " + names + " from Let's Encrypt (a test run against its staging service first)"}
 	if s.Staging {
 		c.Summary = "Get a test certificate for " + names + " from Let's Encrypt's staging service (browsers don't trust it)"

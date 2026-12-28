@@ -102,20 +102,29 @@ func CustomBody(content string) string {
 // RenderCustomVhost is a hand-edited site's vhost: the panel's header,
 // whose settings line keeps it on the Sites page, then the person's text.
 func RenderCustomVhost(recipeID string, s SiteSettings, body string) (string, error) {
+	body = CustomBody(body)
+	if s.HTTPS && s.Upstream != UpstreamPanel {
+		// As for a form-made site: certbot will add its lines to this text.
+		s.Source = bodySource(body)
+	}
 	header, err := siteHeader(recipeID, s)
 	if err != nil {
 		return "", err
 	}
-	return header + "\n" + CustomBody(body) + "\n", nil
+	return header + "\n" + body + "\n", nil
 }
 
 // customWarnings are what a hand-edited vhost probably got wrong, without
-// refusing it: the person may know better (a challenge served elsewhere).
-func customWarnings(s SiteSettings, body string) []string {
+// refusing it: the person may know better.
+func customWarnings(s SiteSettings, body string, webrootRenewal bool) []string {
 	var warnings []string
-	if s.HTTPS && !strings.Contains(body, "/.well-known/acme-challenge/") {
-		warnings = append(warnings, "The configuration has no location for /.well-known/acme-challenge/ on port 80. "+
-			"Let's Encrypt checks the domain there, so renewing the certificate would fail in about 60 days. Keep the block the panel wrote.")
+	if s.HTTPS && webrootRenewal && !strings.Contains(body, "/.well-known/acme-challenge/") {
+		warnings = append(warnings, "The configuration has no location for /.well-known/acme-challenge/. "+
+			"This certificate is renewed through that folder, so the next renewal would fail. Keep the block the panel wrote.")
+	}
+	if s.Upstream == UpstreamPanel && !strings.Contains(body, "listen 443 ssl") {
+		warnings = append(warnings, "The configuration has no \"listen 443 ssl\", so the panel would be served over plain HTTP, "+
+			"passwords included. Keep the HTTPS lines the panel wrote.")
 	}
 	names := ServerNames(body)
 	found := false

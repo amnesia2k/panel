@@ -148,11 +148,21 @@ panel's own, keep `<domain>.conf`. The form's last step edits the
 configuration the preview ends with: the text goes back as the `site`
 recipe's `custom_config` input (up to 64 KiB, the only input allowed past
 1 KiB) and is planned again, and the vhost is then the panel's two header
-lines plus that text.
+lines plus that text. The vhost is written as people write one before
+running certbot (one `server` block: the names, the site's logs, the usual
+proxy headers); the certificate comes through certbot's nginx plugin
+(`certbot certonly --nginx`), then the `certbot.install` step has
+`certbot install --nginx --redirect` add the HTTPS lines and the http://
+redirect to the file (undo puts the file back as it was before certbot).
+A file that already carries the certificate's lines is left to the admin.
+The settings line's `source` fingerprints the block the form made, so an
+unchanged form doesn't rewrite a file certbot has edited. Certificates got
+before this through the old challenge folder keep a location for it, since
+certbot still renews them that way.
 
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate?, config? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder \| panel, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser?, basePath?, file?, custom? }`; `file` is the vhost's name when it isn't `<domain>.conf`, `custom` marks a configuration the admin wrote, which `config` (every managed vhost without its two header lines) holds; `panel` is the panel's own site from Settings › Panel address, with its `basePath`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
+| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate?, config? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder \| panel, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser?, basePath?, file?, source?, custom? }`; `file` is the vhost's name when it isn't `<domain>.conf`, `custom` marks a configuration the admin wrote, which `config` (every managed vhost without its two header lines) holds; `panel` is the panel's own site from Settings › Panel address, with its `basePath`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
 
 ### Apps
 
@@ -406,8 +416,10 @@ panel's own site through the Sites engine, after the same DNS, port and
 certificate checks as any site. Nginx forwards only `<base>/` to the
 panel's HTTPS listener on `127.0.0.1:<port>` (self-signed, so
 `proxy_ssl_verify off` on that loopback hop) with the WebSocket headers;
-every other path answers 404, and nothing but the ACME challenge is served
-over plain HTTP. `X-Forwarded-For` is set to the client's address, which the
+every other path answers 404. Unlike other sites, its certificate is got
+first and the vhost is written with its HTTPS lines already in (certbot
+never edits it), so the panel is never served over plain HTTP; port 80
+only redirects. `X-Forwarded-For` is set to the client's address, which the
 API reads through `server.trust_proxy`'s default (loopback trusted). The
 panel keeps listening on its own address and port; the job's last step asks
 `https://<domain><base>/api/v1/liveness` for 200. One domain at a time;
