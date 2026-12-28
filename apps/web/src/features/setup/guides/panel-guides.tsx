@@ -10,6 +10,11 @@ export function PanelDomainGuide({ values }: GuideContext) {
         panel&apos;s own path to it; every other path on the domain answers 404, as on the panel&apos;s port. The panel keeps
         answering on its current address and port too, so a broken domain or certificate never locks you out.
       </p>
+      <p>
+        The Nginx file is named after the domain&apos;s first part (<code>panel</code> for panel.example.com) unless you pick
+        another name. After the preview you can edit the file before applying; keep the <code>/.well-known/acme-challenge/</code>{" "}
+        location and the panel&apos;s path. If nginx -t or the check at the end fails, everything is undone.
+      </p>
       <p>Before you start:</p>
       <ol className="list-decimal pl-5">
         <li>

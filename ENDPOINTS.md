@@ -399,7 +399,9 @@ Panel's lines in a shell file sit between `# >>> panel: <name> >>>` and
 ### Panel address
 
 Settings › Panel address (Phase 6, admins). No routes of its own: the
-`panel-domain` recipe (`{ domain, staging }`, group `panel`) plans the
+`panel-domain` recipe (`{ domain, staging, file_name?, custom_config? }`,
+group `panel`; the last two as on the site recipe: a short file name,
+`panel` for panel.example.com, and the last-step editor) plans the
 panel's own site through the Sites engine, after the same DNS, port and
 certificate checks as any site. Nginx forwards only `<base>/` to the
 panel's HTTPS listener on `127.0.0.1:<port>` (self-signed, so

@@ -17,7 +17,11 @@ const StepPanelDomain StepKind = "panel.domain"
 const panelUploadMB = 16
 
 // panelDomainInputTypes are panel-domain's inputs.
-var panelDomainInputTypes = map[string]InputType{"domain": InputHostname, "staging": InputBool}
+var panelDomainInputTypes = map[string]InputType{
+	"domain": InputHostname, "staging": InputBool,
+	// The same short file name and last-step editor as any site.
+	"file_name": InputFileName, "custom_config": InputNginxConfig,
+}
 
 func init() { allowedFields[StepPanelDomain] = []string{} }
 
@@ -52,8 +56,14 @@ func (pl *planner) panelDomain(Step) error {
 		}
 	}
 	staging, _ := pl.values["staging"].(bool)
+	file, _ := pl.values["file_name"].(string)
+	if file == "" {
+		file = defaultSiteFile(domain)
+	}
+	custom, _ := pl.values["custom_config"].(string)
 	return pl.planSite(SiteSettings{
 		Domain: domain, Upstream: UpstreamPanel, Port: pl.probe.PanelPort(), BasePath: base,
 		HTTPS: true, WebSocket: true, MaxUploadMB: panelUploadMB, Enabled: true, Staging: staging,
-	}, "")
+		File: file,
+	}, custom)
 }

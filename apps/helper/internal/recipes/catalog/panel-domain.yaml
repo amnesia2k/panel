@@ -12,5 +12,13 @@ inputs:
     help: Use Let's Encrypt's staging service, whose certificates browsers don't trust. Only for trying things out.
     type: bool
     default: false
+  - name: file_name
+    label: File name
+    help: The site's Nginx file, in /etc/nginx/sites-available. Leave empty to name it after the domain's first part (panel for panel.example.com). Kept if the panel's site already exists.
+    type: filename
+  - name: custom_config
+    label: Nginx configuration
+    help: The configuration the panel writes, as you edited it in the last step. Empty builds it from the form.
+    type: nginxconf
 steps:
   - kind: panel.domain
