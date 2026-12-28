@@ -6,5 +6,6 @@ export const securityKeys = {
   sessions: (everyone: boolean) => [...securityKeys.all, "sessions", everyone] as const,
   totp: () => [...securityKeys.all, "totp"] as const,
   allowlist: () => [...securityKeys.all, "allowlist"] as const,
+  rootLogin: () => [...securityKeys.all, "root-login"] as const,
   audit: (filter: AuditFilter) => [...securityKeys.all, "audit", filter] as const,
 };

@@ -25,7 +25,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | 1004 | Role too low, or a setup-mode root session tried something other than creating the admin account | Hide the action |
 | 1005 | Panel not claimed yet | Show the claim-token field |
 | 1006 | Destructive action needs a fresh password | `POST /auth/reauth`, then retry |
-| 1007 | This account may not log in (root while `allow_root` is off and the server isn't in setup mode) | Show the message |
+| 1007 | This account may not log in: root while `allow_root` is off (Settings › Access) and the server isn't in setup mode. The message names the way back, `sudo panelctl allow-root on` | Show the message |
 | 1008 | CSRF token missing/wrong or cross-site request | Reload the session |
 | 1009 | IP not in the allowlist | Show the message |
 | 1010 | The password was right and the account has two-step login; or the code sent was wrong (the message says which) | Show the code field, send the login again with `totpCode` |
@@ -55,7 +55,11 @@ the `admin-user` recipe (anything else is 403, 1004). Setup mode ends, for
 good, when that recipe's job succeeds or any other admin logs in: the claim
 token is deleted and every setup-only session is logged out (its next
 request gets 401, 1001). Outside setup mode root can't log in unless
-`allow_root` is on.
+`allow_root` is on. It is on by default (Phase 8.2): the installer writes
+`allow_root = true`, and the API and helper default to true when the key is
+missing. Installs from before kept the `false` their installer wrote; updates
+never change it. Setup mode's limits only apply while it is off: with root
+allowed, root's login is a normal admin session.
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
 
@@ -71,7 +75,12 @@ the helper in `/var/lib/panel/totp/<user>.json` (root-only).
 `access.ip_allowlist` is rewritten in `/etc/panel/config.toml` by the helper
 (only that key, comments kept, parsed back before the file is replaced), then
 swapped in the API's memory: no restart. A list that leaves out the
-caller's own address is refused, here and in the helper. The audit log is
+caller's own address is refused, here and in the helper. `auth.allow_root`
+(root login to the panel) is rewritten the same way (`access.rootLogin`),
+swapped live in the helper's login check and the API's copy. Turning it off
+is refused (409, 3003) unless another admin can log in to the panel (in an
+admin group, with a usable password in `/etc/shadow`), and it ends root's
+open panel sessions, helper tickets and stored rows. The audit log is
 the helper's JSON-lines file `/var/lib/panel/audit.log`; one listing reads
 its newest 8 MB.
 
@@ -89,6 +98,8 @@ its newest 8 MB.
 | POST | `/api/v1/account/sessions/revoke-others` | session + CSRF | `{}` | `{ loggedOut }`: your other sessions |
 | GET | `/api/v1/access/allowlist` | admin | | `{ entries, yourIp }` (`yourIp` as the panel sees it, after `trust_proxy`) |
 | PUT | `/api/v1/access/allowlist` | admin + CSRF + password within 5 min (1006) | `{ entries }` (IPs or CIDRs, at most 64; empty lets everyone in) | `{ entries, yourIp }`, normalised (`203.0.113.9/24` becomes `203.0.113.0/24`). 400 on a bad entry or a list without `yourIp` |
+| GET | `/api/v1/access/root-login` | admin | | `{ allowRoot, rootSessions }`: the setting in force and how many panel sessions root has open (turning it off ends them) |
+| PUT | `/api/v1/access/root-login` | admin + CSRF + password within 5 min (1006) | `{ allow }` | `{ allowRoot, endedSessions }`. Off without another admin who can log in is 409 (3003). Audited (`access.rootLogin`). SSH root login is separate: `PermitRootLogin`, in the `ssh-hardening` recipe |
 | GET | `/api/v1/access/audit` | admin | `?limit=50&offset=0&action=login&user=alice&ok=false` (all optional; `action` matches the start) | `{ events: [{ time, action, user?, remoteIp?, ok, detail? }], total, truncated }`, newest first. `truncated`: the file is bigger than what was read |
 
 ### Monitoring

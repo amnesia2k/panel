@@ -17,6 +17,20 @@ type AccessAllowlistSetResult struct {
 	Entries []string `json:"entries"`
 }
 
+type AccessRootLoginParams struct {
+	// true lets root log in to the panel; false refuses it unless another admin
+	// account can log in, and ends root's panel sessions.
+	Allow bool `json:"allow"`
+}
+
+type AccessRootLoginResult struct {
+	// auth.allow_root as now written in the config file and in force.
+	AllowRoot bool `json:"allowRoot"`
+
+	// How many of root's panel sessions were ended (0 when turning it on).
+	EndedSessions int `json:"endedSessions"`
+}
+
 type AccountPasswordChangeParams struct {
 	// CurrentPassword corresponds to the JSON schema field "currentPassword".
 	CurrentPassword string `json:"currentPassword"`

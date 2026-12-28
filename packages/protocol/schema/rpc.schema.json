@@ -3291,6 +3291,38 @@
         }
       }
     },
+    "AccessRootLoginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allow"
+      ],
+      "properties": {
+        "allow": {
+          "type": "boolean",
+          "description": "true lets root log in to the panel; false refuses it unless another admin account can log in, and ends root's panel sessions."
+        }
+      }
+    },
+    "AccessRootLoginResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowRoot",
+        "endedSessions"
+      ],
+      "properties": {
+        "allowRoot": {
+          "type": "boolean",
+          "description": "auth.allow_root as now written in the config file and in force."
+        },
+        "endedSessions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of root's panel sessions were ended (0 when turning it on)."
+        }
+      }
+    },
     "AccessAllowlistSetParams": {
       "type": "object",
       "additionalProperties": false,

@@ -62,6 +62,7 @@ const (
 	MethodAccountPasswordChange  = "account.passwordChange"
 	MethodAccountPasswordSet     = "account.passwordSet"
 	MethodAccessAllowlistSet     = "access.allowlistSet"
+	MethodAccessRootLogin        = "access.rootLogin"
 	MethodTotpStatus             = "totp.status"
 	MethodTotpEnrollStart        = "totp.enrollStart"
 	MethodTotpEnrollConfirm      = "totp.enrollConfirm"
@@ -166,6 +167,7 @@ var Methods = map[string]MethodMeta{
 	MethodAccountPasswordChange:  {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAccountPasswordSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodAccessAllowlistSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAccessRootLogin:        {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodTotpStatus:             {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTotpEnrollStart:        {Role: RoleViewer, Destructive: true, Setup: false},
 	MethodTotpEnrollConfirm:      {Role: RoleViewer, Destructive: false, Setup: false},
