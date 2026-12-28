@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
 import { SetupOverviewGuide } from "../guides/page-guides";
@@ -22,6 +22,19 @@ export function SetupOverview() {
         help={<SetupOverviewGuide />}
       />
       {progress ? <NextStep next={next} done={progress.done} total={progress.total} /> : null}
+      {session.data?.setupOnly ? null : (
+        <Link
+          to="/setup/ssh-access"
+          className="flex items-center gap-3 rounded-xl border border-border bg-surface p-4 text-sm hover:bg-muted"
+        >
+          <KeyRound aria-hidden className="h-5 w-5 shrink-0 text-signal-strong" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">SSH access</span>
+            <span className="block text-muted-foreground">Add an SSH key from your computer, see the keys on each account, and choose password login per account.</span>
+          </span>
+          <ArrowRight aria-hidden className="h-4 w-4 shrink-0" />
+        </Link>
+      )}
       <RecipeCatalog />
       {/* Job details can show file contents and package lists, so only admins see them. */}
       {session.data?.role === "admin" ? <JobHistory /> : null}
