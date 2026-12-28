@@ -29,13 +29,27 @@ export async function configureApp(
   // Before anything else, so a blocked IP never reaches a route.
   registerIpAllowlist(app, app.get(LiveAllowlist));
 
-  // Routes are added at init, after this hook: only the editor's save gets
-  // a bigger body than BODY_LIMIT_BYTES. Nest has no per-route bodyLimit.
+  // Routes are added at init, after this hook: only the editors' saves and
+  // the file explorer's upload chunks get a bigger body than
+  // BODY_LIMIT_BYTES. Nest has no per-route bodyLimit.
   app
     .getHttpAdapter()
     .getInstance()
     .addHook('onRoute', (route) => {
       if (route.method === 'PUT' && route.url.endsWith('/files/content')) {
+        route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
+      }
+      if (
+        route.method === 'PUT' &&
+        route.url.endsWith('/files/explorer/content')
+      ) {
+        route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
+      }
+      // A 1 MiB chunk is about 1.4 MB as base64 in JSON.
+      if (
+        route.method === 'PUT' &&
+        route.url.endsWith('/files/explorer/uploads/:id/chunks/:index')
+      ) {
         route.bodyLimit = FILE_SAVE_BODY_LIMIT_BYTES;
       }
       // The code editor hands a whole open file to its language server.

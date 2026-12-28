@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { HardDrive } from "lucide-react";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { cn } from "@/lib/cn";
@@ -60,8 +61,14 @@ export function DiskUsage({ filesystems }: DiskUsageProps) {
               >
                 <div className={cn("h-full rounded-full", BAR_CLASS[level])} style={{ width: `${Math.min(100, fs.usedPercent)}%` }} />
               </div>
-              <p className="text-xs text-muted-foreground">
-                {formatBytes(fs.usedBytes)} used · {formatBytes(fs.availableBytes)} free of {formatBytes(fs.totalBytes)}
+              <p className="flex flex-wrap items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {formatBytes(fs.usedBytes)} used · {formatBytes(fs.availableBytes)} free of {formatBytes(fs.totalBytes)}
+                </span>
+                {/* Files › Folder sizes answers "what is filling it?" */}
+                <Link to="/files" search={{ path: fs.mount }} className="hover:text-foreground hover:underline">
+                  See what uses it
+                </Link>
               </p>
             </div>
           );

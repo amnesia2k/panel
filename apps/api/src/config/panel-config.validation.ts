@@ -13,6 +13,9 @@ import { buildAllowlist } from './ip-allowlist';
  * with a clear list of problems.
  */
 
+/** 100 GB: past this a browser upload is the wrong tool (scp, rsync). */
+const MAX_UPLOAD_MB = 100 * 1024;
+
 const BASE_PATH_PATTERN = /^\/[a-z0-9-]{1,64}$/;
 
 const serverSchema = z
@@ -130,6 +133,23 @@ const panelConfigSchema = z
         },
       )
       .default({ check: true }),
+    files: z
+      .object({
+        /**
+         * The file explorer's upload limits, in megabytes. The helper reads
+         * and enforces them; they are here so a typo fails the API's start
+         * too (the schema is strict).
+         */
+        upload_max_mb: z.number().int().min(1).max(MAX_UPLOAD_MB).default(1024),
+        upload_keep_free_mb: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_UPLOAD_MB)
+          .default(1024),
+      })
+      .strict()
+      .default({ upload_max_mb: 1024, upload_keep_free_mb: 1024 }),
     web: z
       .object({
         /** Folder with the built web app. Empty: don't serve it (dev uses Vite). */
