@@ -225,18 +225,40 @@ Shared data rules:
 > in the helper as the engine's or file's owner, gzip to a 0600 file, and
 > the API streams it to the browser in chunks while it is written
 > (`database-dumps.service.ts`), since helper calls don't stream.
+> `redis-cli --rdb` only writes to a file, so for Redis/Valkey the helper
+> gives it a private 0700 temp folder inside its dump folder, gzips the
+> file into the dump and removes the folder whatever happens.
 > Health and admin (7.4) are optional adapter methods: `overview`,
 > `activity`, `endQuery` and `users` (`engines/*.health.ts`, types in
 > `engines/health.ts`), served by `database-health.service.ts`. Overview is
 > for viewers; activity and users for admins; ending a query needs a fresh
 > password whatever the connection's mode, because it stops someone else's
 > work, and is recorded in the audit log (`databases.queryEnd`). Health
-> methods are relational-only for now; other models report no health tabs.
+> methods sit on every model (`HealthMethods` in `engines/database-engine.ts`):
+> Redis/Valkey and MongoDB have Overview and Activity, Memcached and SQLite
+> Overview only. Each adapter declares `endModes` (Redis ends a client,
+> MongoDB kills an operation), and the service refuses any other mode. The
+> Overview also carries `update`: the helper's `databases.updates` reads
+> `apt-cache policy` for engines the panel installed and the API caches it
+> for 10 minutes (`database-updates.service.ts`); containers aren't checked yet.
 > Every statement runs read-only with a 10 s limit. The alert checker
 > reaches the databases through the `DATABASE_PROBE` token
 > (`alerts/providers/database-probe.interface.ts`), which the databases
 > module fills with `SavedDatabaseProbe`, so alerts depend on an interface,
-> not on the module's internals.
+> not on the module's internals. Every engine with an `overview` except
+> SQLite (a file, not a server) is watched.
+>
+> Every adapter passes one shared contract suite against a real engine
+> (`engines/engine-contract.integration.spec.ts`, CI job `database-engines`):
+> connect, browse, page, query, cancel, read-only refusal, timeout and error
+> mapping over the same 250-item fixture. Each engine is one entry in
+> `CONTRACT_ENGINES`: how to reach it (an env var, skipped when unset), seed
+> the fixture, read a page, run a query that must refuse to write, run
+> something slow and cancel it, and which errors to provoke. An engine
+> that can't do a step says why in its entry instead of passing it
+> silently. SQLite runs through a stand-in for the helper that spawns the
+> real worker per statement and kills it at the limit. A new engine (7.5)
+> joins by adding an entry and a service container to the CI job.
 >
 > The helper's `database-container` recipe starts an engine from its
 > official image (pinned by digest in `recipes/database_images.go`) under
@@ -297,7 +319,9 @@ record must not block the rest"), idempotent on re-run.
 > **Panel differs** (AGENTS.md): no JWT. A session cookie maps to a SQLite row
 > holding the helper's ticket; the helper (root) checks passwords with PAM,
 > the TOTP second step and the 5-minute re-auth, and ends tickets on a
-> password change, a two-step reset or Settings › Sessions. See PLAN.md §2.2
+> password change, a two-step reset, Settings › Sessions, or root's when
+> Settings › Access turns root login off (`auth.allow_root`, on by default,
+> rewritten in the config file by the helper and swapped live in both). See PLAN.md §2.2
 > and §6, and ENDPOINTS.md › "Your account, sessions, access and the audit log".
 
 ## 6. Clients

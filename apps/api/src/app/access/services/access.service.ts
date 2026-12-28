@@ -12,7 +12,25 @@ import {
   isAllowed,
   LiveAllowlist,
 } from '../../../config/ip-allowlist';
+import { LiveRootLogin } from '../../../config/live-root-login';
+import { SessionsService } from '../../auth/services/sessions.service';
 import type { AuditQueryDto } from '../dtos/access.dto';
+
+/** The account auth.allow_root is about. */
+const ROOT_USER = 'root';
+
+export interface RootLoginView {
+  /** auth.allow_root in force. */
+  allowRoot: boolean;
+  /** Root's open panel sessions: turning root login off ends them. */
+  rootSessions: number;
+}
+
+export interface RootLoginChange {
+  allowRoot: boolean;
+  /** How many of root's sessions the change ended. */
+  endedSessions: number;
+}
 
 export interface AllowlistView {
   entries: readonly string[];
@@ -29,7 +47,45 @@ export class AccessService {
   constructor(
     @Inject(HELPER_RPC) private readonly helper: HelperRpc,
     private readonly allowlist: LiveAllowlist,
+    private readonly root: LiveRootLogin,
+    private readonly sessions: SessionsService,
   ) {}
+
+  rootLogin(): RootLoginView {
+    return {
+      allowRoot: this.root.allowed,
+      rootSessions: this.sessions.countActiveFor(ROOT_USER),
+    };
+  }
+
+  /**
+   * The helper refuses "off" unless another admin can log in, rewrites
+   * allow_root and ends root's tickets; then the live copy swaps and root's
+   * stored sessions go, so a root caller is logged out on its next request.
+   */
+  async setRootLogin(
+    session: RequestSession,
+    allow: boolean,
+  ): Promise<RootLoginChange> {
+    let result: { allowRoot: boolean; endedSessions: number };
+    try {
+      result = await this.helper.call(
+        'access.rootLogin',
+        { allow },
+        session.helperTicket,
+      );
+    } catch (error: unknown) {
+      throw toHttpException(error);
+    }
+    this.root.set(result.allowRoot);
+    const endedRows = result.allowRoot
+      ? 0
+      : this.sessions.endAllFor(ROOT_USER);
+    return {
+      allowRoot: result.allowRoot,
+      endedSessions: Math.max(result.endedSessions, endedRows),
+    };
+  }
 
   view(remoteIp: string): AllowlistView {
     return { entries: this.allowlist.entries, yourIp: remoteIp };

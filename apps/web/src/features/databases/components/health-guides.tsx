@@ -1,7 +1,9 @@
 import { Command, GuideHeading, HelpGuide, Note, Warning } from "@/components/help/help-guide";
 
-/** Overview: reading the numbers. */
-export function OverviewGuide() {
+type Model = "relational" | "key-value" | "document";
+
+/** Overview: reading the numbers, per data model. */
+export function OverviewGuide({ model }: { model: Model }) {
   return (
     <HelpGuide title="Need help? Reading the overview">
       <p>The database&apos;s own statistics, refreshed every 30 seconds. Nothing here changes anything.</p>
@@ -10,14 +12,33 @@ export function OverviewGuide() {
           <strong>Connections</strong>: in use against the server&apos;s limit. Near the limit, apps start getting &quot;too many
           connections&quot;. Usually the fix is a connection pool in the app, not a higher limit.
         </li>
-        <li>
-          <strong>Cache / buffer pool hit rate</strong>: reads served from memory. Above 99% is normal for an app&apos;s database;
-          lower for long means the data doesn&apos;t fit in memory (PostgreSQL&apos;s <code>shared_buffers</code>, InnoDB&apos;s{" "}
-          <code>innodb_buffer_pool_size</code>), or the server needs more RAM.
-        </li>
+        {model === "relational" ? (
+          <li>
+            <strong>Cache / buffer pool hit rate</strong>: reads served from memory. Above 99% is normal for an app&apos;s database;
+            lower for long means the data doesn&apos;t fit in memory (PostgreSQL&apos;s <code>shared_buffers</code>, InnoDB&apos;s{" "}
+            <code>innodb_buffer_pool_size</code>), or the server needs more RAM.
+          </li>
+        ) : null}
+        {model === "key-value" ? (
+          <li>
+            <strong>Memory and evictions</strong>: Redis and Memcached keep everything in RAM. At the memory limit they drop keys
+            (evictions) or, with <code>noeviction</code>, refuse writes. Evictions are normal for a cache, a problem for data
+            you need to keep.
+          </li>
+        ) : null}
+        {model === "document" ? (
+          <li>
+            <strong>Operation counts</strong>: reads, writes and commands since MongoDB started. Look twice a minute apart to see
+            the rate. A WiredTiger cache near 100% means the data the app uses doesn&apos;t fit in RAM.
+          </li>
+        ) : null}
         <li>
           <strong>Replication</strong>: whether this server copies another (a replica, read-only) or is copied. A replica far
           behind serves old data.
+        </li>
+        <li>
+          <strong>A newer version</strong>: shown for engines the panel installed, when apt has a newer package. It comes from
+          the package lists as of the last <code>apt update</code>.
         </li>
       </ul>
       <Note>
@@ -29,7 +50,9 @@ export function OverviewGuide() {
 }
 
 /** Activity: running and slow queries, and when to stop one. */
-export function ActivityGuide() {
+export function ActivityGuide({ model }: { model: Model }) {
+  if (model === "key-value") return <KeyValueActivityGuide />;
+  if (model === "document") return <DocumentActivityGuide />;
   return (
     <HelpGuide title="Need help? Running and slow queries">
       <p>
@@ -54,6 +77,55 @@ export function ActivityGuide() {
       <Command text="GRANT SELECT ON performance_schema.* TO 'user'@'localhost';" />
       <Note>
         Restarting PostgreSQL drops every connection for a moment: do it at a quiet time on a server in production.
+      </Note>
+    </HelpGuide>
+  );
+}
+
+/** Redis and Valkey: clients, the slow log, and ending a client. */
+function KeyValueActivityGuide() {
+  return (
+    <HelpGuide title="Need help? Clients and the slow log">
+      <p>
+        Redis runs one command at a time, so instead of running queries this lists the connected clients (CLIENT LIST) and the
+        last command each ran, never its values. Below, the slowest recent commands from the slow log (SLOWLOG GET).
+      </p>
+      <GuideHeading>Ending a client</GuideHeading>
+      <p>
+        <strong>End client</strong> closes that connection (CLIENT KILL ID). The app reconnects on its own if it is written to;
+        a worker waiting on a queue (BLPOP) gives up its wait.
+      </p>
+      <Warning>
+        Only end a client you recognise: a replica&apos;s link or another app&apos;s worker looks the same as a stuck one.
+      </Warning>
+      <Note>
+        Listing clients and reading the slow log need an administrator login (the @admin ACL category). The panel&apos;s own
+        account leaves those out on purpose.
+      </Note>
+    </HelpGuide>
+  );
+}
+
+/** MongoDB: currentOp, the profiler, and killOp. */
+function DocumentActivityGuide() {
+  return (
+    <HelpGuide title="Need help? Running and slow operations">
+      <p>
+        Operations running now (currentOp), refreshed every 5 seconds, and the slowest ones the profiler recorded in the
+        connection&apos;s database.
+      </p>
+      <GuideHeading>Cancelling an operation</GuideHeading>
+      <p>
+        <strong>Cancel</strong> stops it at its next safe point (killOp); the app keeps its connection and gets an error. A
+        write over many documents may be left half done unless it ran in a transaction.
+      </p>
+      <Warning>Only cancel what you recognise as stuck: an index build or a migration may have to start again.</Warning>
+      <GuideHeading>Turning on the profiler</GuideHeading>
+      <p>For slow operations only (over 100 ms), in one database. It adds a little work to each operation.</p>
+      <Command text={'db.getSiblingDB("app").setProfilingLevel(1, { slowms: 100 })'} />
+      <Note>
+        Seeing other logins&apos; operations needs the clusterMonitor role, and cancelling them the killop privilege
+        (clusterManager or hostManager).
       </Note>
     </HelpGuide>
   );

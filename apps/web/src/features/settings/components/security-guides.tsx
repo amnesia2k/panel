@@ -84,6 +84,28 @@ export function AllowlistGuide() {
   );
 }
 
+/** Root login to the panel: what the switch changes, what protects root, the way back. */
+export function RootLoginGuide() {
+  return (
+    <HelpGuide title="Need help? Root login to the panel">
+      <p>
+        This only decides whether <code>root</code> can log in to this panel. SSH is separate: root logging in over SSH is{" "}
+        <code>PermitRootLogin</code>, which Server setup › Secure SSH turns off. Each is its own choice.
+      </p>
+      <p>
+        While root may log in, it has the same protections as everyone: the claim token on a fresh install, login limits that slow
+        down password guessing, and two-step login if you turn it on as root (Settings › Your account).
+      </p>
+      <p>
+        Turning it off is refused until another admin account (in the sudo group, with a password) can log in, so you can't lock
+        everyone out. It logs root out of the panel straight away.
+      </p>
+      <Warning>Turned it off and can't log in as anyone else? Over SSH, turn it back on (this logs everyone out once):</Warning>
+      <Command text="sudo panelctl allow-root on" />
+    </HelpGuide>
+  );
+}
+
 /** The audit log: what's in it and where it lives. */
 export function AuditGuide() {
   return (

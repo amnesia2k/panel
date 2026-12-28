@@ -25,7 +25,7 @@ Unknown `<base>/api/*` paths return 404 with `code` 3001.
 | 1004 | Role too low, or a setup-mode root session tried something other than creating the admin account | Hide the action |
 | 1005 | Panel not claimed yet | Show the claim-token field |
 | 1006 | Destructive action needs a fresh password | `POST /auth/reauth`, then retry |
-| 1007 | This account may not log in (root while `allow_root` is off and the server isn't in setup mode) | Show the message |
+| 1007 | This account may not log in: root while `allow_root` is off (Settings › Access) and the server isn't in setup mode. The message names the way back, `sudo panelctl allow-root on` | Show the message |
 | 1008 | CSRF token missing/wrong or cross-site request | Reload the session |
 | 1009 | IP not in the allowlist | Show the message |
 | 1010 | The password was right and the account has two-step login; or the code sent was wrong (the message says which) | Show the code field, send the login again with `totpCode` |
@@ -55,7 +55,11 @@ the `admin-user` recipe (anything else is 403, 1004). Setup mode ends, for
 good, when that recipe's job succeeds or any other admin logs in: the claim
 token is deleted and every setup-only session is logged out (its next
 request gets 401, 1001). Outside setup mode root can't log in unless
-`allow_root` is on.
+`allow_root` is on. It is on by default (Phase 8.2): the installer writes
+`allow_root = true`, and the API and helper default to true when the key is
+missing. Installs from before kept the `false` their installer wrote; updates
+never change it. Setup mode's limits only apply while it is off: with root
+allowed, root's login is a normal admin session.
 | POST | `/api/v1/auth/logout` | session + CSRF | `{}` | `null`, clears the cookie |
 | POST | `/api/v1/auth/reauth` | session + CSRF | `{ password }` | `{ reauthenticatedAt }` |
 
@@ -71,7 +75,12 @@ the helper in `/var/lib/panel/totp/<user>.json` (root-only).
 `access.ip_allowlist` is rewritten in `/etc/panel/config.toml` by the helper
 (only that key, comments kept, parsed back before the file is replaced), then
 swapped in the API's memory: no restart. A list that leaves out the
-caller's own address is refused, here and in the helper. The audit log is
+caller's own address is refused, here and in the helper. `auth.allow_root`
+(root login to the panel) is rewritten the same way (`access.rootLogin`),
+swapped live in the helper's login check and the API's copy. Turning it off
+is refused (409, 3003) unless another admin can log in to the panel (in an
+admin group, with a usable password in `/etc/shadow`), and it ends root's
+open panel sessions, helper tickets and stored rows. The audit log is
 the helper's JSON-lines file `/var/lib/panel/audit.log`; one listing reads
 its newest 8 MB.
 
@@ -89,6 +98,8 @@ its newest 8 MB.
 | POST | `/api/v1/account/sessions/revoke-others` | session + CSRF | `{}` | `{ loggedOut }`: your other sessions |
 | GET | `/api/v1/access/allowlist` | admin | | `{ entries, yourIp }` (`yourIp` as the panel sees it, after `trust_proxy`) |
 | PUT | `/api/v1/access/allowlist` | admin + CSRF + password within 5 min (1006) | `{ entries }` (IPs or CIDRs, at most 64; empty lets everyone in) | `{ entries, yourIp }`, normalised (`203.0.113.9/24` becomes `203.0.113.0/24`). 400 on a bad entry or a list without `yourIp` |
+| GET | `/api/v1/access/root-login` | admin | | `{ allowRoot, rootSessions }`: the setting in force and how many panel sessions root has open (turning it off ends them) |
+| PUT | `/api/v1/access/root-login` | admin + CSRF + password within 5 min (1006) | `{ allow }` | `{ allowRoot, endedSessions }`. Off without another admin who can log in is 409 (3003). Audited (`access.rootLogin`). SSH root login is separate: `PermitRootLogin`, in the `ssh-hardening` recipe |
 | GET | `/api/v1/access/audit` | admin | `?limit=50&offset=0&action=login&user=alice&ok=false` (all optional; `action` matches the start) | `{ events: [{ time, action, user?, remoteIp?, ok, detail? }], total, truncated }`, newest first. `truncated`: the file is bigger than what was read |
 
 ### Monitoring
@@ -301,7 +312,7 @@ was refused (no primary key, unknown column, a view).
 | POST | `/api/v1/databases/connections/:id/export` | viewer | `{ format: csv \| json, database?, sql? \| schema, table }` | A file download, streamed, capped at 100 MB and 1,000,000 rows. CSV cells that look like formulas are prefixed with `'` |
 | POST | `/api/v1/databases/connections/:id/changes/preview` | admin | `{ database?, schema, table, kind: row.update \| row.insert \| row.delete, key?: [{ column, cellValue }], set?: [{ column, cellValue }], rows?: [{ key }] }` | `{ statement, destructive, reason? }`: the exact statement with its values. Values travel as text (or `null`) and the database casts them |
 | POST | `/api/v1/databases/connections/:id/changes` | admin, read-write connection, password within 5 min (1006) | same as preview, plus `confirm?` | `{ rowsChanged, statement }`. Up to 500 rows per delete; 4111, 4112, 4113 as above |
-| POST | `/api/v1/databases/connections/:id/dumps` | admin, password within 5 min (1006, checked by the helper) | `{ database? }` | `{ dumpId, filename }`. This server's PostgreSQL, MySQL, MariaDB (by socket or loopback), SQLite, and MongoDB when it needs no login (`.archive.gz`) |
+| POST | `/api/v1/databases/connections/:id/dumps` | admin, password within 5 min (1006, checked by the helper) | `{ database? }` | `{ dumpId, filename }`. This server's PostgreSQL, MySQL, MariaDB (by socket or loopback), SQLite, MongoDB when it needs no login (`.archive.gz`), and Redis/Valkey when they let local clients in without a password (a whole RDB snapshot, `.rdb.gz`; `database` is ignored) |
 | GET | `/api/v1/databases/dumps/:dumpId` | admin (the one who started it) | | The `.gz` download, streamed while the dump runs. Open within 10 minutes of starting it; the file is deleted once read or abandoned |
 | GET | `/api/v1/databases/connections/:id/history` | viewer | | Your last 50 statements here (redacted): `[{ id, statement, durationMs, rowCount, createdAt }]` |
 | GET | `/api/v1/databases/connections/:id/saved-queries` | viewer | | `[{ id, name, statement, createdAt }]`: yours |
@@ -319,10 +330,10 @@ was refused (no primary key, unknown column, a view).
 | POST | `/api/v1/databases/connections/:id/documents/query` | viewer; `$out`/`$merge` need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, collection, operation: find \| aggregate \| count, body, allowWrites?, confirm? }`; `$out` needs `confirm` (4111), and writes are audited | `{ documents, hasMore, count, durationMs, wrote }`. `find` takes `{ filter, sort, projection, limit, skip }`, `aggregate` a pipeline, `count` a filter. History keeps the JSON with values replaced by `?` |
 | POST | `/api/v1/databases/connections/:id/documents/changes/preview` | admin | `{ database?, collection, kind: document.replace \| document.insert \| document.delete, documentId?, documentJson?, documentIds? }`. Documents and ids are canonical Extended JSON text (a document up to 400,000 characters, up to 500 ids); a replace may not change `_id` | `{ statement, destructive, reason? }`: `replaceOne`, `insertOne` or `deleteMany({ _id: { $in } })` as it will run |
 | POST | `/api/v1/databases/connections/:id/documents/changes` | admin, read-write connection, password within 5 min (1006) | same as preview, plus `confirm?` | `{ rowsChanged, statement }`: documents changed. A replace of a document that is gone is refused (4113). Audited with values replaced by `?` |
-| GET | `/api/v1/databases/connections/:id/health-tabs` | viewer | | `{ overview, activity, endQuery, users }`: which of the health tabs this engine has (SQLite: Overview only) |
-| GET | `/api/v1/databases/connections/:id/overview` | viewer | | `{ version, uptimeSeconds, databases: [{ name, bytes }], connections: { used, max } \| null, health: [{ label, value, unit, hint, warn }], replication: { role, lagSeconds, replicas }, notes }`. PostgreSQL: cache hit rate, deadlocks, rollbacks; MySQL/MariaDB: buffer pool hit rate, slow queries, failed logins; SQLite: free space and journal mode. Read-only, 10 s limit per statement. `no-store` |
-| GET | `/api/v1/databases/connections/:id/activity` | admin | | `{ running: [{ id, user, database, client, state, waiting, ageSeconds, query }], slow: { available, source, howToEnable, queries }, notes }`. Running queries exclude the panel's own; slow ones come from `pg_stat_statements` or `performance_schema` when on (`howToEnable` says how otherwise). `no-store` |
-| POST | `/api/v1/databases/connections/:id/activity/:target/end` | admin, password within 5 min (1006), whatever the connection's mode | `{ mode: cancel \| terminate }` | `{ ended }`: `false` when it had already finished. `cancel` stops the statement (`pg_cancel_backend`, `KILL QUERY`), `terminate` closes the session (`pg_terminate_backend`, `KILL`). Recorded in the audit log (`databases.queryEnd`) |
+| GET | `/api/v1/databases/connections/:id/health-tabs` | viewer | | `{ overview, activity, endQuery, endModes, users }`: which of the health tabs this engine has and which ways `end` accepts (`cancel`, `terminate`). SQLite and Memcached: Overview only; Redis/Valkey: `terminate`; MongoDB: `cancel` |
+| GET | `/api/v1/databases/connections/:id/overview` | viewer | | `{ version, uptimeSeconds, databases: [{ name, bytes, items? }], connections: { used, max } \| null, health: [{ label, value, unit, hint, warn }], replication: { role, lagSeconds, replicas }, notes, update: { package, installed, candidate, sameMajor } \| null }`. PostgreSQL: cache hit rate, deadlocks, rollbacks; MySQL/MariaDB: buffer pool hit rate, slow queries, failed logins; SQLite: free space and journal mode; Redis/Valkey (`INFO`): memory used, evicted keys, keyspace hit rate, last save, keys per database in `items`; MongoDB (`serverStatus`, `dbStats`): opcounters, WiredTiger cache, memory, replica set; Memcached (`stats`): memory used, hit rate, evictions, items. A figure the account may not read becomes a note. `update` is a newer apt package for an engine the panel installed on this server (helper `databases.updates`, cached 10 minutes), `null` otherwise. Read-only, 10 s limit per statement. `no-store` |
+| GET | `/api/v1/databases/connections/:id/activity` | admin | | `{ running: [{ id, user, database, client, state, waiting, ageSeconds, query }], slow: { available, source, howToEnable, queries }, notes }`. Running queries exclude the panel's own; slow ones come from `pg_stat_statements` or `performance_schema` when on (`howToEnable` says how otherwise). Redis/Valkey: connected clients (`CLIENT LIST`, command name only) and `SLOWLOG GET 20`; MongoDB: `currentOp` and `system.profile` when the profiler is on. `no-store` |
+| POST | `/api/v1/databases/connections/:id/activity/:target/end` | admin, password within 5 min (1006), whatever the connection's mode | `{ mode: cancel \| terminate }` | `{ ended }`: `false` when it had already finished. `cancel` stops the statement (`pg_cancel_backend`, `KILL QUERY`), `terminate` closes the session (`pg_terminate_backend`, `KILL`; Redis/Valkey `CLIENT KILL ID`). MongoDB's `cancel` is `killOp`. A mode not in the engine's `endModes` is refused (400). Recorded in the audit log (`databases.queryEnd`) |
 | GET | `/api/v1/databases/connections/:id/users` | admin | | `{ users: [{ name, host, canLogin, superuser, attributes }], notes }`. Read-only: accounts are made with the `postgres-database` / `mariadb-database` recipes. `no-store` |
 
 ### Logs
@@ -576,7 +587,8 @@ The API calls these; the browser never reaches the helper.
 | `databases.accessCreate` | admin, re-auth | Creates or resets `panel_ro` / `panel_rw` and returns `{ user, password, host: 127.0.0.1, port, socket }`. The API stores the password encrypted and never shows it. `socket` is empty for PostgreSQL (Debian's peer rule keeps other accounts off its socket); MySQL/MariaDB return `/run/mysqld/mysqld.sock`. Redis/Valkey get an ACL user (`~* +@read +@connection -@dangerous`; write adds `+@write -@admin`) saved with `ACL SAVE` or `CONFIG REWRITE`; MongoDB a user in `admin` with `readAnyDatabase` or `readWriteAnyDatabase`. Both run through `redis-cli`/`valkey-cli`/`mongosh` on the discovered loopback port. When the server asks for a password, the optional `adminUser`/`adminPassword` log in on stdin (never argv), are scrubbed from any output and are not kept; without them it is refused with the reason: the helper never reads a database's own password files |
 | `databases.accessDrop` | admin, re-auth | Removes that account (`dropped: false` when it was already gone) |
 | `databases.sqliteQuery` | viewer | One statement on a discovered SQLite file, run as the file's owner by `api/apps/api/dist/workers/sqlite-worker.js`. At most 25 s (the helper's call limit), blobs as `"base64:..."`, integers past 2^53 as strings. Viewers always get a read-only open |
-| `databases.dumpStart` | admin, re-auth | Starts `pg_dump` (as `postgres`), `mariadb-dump`/`mysqldump --single-transaction` or `sqlite3 -readonly .dump` (as the file's owner) or `mongodump --archive` (only when MongoDB needs no login; no password files are written) into a gzip file (0600) under the helper's state folder. At most 2 at once, 2 hours each. Audited as `databases.dump` |
+| `databases.dumpStart` | admin, re-auth | Starts `pg_dump` (as `postgres`), `mariadb-dump`/`mysqldump --single-transaction` or `sqlite3 -readonly .dump` (as the file's owner) or `mongodump --archive` (only when MongoDB needs no login; no password files are written) or `redis-cli --rdb` (only when Redis/Valkey needs no password; written into a 0700 temp folder that is removed afterwards) into a gzip file (0600) under the helper's state folder. At most 2 at once, 2 hours each. Audited as `databases.dump` |
+| `databases.updates` | viewer | `{ updates: [{ engine, package, installed, candidate, sameMajor }] }`: newer versions in `apt-cache policy` for engines the panel installed (from the change journal), compared like dpkg. Read-only |
 | `databases.dumpRead` | admin (the starter) | `{ dumpId, offset }` → up to 512 KiB base64, `done`, `size`, `error`. The file is removed when the last chunk is read or the dump failed |
 | `databases.dumpDelete` | admin (the starter) | Stops the dump and removes its file |
 | `audit.record` | admin | `{ action: databases.*, target, detail, rows }` written to the audit log with the user from the ticket. The API calls it after each change or write query |

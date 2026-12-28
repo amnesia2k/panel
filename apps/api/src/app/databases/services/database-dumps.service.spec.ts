@@ -64,6 +64,23 @@ describe('DatabaseDumpsService', () => {
       ),
     ).toBe('sqlite');
     expect(dumpEngine(connection({ host: 'db.example.com' }))).toBeNull();
+    expect(dumpEngine(connection({ engine: 'valkey', port: 6379 }))).toBe(
+      'valkey',
+    );
+    // A cache holds nothing worth a dump.
+    expect(dumpEngine(connection({ engine: 'memcached' }))).toBeNull();
+  });
+
+  it('dumps a Redis snapshot whole, without naming a database', async () => {
+    const shared = new FakeHelper().on('databases.dumpStart', () => ({
+      dumpId: 'c'.repeat(32),
+      filename: 'redis-2026.rdb.gz',
+    }));
+    const service = new DatabaseDumpsService(shared, () => new FakeHelper(), {
+      find: () => connection({ engine: 'redis', port: 6379, database: '3' }),
+    } as unknown as DatabaseConnectionsService);
+    await service.start(admin, 'conn-0001', '5');
+    expect(shared.calls[0]?.params).toEqual({ engine: 'redis' });
   });
 
   it('starts a dump and streams it once, on its own helper connection', async () => {

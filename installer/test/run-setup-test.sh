@@ -66,6 +66,13 @@ echo "== install on a server whose only admin is root"
 box gpasswd --delete ops sudo >/dev/null
 box bash /root/install.sh --yes --path /p-test --tarball /root/panel.tar.gz --sha256 "$SUM" >/tmp/panel-setup-install.txt
 check "setup mode is on" box test -f /var/lib/panel/setup-mode
+# Setup mode limits root only where root login is off (installs from before
+# Phase 8.2 kept allow_root = false); this test is about those limits.
+box panelctl allow-root off >/dev/null
+for _ in $(seq 1 60); do
+  case "$(box curl -sk https://127.0.0.1:8443/p-test/api/v1/health 2>/dev/null || true)" in *'"reachable":true'*) break ;; esac
+  sleep 0.5
+done
 TOKEN=$(box cat /var/lib/panel/claim-token)
 
 echo "== root creates the admin account"
