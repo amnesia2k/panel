@@ -43,6 +43,9 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 	if isDatabaseEngineStep(s.Kind) {
 		return validateDatabaseEngine(s, inputs)
 	}
+	if isVendorEngineStep(s.Kind) {
+		return validateVendorEngine(s, inputs)
+	}
 	switch s.Kind {
 	case StepNginxSite:
 		return checkInputSet(inputs, siteInputTypes)

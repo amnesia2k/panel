@@ -16,6 +16,13 @@ var recipeEngines = map[string]protocol.DatabaseEngine{
 	"valkey":     protocol.DatabaseEngineValkey,
 	"mongodb":    protocol.DatabaseEngineMongodb,
 	"memcached":  protocol.DatabaseEngineMemcached,
+	// Phase 7.5: from the vendors' repositories.
+	"clickhouse":    protocol.DatabaseEngineClickhouse,
+	"elasticsearch": protocol.DatabaseEngineElasticsearch,
+	"opensearch":    protocol.DatabaseEngineOpensearch,
+	"couchdb":       protocol.DatabaseEngineCouchdb,
+	"influxdb":      protocol.DatabaseEngineInfluxdb,
+	"neo4j":         protocol.DatabaseEngineNeo4J,
 }
 
 // journalJobs bounds the journal read: far more jobs than a server sees.

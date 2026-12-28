@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -105,24 +106,77 @@ func (pl *planner) databaseContainer() error {
 	}
 	totalMiB := int(swap.MemBytes >> 20)
 	if totalMiB < img.MinMemoryMiB {
-		return &BlockedError{Reason: fmt.Sprintf("%s needs a server with at least %d MB of RAM; this one has %d MB.", img.Title, img.MinMemoryMiB, totalMiB)}
+		return &BlockedError{Reason: memoryReason(img.Title, img.MinMemoryMiB, totalMiB)}
 	}
 	cc.MemoryMiB = max(totalMiB/containerMemoryShare/containerMemoryRounds*containerMemoryRounds, containerMemoryRounds)
 	if cc.Port, err = pl.containerPort(img, pl.values["port"].(int)); err != nil {
 		return err
 	}
 	password := pl.values["password"].(string)
-	if err := checkContainerPassword(img, password); err != nil {
+	login := "the password you entered"
+	if img.NoPassword {
+		password, login = "", "no login (the image has no password setting)"
+		pl.warn(img.Title + "'s official image has no setting for a password: it accepts connections without a login, " +
+			"from this server only (127.0.0.1). The password in the form isn't used.")
+	} else if err := checkContainerPassword(img, password); err != nil {
 		return err
 	}
-	account := "account " + img.Account
+	account := "account " + img.Account + " and "
 	if img.Account == "" {
-		account = "no account name"
+		account = "no account name, "
+	}
+	if img.MaxMapCount > 0 {
+		if err := pl.containerMaxMapCount(cc, img); err != nil {
+			return err
+		}
+	}
+	heap := ""
+	if img.MemoryEnv != nil {
+		heap = fmt.Sprintf(" (Java heap %d MB)", containerHeapMiB(cc.MemoryMiB))
 	}
 	pl.change(Change{Kind: StepDatabaseContainer, Container: &cc, Secret: password, Summary: fmt.Sprintf(
 		"Write %s/%s and a root-only %s with the password, then start %s from its official image (pinned by digest): "+
-			"port %d on 127.0.0.1 only, %s and the password you entered, data in the Docker volume %s_data, memory capped at %d MB",
-		cc.dir(), containerComposeFile, containerEnvFile, img.Title, cc.Port, account, cc.project(), cc.MemoryMiB)})
+			"port %d on 127.0.0.1 only, %s%s, data in the Docker volume %s_data, memory capped at %d MB%s",
+		cc.dir(), containerComposeFile, containerEnvFile, img.Title, cc.Port, account, login, cc.project(), cc.MemoryMiB, heap)})
+	return nil
+}
+
+// containerSysctlFile keeps one container's kernel setting after a
+// reboot; one per container, so deleting one leaves the others' in place.
+func containerSysctlFile(name string) string { return "/etc/sysctl.d/60-panel-db-" + name + ".conf" }
+
+// maxMapCountPath is the kernel's vm.max_map_count, as /proc shows it.
+const maxMapCountPath = "/proc/sys/vm/max_map_count"
+
+// containerMaxMapCount raises the host's vm.max_map_count for a search
+// engine: containers share the host's kernel, so the image can't. A
+// higher value (Elastic's own package sets 1048576) is left as it is.
+func (pl *planner) containerMaxMapCount(cc ContainerChange, img containerImage) error {
+	current, _, exists, err := pl.probe.ReadFile(pl.ctx, maxMapCountPath)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return &BlockedError{Reason: "This kernel has no vm.max_map_count setting, which " + img.Title + " needs."}
+	}
+	have, err := strconv.Atoi(strings.TrimSpace(string(current)))
+	if err != nil {
+		return fmt.Errorf("read vm.max_map_count: %w", err)
+	}
+	if have >= img.MaxMapCount {
+		pl.unchanged(fmt.Sprintf("vm.max_map_count is %d already (%s needs %d)", have, img.Title, img.MaxMapCount))
+		return nil
+	}
+	want := strconv.Itoa(img.MaxMapCount)
+	body := fmt.Sprintf("# %s in the container %s maps its index files into memory and refuses to start\n"+
+		"# below this (it was %d).\nvm.max_map_count = %s\n", img.Title, cc.Name, have, want)
+	if err := planWrite(pl.ctx, pl.plan, Step{Kind: StepFileWrite, Path: containerSysctlFile(cc.Name), Mode: defaultFileMode},
+		FileContent(containerRecipeID, Step{}, body), pl.probe); err != nil {
+		return err
+	}
+	pl.change(Change{Kind: StepSysctlSet, Settings: map[string]string{"vm.max_map_count": want},
+		FromSettings: map[string]string{"vm.max_map_count": strconv.Itoa(have)},
+		Summary:      fmt.Sprintf("Apply now: vm.max_map_count = %s (it is %d)", want, have)})
 	return nil
 }
 
@@ -236,6 +290,9 @@ func checkContainerPassword(img containerImage, password string) error {
 	if !containerPasswordPattern.MatchString(password) {
 		return InputErrors{{Field: "password", Message: "Use letters, digits and . _ ~ + = @ % ^ * ! , : ? / - only (no spaces, quotes, $ or #)"}}
 	}
+	if img.Strong {
+		return checkSearchPassword("password", password)
+	}
 	if img.Complex {
 		kinds := 0
 		for _, set := range []string{"abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789"} {
@@ -281,5 +338,17 @@ func (pl *planner) databaseContainerRemove() error {
 		pl.unchanged("The data volume " + cc.project() + "_data is kept: a new container with the same name uses it again")
 	}
 	pl.change(Change{Kind: StepDatabaseContainerRemove, Container: &cc, Summary: summary})
+	// A search engine's kernel setting goes with its container. The
+	// running value stays until the next restart: lowering it now could
+	// break something else that started meanwhile.
+	sysctl, mode, exists, err := pl.probe.ReadFile(pl.ctx, containerSysctlFile(cc.Name))
+	if err != nil {
+		return err
+	}
+	if exists && strings.Contains(firstLine(string(sysctl)), "Managed by Panel (recipe ") {
+		prev := string(sysctl)
+		pl.change(Change{Kind: StepFileRemove, Path: containerSysctlFile(cc.Name), Previous: &prev, Mode: modeString(mode),
+			Summary: "Delete " + containerSysctlFile(cc.Name) + ", the container's vm.max_map_count (the running value stays until the next restart)"})
+	}
 	return nil
 }

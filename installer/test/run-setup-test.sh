@@ -19,7 +19,8 @@ set -eu
 TARBALL="${1:?usage: run-setup-test.sh <release tarball>}"
 NAME=panel-setup-test
 # Base images pinned by digest, like every other image the project builds on.
-case "${BASE:-debian:12}" in
+DISTRO="${BASE:-debian:12}"
+case "$DISTRO" in
   debian:12) BASE=debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75 ;;
   debian:13) BASE=debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c ;;
   ubuntu:22.04) BASE=ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f ;;
@@ -187,6 +188,88 @@ check "the MongoDB account writes to its database" sh -c "docker exec $NAME mong
 for r in sqlite memcached mongodb; do
   check "$r is done" [ "$(api state admin "$r")" = done ]
 done
+
+echo "== databases from vendor repositories (7.5)"
+# status URL [USER PASSWORD [JSON BODY]]: the HTTP status from inside the
+# box. TLS isn't verified: Elasticsearch and OpenSearch use their own
+# certificates on 127.0.0.1.
+status() {
+  docker exec "$NAME" python3 -c '
+import base64, json, ssl, sys, urllib.request, urllib.error
+url, rest = sys.argv[1], sys.argv[2:]
+req = urllib.request.Request(url, data=rest[2].encode() if len(rest) > 2 else None)
+if len(rest) > 2: req.add_header("Content-Type", "application/json")
+if rest: req.add_header("Authorization", "Basic " + base64.b64encode(f"{rest[0]}:{rest[1]}".encode()).decode())
+try: print(urllib.request.urlopen(req, timeout=20, context=ssl._create_unverified_context()).status)
+except urllib.error.HTTPError as e: print(e.code)
+except Exception: print(0)
+' "$@"
+}
+# Listens on PORT, and only on 127.0.0.1.
+local_only() {
+  out=$(docker exec "$NAME" ss -ltnH "sport = :$1")
+  [ -n "$out" ] && ! echo "$out" | awk '{print $4}' | grep -qv '^127\.0\.0\.1:'
+}
+planned() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" "{\"admin_password\":\"Vendor-test-pw-7\"}" | python3 -c 'import json,sys; p=json.load(sys.stdin); sys.exit(bool(p.get("blocked") or p.get("inputErrors")))'; }
+refused_with() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" "{\"admin_password\":\"Vendor-test-pw-7\"}" | python3 -c 'import json,sys; sys.exit(sys.argv[1] not in (json.load(sys.stdin).get("blocked") or ""))' "$2"; }
+# Every distro plans all six; the heavy ones install on one distro each so
+# no single job downloads them all (Elasticsearch and OpenSearch also both
+# want port 9200).
+for r in clickhouse elasticsearch opensearch couchdb influxdb; do
+  check "$r plans on $DISTRO" planned "$r"
+done
+# Neo4j's built-in signing key runs out at the end of 2026; from then the
+# recipe refuses until the panel ships the renewed key.
+NEO4J_KEY_VALID=$([ "$(date -u +%Y)" -lt 2027 ] && echo 1 || echo 0)
+if [ "$NEO4J_KEY_VALID" = 0 ]; then
+  check "Neo4j is refused while its key has expired" refused_with neo4j "expired"
+elif [ "$DISTRO" = debian:12 ]; then
+  check "Neo4j on Debian 12 is refused for its Java" refused_with neo4j "Java 21"
+else
+  check "neo4j plans on $DISTRO" planned neo4j
+fi
+applied admin couchdb '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+check "CouchDB only listens here" local_only 5984
+check "CouchDB asks for a login" [ "$(status http://127.0.0.1:5984/_all_dbs)" = 401 ]
+check "CouchDB's admin logs in" [ "$(status http://127.0.0.1:5984/_all_dbs admin Vendor-test-pw-7)" = 200 ]
+applied admin influxdb '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+check "InfluxDB only listens here" local_only 8086
+check "InfluxDB asks for a login" [ "$(status http://127.0.0.1:8086/api/v2/buckets)" = 401 ]
+check "InfluxDB's admin signs in" [ "$(status http://127.0.0.1:8086/api/v2/signin admin Vendor-test-pw-7 '{}')" = 204 ]
+VENDOR="couchdb influxdb"
+case "$DISTRO" in
+  debian:12)
+    applied admin elasticsearch '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+    check "Elasticsearch only listens here" local_only 9200
+    check "Elasticsearch asks for a login" [ "$(status https://127.0.0.1:9200/)" = 401 ]
+    check "Elasticsearch's elastic account logs in" [ "$(status https://127.0.0.1:9200/ elastic Vendor-test-pw-7)" = 200 ]
+    VENDOR="$VENDOR elasticsearch" ;;
+  ubuntu:24.04)
+    applied admin opensearch '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+    check "OpenSearch only listens here" local_only 9200
+    check "OpenSearch asks for a login" [ "$(status https://127.0.0.1:9200/)" = 401 ]
+    check "OpenSearch's admin logs in" [ "$(status https://127.0.0.1:9200/ admin Vendor-test-pw-7)" = 200 ]
+    VENDOR="$VENDOR opensearch" ;;
+  debian:13)
+    applied admin clickhouse '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+    check "ClickHouse only listens here" local_only 8123
+    # With no login, ClickHouse tries the default account without a password.
+    check "ClickHouse asks for a password" [ "$(status 'http://127.0.0.1:8123/?query=SELECT%201')" != 200 ]
+    check "ClickHouse's default account logs in" [ "$(status 'http://127.0.0.1:8123/?query=SELECT%201' default Vendor-test-pw-7)" = 200 ]
+    VENDOR="$VENDOR clickhouse" ;;
+  ubuntu:22.04)
+    if [ "$NEO4J_KEY_VALID" = 1 ]; then
+      applied admin neo4j '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
+      check "Neo4j only listens here" local_only 7687
+      check "Neo4j refuses its old password" [ "$(status http://127.0.0.1:7474/db/system/tx/commit neo4j neo4j '{"statements":[]}')" = 401 ]
+      check "Neo4j's new password works" [ "$(status http://127.0.0.1:7474/db/system/tx/commit neo4j Vendor-test-pw-7 '{"statements":[]}')" = 200 ]
+      VENDOR="$VENDOR neo4j"
+    fi ;;
+esac
+for r in $VENDOR; do
+  check "$r is done" [ "$(api state admin "$r")" = done ]
+done
+check "no vendor database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'Vendor-test-pw-7' /var/lib/panel"
 check "no database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'db test password' /var/lib/panel"
 # The fixture has no sshd; a real server always does. Installing it here
 # also covers Ubuntu 24.04's socket-activated sshd (ssh.socket).

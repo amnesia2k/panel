@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -42,7 +43,7 @@ func (a *Applier) applyDatabaseContainer(ctx context.Context, c Change, out io.W
 		return Undo{}, err
 	}
 	cc := *c.Container
-	if !containerPasswordPattern.MatchString(c.Secret) {
+	if img.NoPassword != (c.Secret == "") || (c.Secret != "" && !containerPasswordPattern.MatchString(c.Secret)) {
 		return Undo{}, errors.New("the password has characters .env can't hold")
 	}
 	undo := Undo{Kind: undoContainerDown, Path: cc.dir(), Target: cc.project(),
@@ -122,6 +123,10 @@ func (a *Applier) removeContainer(ctx context.Context, cc ContainerChange, out i
 func containerEnv(img containerImage, password string) string {
 	var b strings.Builder
 	b.WriteString(managedMarker("#", containerRecipeID))
+	if img.NoPassword {
+		b.WriteString("# " + img.Title + "'s image has no password setting: it takes connections from this server without a login.\n")
+		return b.String()
+	}
 	b.WriteString("# The database's admin password. Keep this file root-only.\n")
 	fmt.Fprintf(&b, "%s=%s\n", containerSecretEnv, password)
 	if img.SecretEnv != containerSecretEnv {
@@ -142,9 +147,13 @@ func renderCompose(cc ContainerChange, img containerImage) string {
 	fmt.Fprintf(&b, "    image: %q\n", img.Ref)
 	b.WriteString("    restart: unless-stopped\n")
 	b.WriteString("    env_file: [" + containerEnvFile + "]\n")
-	if len(img.Env) > 0 {
+	env := img.Env
+	if img.MemoryEnv != nil {
+		env = append(slices.Clone(env), img.MemoryEnv(cc.MemoryMiB)...)
+	}
+	if len(env) > 0 {
 		b.WriteString("    environment:\n")
-		for _, kv := range img.Env {
+		for _, kv := range env {
 			fmt.Fprintf(&b, "      %s: %q\n", kv[0], kv[1])
 		}
 	}
