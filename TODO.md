@@ -35,7 +35,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ### Authentication (H)(S)
 - [x] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
 - [x] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
-- [x] Root policy: deny unless `allow_root = true`
+- [x] Root policy: deny unless `allow_root = true` (default changes to allowed in Phase 8 › 8.2)
 - [x] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, 30 min idle / 12 h absolute, kept in memory by hash, bounded
 - [x] Claim token checked **in the helper** (`/var/lib/panel/claim-token`, deleted on first successful login; `/var/lib/panel/claimed` marker), so a compromised API can't skip it. Root may claim a fresh server; after that the root policy applies
 - [x] Helper-side backstop limiter: 10 failures per user per 15 min, shared budget for claim-token guesses
@@ -590,15 +590,137 @@ This covers this server's databases and any reached by a connection string. It c
 
 ---
 
+## Phase 8: Access and files (SSH keys, root login, file explorer, browser terminal)
+
+Four pieces that cut out the last common reasons to SSH in: setting up SSH keys and password login per account, root login to the panel on by default with a switch to turn it off, an explorer for the whole server's files, and a browser terminal with your own shell setup. See PLAN.md 5.10, section 8 ("Root login"), 5.11 and 5.12.
+
+### 8.1 SSH access: keys from your computer, password login per account (S)
+The terminal session for setting up an SSH key, turned into screens, ending with the public key uploaded through a file picker; then password login on or off per account. See PLAN.md 5.10.
+
+- [ ] Walkthrough page (Server setup › Access › SSH access, linked from Settings › Your account): pick your computer (Windows/macOS/Linux, detected and switchable), check for an existing key, `ssh-keygen -t ed25519 -C <label> -f <path>` with the prompts and sample output explained (passphrase: a password for the key file, never sent, can't be reset, `ssh-keygen -p` changes it), the optional ssh-agent step, each command with a copy button
+- [ ] Upload by file picker (`accept=".pub"`), drag and drop or paste, read in the browser only (at most 16 KiB). Tips for reaching the hidden `.ssh` folder on each OS. Refused before anything is sent: private keys (`-----BEGIN … PRIVATE KEY-----`), PuTTY `.ppk` (with how to export the public key), anything that isn't exactly one key (several lines: pick one). RFC 4716 keys converted to one line and shown
+- [ ] Fingerprint (SHA256) worked out in the browser and shown next to `ssh-keygen -lf <path>.pub` for comparison; the helper checks the key again and works out the fingerprint itself
+- [ ] Install for an account (yours by default, others by an admin with re-auth) through the existing `ssh.key` step, with a plan preview of the line and permissions (recipe `ssh-key-add`)
+- [ ] Log-in screen: the `ssh` command with port and `-i` filled in, the server's host key fingerprints to compare before typing `yes`, and a "Check my login" button that matches `Accepted publickey for <user> … SHA256:<fp>` in the journal since the key was added (`ssh.keyLoginCheck`; `ParseKeyLogins` reads the fingerprint)
+- [ ] `~/.ssh/config` builder: `Host` (server name), `HostName`, `User`, `Port`, `IdentityFile`, `IdentitiesOnly yes`, with how to open the file on each OS
+- [ ] Keys list per account (H): type, label, fingerprint, options shown read-only, added by Panel or not, last used (`ssh.keys`)
+- [ ] Remove a key (H)(S): `ssh.keyRemove` by fingerprint, backup first, other lines kept byte for byte, typed confirmation for keys Panel didn't add, refused when it's the last key of an account with password login off (recipe `ssh-key-remove`)
+- [ ] Password login per account (H)(S): `ssh.userPasswordAuth` owns `/etc/ssh/sshd_config.d/99-panel-users.conf` (`Match User` blocks, closed with `Match all`); choices are server default, allowed, not allowed; the value in force read from `sshd -T -C`, with another file's winning rule shown read-only (`ssh.access`)
+  - [ ] Check how a `Match` inside an included file is scoped on the OpenSSH of all four distros, and test both cases
+  - [ ] Off: needs a key in `authorized_keys`; for your own account or an admin, also a key login in the last 7 days (`guard.ssh-key-login` with `user` and fingerprint); a non-admin with no keys is allowed with typed confirmation
+  - [ ] On: needs a usable password (`passwd -S`), with an offer to set one; lists and offers the fail2ban and `ufw limit` protections
+  - [ ] Refuse any change that leaves no admin able to SSH in
+  - [ ] Every change: preview, re-auth, `sshd -t`, reload (never restart), then `sshd -T -C` for every listed account and one unlisted; restore and reload on any mismatch; one audit entry; undo
+- [ ] Guides, brief by default: the walkthrough; passphrase and agent; one key per computer or per server with `~/.ssh/config`; "I lost my computer or my key" (provider console, reset root password, rescue mode, another key, then add the new key and remove the old one; backing keys up); troubleshooting (`ssh -v`, permissions, too many authentication failures, changed host key, Windows key permissions); the warning before turning passwords off says the panel is still a way back in
+- [ ] Tests: web (the fingerprint matches `ssh-keygen -lf` fixtures for ed25519, RSA and ECDSA; private keys and `.ppk` refused with no request sent; RFC 4716 conversion); helper (Match file render, `sshd -t` failure restores, last-key and last-admin guards, removing one line keeps the rest); container test with a real sshd on the four distros checking `sshd -T -C` per account
+- [ ] Protocol schema, ENDPOINTS.md and ARCHITECTURE.md updated in the same change
+
+### 8.2 Root login to the panel: allowed by default, with a switch to turn it off (S)(H)
+See PLAN.md section 8, "Root login".
+
+- [ ] Installer writes `allow_root = true`; the API's zod default and the helper's default become `true`; existing installs keep the value they have (updates never rewrite it)
+- [ ] Settings › Access: "Allow root to log in to the panel" switch (`access.rootLogin`, re-auth, audited); the helper rewrites only `allow_root` in `/etc/panel/config.toml`, like `access.allowlistSet`, and the API swaps it live
+- [ ] Turning it off is refused unless another admin account can log in to the panel (in an admin group, usable password); it ends root's open panel sessions (`auth.revoke`) and says so first
+- [ ] After the wizard creates an admin user, a dismissible suggestion to turn root login off (never done automatically)
+- [ ] Guide: what it changes (panel only, not SSH's `PermitRootLogin`), the protections root has meanwhile (claim token, rate limits, 2FA), and `sudo panelctl allow-root on` over SSH as the way back
+- [ ] Update ENDPOINTS.md (1007 message), docs/commands.md (`[auth] allow_root`), and the helper and API tests that assume `false`
+
+### 8.3 File explorer: the whole server, the way `cd` and `ls` see it
+Grows today's read-only app-folder browser (`/files`) into an explorer for the whole server, as the logged-in account by default. Replaces the post-v1 "file manager" item. See PLAN.md 5.11.
+
+#### Helper (H)(S)
+- [ ] `files.*` take an absolute path and a `mode` (`self` | `root`); a `/`-rooted open in `beneath` with `RESOLVE_NO_MAGICLINKS`; app folders keep "save as the folder's owner"
+- [ ] Run each call as the logged-in account on a locked thread (`setfsuid`, `setfsgid`, per-thread `setgroups`, as `beneath/write_linux.go`), always restored; test: a listing matches `sudo -u <account> ls -la`
+- [ ] "Permission denied" answers carry the folder's owner, group and mode, so the page can say why
+- [ ] Never-shown list (even as root): `/var/lib/panel/totp/`, the database encryption key, the claim token, sessions, the helper socket
+- [ ] Secret list (password again, audited): today's patterns plus `/etc/shadow`, `/etc/gshadow`, SSH host keys, `~/.ssh` private keys, `/etc/panel/config.toml`, Let's Encrypt `privkey.pem`
+- [ ] Protected paths for writes (typed confirmation, never recursive delete): `/` and top-level folders, `/boot`, `/etc/ssh`, sudoers, `passwd`/`group`/`shadow`, `fstab`, `pam.d`, `/etc/panel`, `/opt/panel`, `/var/lib/panel`, `/usr`, protected units; `sshd -t` / `nginx -t` before saving their configs
+- [ ] Only regular files are opened (`O_PATH` + `fstat` first): devices, FIFOs and sockets never read; `/proc` files read up to the 1 MB cap
+- [ ] Search by name (as the account, one filesystem, skips `/proc` `/sys` `/dev`, 1,000 results or 10 s) and Tab completion (`files.complete`)
+- [ ] Folder sizes as a cancellable job with a time limit (`du`-like, in Go)
+- [ ] Writes: new, rename, move, copy (jobs across filesystems), delete (backup up to 10 MB, folder preview of count and size, typed name for a non-empty folder), chmod (with `-R` count first), chown (root only)
+- [ ] Upload in 1 MiB chunks to `/var/lib/panel/uploads/`, moved into place as the account; size limit and free-space floor as settings; unfinished uploads cleaned after an hour
+- [ ] Download a file or a folder (`.tar.gz`/`.zip`) in chunks, never whole in memory
+- [ ] Compress and extract with Go's standard library: entries outside the target refused, size and count limits
+- [ ] `dpkg -S` owner and Panel's marker in the info call
+
+#### API (S)
+- [ ] `/api/v1/files` with `path` and `mode`; upload, download, search, complete, sizes, chmod, chown, archive routes; CSRF on writes, password within 5 min where PLAN 5.11 says
+- [ ] "View as root": admins only, needs the password, ends after 15 minutes, audited on and off
+- [ ] Pinned folders per person (new migration)
+- [ ] Audit every write and every secret read; plain browsing isn't audited
+
+#### Web
+- [ ] Address bar: absolute and relative paths, `~`, `~user`, `..`; Tab completion; Enter to go; each folder its own URL (`/files?path=`)
+- [ ] Breadcrumbs with "Copy path", Up, Back and Forward, keyboard (`/` or Ctrl+L, arrows, Enter, Backspace, Delete)
+- [ ] `ls -la` columns (name, size, `rwxr-xr-x` and octal, owner:group, modified, link target, broken links in red), show or hide dotfiles, sort, filter, folders first; paged, virtualized list for big folders
+- [ ] Side list: home, `/`, `/etc`, `/var/www`, `/var/log`, app folders, pinned folders
+- [ ] Info panel (stat, package, Panel marker, app or site using it)
+- [ ] View: text, images (SVG as an image), binary note; logs open in the Logs viewer; Edit opens the Monaco editor
+- [ ] Upload (drag and drop, folders too, progress), download, bulk select and actions, chmod dialog in sync with octal, `777` warning
+- [ ] Red bar and timer while View as root is on; the account each write runs as is shown before it runs
+- [ ] "In a terminal: …" under every action, with a copy button
+- [ ] App "Browse files" and the dashboard's disk card open the explorer (at the app folder, at folder sizes)
+- [ ] Phone layout: drawer side list, two-line entries
+
+#### Guides
+- [ ] The map of a Linux server; permissions in plain words; why "Permission denied" and when View as root fits; before changing system files (backups, prefer the recipes, putting a backup back); big transfers with `scp`/`rsync`
+
+#### Tests
+- [ ] Helper: as-account listing matches `sudo -u`; never-shown paths refused as root; protected paths; devices and FIFOs never opened; magic links not followed; zip-slip and bomb archives refused; upload staging cleaned; credentials restored after a panic
+- [ ] Container test on the four distros: browse as a non-admin, View as root, upload, edit `/etc/nginx` with `nginx -t`, delete with backup
+- [ ] Web: path parsing (`~`, `..`, relative), completion, octal and `rwx` conversion, terminal command text
+- [ ] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
+
+### 8.4 Browser terminal: your own shell, set up the way you set it up (S)
+Your login shell in the browser, with your bash or zsh, theme, plugins, aliases and default editor working, as `ssh` would give you. Replaces the post-v1 "opt-in web terminal" item. See PLAN.md 5.12.
+
+#### Helper (H)(S)
+- [ ] PTY from `/dev/ptmx` (own small openpty or `creack/pty`); `terminal.open` (account or root, start folder, size), a raw byte stream per terminal after a JSON-RPC handshake, `terminal.resize`, `terminal.close`, `terminal.list`
+- [ ] Login shell from `/etc/passwd` with `argv[0]` `-zsh`/`-bash`, starting in `/` by default (the start folder when one is passed; a per-person setting switches to the home folder; `HOME` stays the account's home so `cd ~` works); environment built from scratch (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`)
+- [ ] PAM session through `/etc/pam.d/panel-terminal` (`pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), installed by the installer and on the uninstaller's allowlist; shows in `who` and `loginctl`, gets `XDG_RUNTIME_DIR`
+- [ ] Drop to the account (`setgid`, `initgroups`, `setuid`, then a `getuid` check) before anything runs; its own transient scope so closing ends everything it started
+- [ ] Detached for 15 minutes with the last 1 MiB of output kept, reattach replays it; `SIGHUP` after that, and `SIGHUP` then `SIGKILL` after 5 s on logout, session revoke or password change
+- [ ] Backpressure: stop reading the PTY while the browser is behind; caps of 4 terminals per person and 10 per server
+- [ ] Optional recording (asciinema `.cast`, `/var/lib/panel/recordings/`, root only, 30 days), off by default
+
+#### API (S)
+- [ ] `POST /api/v1/terminals` (re-auth within 5 min, plus 2FA when on; CSRF) returns a one-time ticket; a WebSocket per terminal for binary frames (checks `Origin`, the cookie and the ticket), separate from the live socket
+- [ ] Settings › Access: "Browser terminal" switch (off on install) and the accounts allowed (admins by default); the wizard offers it at the end
+- [ ] Typing counts as activity for the panel session; 30-minute idle close (a setting); the 12-hour limit still applies
+- [ ] Audit: start, end, account, root or not, IP, duration; never keystrokes unless recording is on
+
+#### Web
+- [ ] `features/terminal`, lazy-loaded xterm.js (fit, search, web-links, Unicode 11, WebGL), bundled, not from a CDN
+- [ ] MesloLGS NF shipped as a web font and used by default so Powerlevel10k and other Nerd Font themes draw correctly; font, size, colour theme, cursor and scrollback per browser
+- [ ] Truecolor, mouse, resize, bracketed paste, alternate screen (nano, vim, nvim fully usable)
+- [ ] Copy on select, Ctrl+Shift+C/V and right-click; confirm before pasting several lines
+- [ ] A note about Ctrl+W/T/N, and full screen with Keyboard Lock where the browser supports it
+- [ ] Tabs; "Root shell" button for admins (re-auth, red bar); "recorded" mark when recording is on
+- [ ] "Open terminal here" on Files, Apps and Sites (start folder passed to the helper, never typed into the shell)
+- [ ] Phone: extra key row (Esc, Tab, Ctrl, Alt, arrows, `|`, `~`, `/`, `-`), pinch to zoom
+- [ ] Links both ways with Settings › Your terminal (shell, theme, editor)
+
+#### Guides
+- [ ] What it is (the same as `ssh`), first commands, copy and paste and the browser's keys, `sudo`, tmux for long jobs, why prompt icons need the font, reading a pasted command before running it (warning before `rm -rf`, `chmod -R 777`, `curl … | sh`, root)
+
+#### Tests
+- [ ] Helper: the shell runs as the account (uid, gid, groups), login files are read (a marker in `.zprofile` and `.bash_profile`), the environment has nothing from the helper, a closed terminal leaves no processes, reattach replays output, logout ends terminals, caps enforced
+- [ ] Container test on the four distros: bash and zsh with Oh My Zsh, `nvim` opens as the default editor, resize, a root shell needs re-auth
+- [ ] Web: the extra key row's sequences, paste confirmation, reconnect
+- [ ] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
+
+- [ ] **Exit:** from a fresh browser, set up an SSH key with the file picker and log in with it, turn password login off for one account and keep it on for another, turn root login to the panel off and back on, find, read and fix a file anywhere on the server (an Nginx config, a log, a wrong owner, what's filling the disk), and open a terminal in the browser with your zsh theme and editor working, all without SSH and on a phone as well as a desktop
+
+---
+
 ## Post-v1 backlog
 
 Ordered and described in [PLAN-V2.md](PLAN-V2.md). New items there (DNS, email, server templates, uptime checks and more) are added here when their release starts.
 
 - [ ] Preview deployments per branch, zero-downtime deploys (blue/green for PM2 and Compose)
 - [ ] PHP-FPM + WordPress recipe
-- [ ] File manager, limited to chosen roots and running as the logged-in user rather than root
 - [ ] App folders (browsing and reading done, Phase 4 › Apps; the code editor moved to Phase 6 › Code editor in the browser): Git from the page: changes, commit and push to the connected repository, pull `main`/`master` or another branch, switch branches. Uncommitted work is never discarded without a warning
-- [ ] Opt-in web terminal (as the logged-in user, through PTY in the helper, disabled by default)
 - [ ] Backups: databases and web roots to S3-compatible storage on a schedule
 - [ ] Community recipes (signed by a review process)
 - [ ] Multi-server: helper agent mode over mTLS, with a central dashboard

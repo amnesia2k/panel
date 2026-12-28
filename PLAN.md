@@ -35,7 +35,7 @@ These are technical problems in `docs/original-design.md`. Each one would have b
 | 5 | Install Node with the system | Production servers often have their own Node (nvm, NodeSource, or the Node used by PM2 apps). Changing it breaks the user's apps. | **Bundle a private Node runtime** in `/opt/panel/runtime/`. Never use or change the system `node`. |
 | 6 | `ufw allow 8443` | If UFW is **inactive**, enabling it can lock the user out of SSH. Many servers use nftables, firewalld, or only a cloud firewall. | Only add a rule if UFW is already **active**. Otherwise print instructions, including a reminder about the cloud provider's firewall or security group. Never turn on a firewall. |
 | 7 | Next.js for the frontend | SSR is not needed, and Next.js adds a server runtime. | **React + Vite static SPA**, served by the API. |
-| 8 | Panel is reachable on the internet as soon as installation finishes | Bots will try `root` with common passwords right away. | **Claim token:** the installer prints a one-time token, and the first login must include it. Root login is **off by default**. Lockout and rate limiting are in Phase 1, not Phase 6. |
+| 8 | Panel is reachable on the internet as soon as installation finishes | Bots will try `root` with common passwords right away. | **Claim token:** the installer prints a one-time token, and the first login must include it. Root may log in to the panel by default, behind the claim token, lockout and rate limiting (in Phase 1, not Phase 6) and optional 2FA. An admin can turn root login off in Settings › Access. |
 | 9 | `sudo` group means admin | Some systems use `admin` or `wheel`, or grant sudo through `/etc/sudoers.d`. | The helper decides admin status from a configurable list of groups (default `sudo`, `admin`, `wheel`). Anyone outside it is read-only. |
 | 10 | Uninstall "removes what the installer added" | Without a record of what was added, the uninstaller has to guess. | **Install manifest** at `/var/lib/panel/manifest.json` lists every file, user, unit, and firewall rule that was added. Uninstall replays it in reverse. This also makes reinstalling idempotent. |
 
@@ -274,7 +274,7 @@ Steps 1–5 are the **server setup wizard** (Phase 3). Steps 6–10 are **Apps +
 - Optional: move SSH to another port. This does not add real security, but it cuts log noise a lot.
 - The dashboard shows failed SSH logins and banned IPs, so the user can see the attacks and switch to keys later with one click.
 
-**Root login in setup mode:** a fresh server only has `root`, but the panel blocks root by default. So in setup mode, root can log in once with the claim token. As soon as step 2 creates the sudo user, the panel switches to that user and turns off root login.
+**Root login to the panel:** a fresh server only has `root`, so root claims the panel with the claim token and runs the wizard. Root keeps working after that: the panel doesn't block root by default. Once step 2 has created an admin user, the panel *suggests* turning root login to the panel off (Settings › Access) and logging in as that user, but it never does it on its own. This is separate from SSH root login (`PermitRootLogin`, in `ssh-hardening`): each one is its own choice.
 
 ### 5.5 Steps missing from the manual workflow
 
@@ -535,6 +535,220 @@ A new alert rule, "database unreachable" (Phase 6 alerts), covers saved connecti
 
 Steps 7.2, 7.3 and 7.4 can be built at the same time once 7.1 is merged. Step 7.5 splits by engine. Each step ships its guides: connecting, the SSH tunnel for a desktop client, reading a query plan, what a change can't undo, taking a dump before a big change, and why the container route is offered.
 
+### 5.10 SSH access: keys from your computer, and password login per account (Phase 8)
+
+Today the panel takes a pasted public key in the `admin-user` recipe and turns SSH password login off for the whole server (`ssh-hardening`). People who don't know the commands get stuck before either of those. They don't know a key is two files, where those files live, or which one to hand over. Some paste the private key. This page walks them through exactly what they would type in a terminal on their own computer, one screen at a time. It then takes the public key **through a file picker**, installs it, proves the login works, and only after that offers to turn passwords off. That last choice is made **per account**, not only for the whole server.
+
+It lives at Server setup › Access › SSH access, and Settings › Your account links to it ("Add an SSH key"). It works on your own account by default, and an admin can pick another. Root and service accounts are refused as targets, as in every recipe.
+
+#### 5.10.1 The walkthrough (the terminal session, as screens)
+
+Each screen shows the exact command with a copy button, what the output looks like when it worked, and what it looks like when it didn't. Commands are given for Windows (PowerShell), macOS and Linux. The tab is picked from the browser and can be switched.
+
+| # | Screen | Command shown | What the panel checks or explains |
+|---|---|---|---|
+| 1 | Your computer | — | Which terminal to open (PowerShell on Windows, Terminal on macOS and Linux). Windows 10 and 11 already include OpenSSH, so PuTTY isn't needed |
+| 2 | Do you already have a key? | `Get-ChildItem $env:USERPROFILE\.ssh` · `ls -l ~/.ssh` | Sample output, and which file is which: `id_ed25519` is private and never leaves the computer, `id_ed25519.pub` is public and is the only one the panel wants. Older `id_rsa.pub` and `id_ecdsa.pub` keys work too |
+| 3 | Make a key | `ssh-keygen -t ed25519 -C "<label>" -f <path>` | The label is prefilled as `<account>@<server name>` and can be edited. File name: the default `id_ed25519` (one key for this computer), or `id_ed25519_<server name>` (one key per server, see screen 9). Walks through the three prompts with sample output. The **passphrase** is a password for the key file: it is never sent to the server, it can't be reset if forgotten, and it can be changed later with `ssh-keygen -p -f <path>`. Shows the fingerprint and randomart ssh-keygen prints on success, so people recognise that it worked |
+| 4 | Type the passphrase once (optional) | Windows: `Set-Service ssh-agent -StartupType Automatic; Start-Service ssh-agent` (as administrator), then `ssh-add <path>` · macOS: `ssh-add --apple-use-keychain <path>` · Linux: `ssh-add <path>` | The agent keeps the unlocked key in memory, so the passphrase is asked once per session |
+| 5 | Upload the public key | — | **File picker** (`accept=".pub"`), drag and drop, or paste. How to reach the hidden folder in the picker: on Windows type `%USERPROFILE%\.ssh` in the file name box, on macOS press ⌘⇧G and type `~/.ssh` (⌘⇧. shows hidden files), on Linux press Ctrl+H. The browser reads the file itself (`File.text()`, at most 16 KiB) and sends nothing until the checks below pass |
+| 6 | Is this the right key? | `ssh-keygen -lf <path>.pub` | Shows the key type, its label and its SHA256 fingerprint, worked out in the browser so it matches what the command prints. People compare the two before installing |
+| 7 | Install it | — | Pick the account (yours by default). Plan preview: the exact line added to `/home/<user>/.ssh/authorized_keys`, with `.ssh` at 0700 and the file at 0600, owned by the account. A key that's already there changes nothing. Adding a key to someone else's account asks for your password again |
+| 8 | Log in from your computer | `ssh <user>@<host>` (with `-p <port>` when SSH isn't on 22, read from `sshd -T`, and `-i <path>` for a key that isn't the default) | Before the first connection the page shows the **server's host key fingerprints**, so people compare them before typing `yes` instead of trusting blindly. Then a **"Check my login"** button looks in sshd's journal for `Accepted publickey for <user> … SHA256:<fingerprint>` since the key was added. It reports either "Logged in with this key at 14:02 from 203.0.113.7" or "No login yet" with the troubleshooting list. It is a single check, not a live wait (the same decision as Phase 3) |
+| 9 | Make `ssh <name>` work (optional) | `notepad $env:USERPROFILE\.ssh\config` · `nano ~/.ssh/config` | Builds a `Host` block with the server's name, `HostName`, `User`, `Port`, `IdentityFile` and `IdentitiesOnly yes`, with a copy button. It explains why `IdentitiesOnly` matters ("Too many authentication failures") and that on Windows the file has no `.txt` extension. Then `ssh <name>` |
+| 10 | Next | — | Once screen 8 has passed, offers to turn off password login for this account (5.10.3) |
+
+**What the upload refuses, in the browser, before anything is sent:**
+- **A private key:** text starting with `-----BEGIN` (`OPENSSH`, `RSA`, `EC` or plain `PRIVATE KEY`), or a PuTTY `.ppk` file. The page says "this is the private key, pick the file ending in `.pub`" and confirms nothing left the computer. For a `.ppk` it shows how to get the public key: PuTTYgen's "Public key for pasting into OpenSSH authorized_keys file", or `puttygen key.ppk -O public-openssh`.
+- **Not exactly one key:** a file with several key lines lists them and asks which one to install. Anything else is refused with the reason.
+- An RFC 4716 key (`---- BEGIN SSH2 PUBLIC KEY ----`, exported by some Windows tools) is converted to the one-line OpenSSH form, and the result is shown before it is installed.
+
+The browser's checks are only there to help. The helper checks the key again with the existing `sshkey.go` rules (type, base64 body, no options, no private keys) and works out the fingerprint itself.
+
+#### 5.10.2 Keys on the server: list and remove
+
+- For each account, the page lists the lines in `authorized_keys`: type, label, fingerprint, any options (`command=`, `from=` and so on, shown but never edited), whether Panel added the key, and when it was last used to log in (from the journal, for as far back as the journal goes).
+- **Remove** (recipe `ssh-key-remove`, new step `ssh.keyRemove`, chosen by fingerprint). The file is backed up, only that line is removed and every other line is kept byte for byte. A key Panel didn't add needs typed confirmation. This is a deliberate line-level exception to rule 1 of 5.2, the same one `ssh.key` already makes when it adds a line. The panel never rewrites the file as a whole.
+- **Lockout guard:** removing the last key of an account whose password login is off is refused, unless the same change turns password login back on. A key used in the last 24 hours gets a warning first.
+
+#### 5.10.3 Password login per account
+
+sshd allows this with a global setting plus `Match User` blocks that override it for named accounts. Panel keeps every per-account choice in one file of its own:
+
+```
+# Managed by Panel — id: <uuid>
+Match User alice
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+Match User deploy
+    PasswordAuthentication yes
+Match all
+```
+
+- **Why the file is `99-panel-users.conf` and ends with `Match all`:** a `Match` block runs until the next `Match` or the end of the config. Debian and Ubuntu include `sshd_config.d/*.conf` at the **top** of `sshd_config`, so a block left open could take over the main file's lines that follow it. Sorting last among the drop-ins and closing with `Match all` keeps the blocks contained. If a main-file keyword that isn't allowed inside `Match` still ends up there, `sshd -t` rejects it and the step puts the old file back. While building this, check how the OpenSSH on each of the four supported distributions scopes a `Match` inside an included file, and test both cases.
+- **Three choices per account:** *Server default* (with the current global value shown, from `ssh-hardening` or the image), *Allowed*, or *Not allowed*. The value actually in force comes from `sshd -T -C user=<u>,host=<h>,addr=<a>`, never from reading our own file. That way another file's rule that wins (an admin's own `Match` in a drop-in that sorts earlier) is shown read-only as "another setting wins: <file>". If the config has `Match Address` or `Match Host` rules, the page says the answer can depend on where you connect from.
+- **Turning password login off for an account** needs at least one key in its `authorized_keys`. For your own account or any admin, it also needs a key login on record in the last 7 days: `guard.ssh-key-login` gains a `user` field and can match a fingerprint. For a non-admin account with no keys at all, such as a deploy account nobody logs in to, this is pure hardening. It is allowed with typed confirmation: "nobody can SSH in as deploy until a key is added".
+- **Turning password login on for an account** needs the account to have a usable password (`passwd -S` shows `P`). If it's locked or empty, the same flow offers to set one (`account.passwordSet`, with the strength check and generator). The page lists the protections that apply (the fail2ban jail, `ufw limit` on the SSH port) and offers any that are off.
+- **The last-admin guard:** a change that would leave no admin able to log in over SSH, either with a key on record or with a password allowed, is refused.
+- **Every change:** plan preview of the whole file, re-auth, write, `sshd -t`, then `reload` (never restart, so open SSH sessions stay up). After that, `sshd -T -C` checks every account in the file and one account that isn't in it. If any answer differs from what was asked for, the previous file is restored and sshd reloads. Each change gets one audit entry, and undo restores the previous file.
+- **Next to the global switch:** the page shows the server default and the per-account choices together. If the global setting is turned off while an account is set to *Allowed*, that account stays allowed, and the preview says so.
+- Root isn't offered here. `PermitRootLogin` stays in `ssh-hardening`.
+- The warning before turning passwords off says plainly that **the panel itself is still a way in**: panel login goes through PAM over HTTPS and doesn't depend on sshd's settings. So if keys stop working, password login can be turned back on from here.
+
+#### 5.10.4 Guides
+
+Each screen has a brief guide. The long ones sit under their own headings:
+- What an SSH key is, and making one on Windows, macOS and Linux (the walkthrough above, in the existing `ssh-key-guide.tsx` style).
+- The passphrase and the agent.
+- One key per computer or one per server, and the `~/.ssh/config` pattern with `IdentitiesOnly`.
+- **"I lost my computer or my key"**: you are not locked out for good. The provider's web console isn't SSH, so the password settings don't affect it. You can also reset the root password from the provider's dashboard, boot rescue mode, or use another key that's already authorized. After that, add the new key here and remove the old one. Prevention: keep the key in a password manager that can act as the SSH agent, authorize a second device, and keep a password on the admin account for the console.
+- **Troubleshooting:** `Permission denied (publickey)` and `ssh -v`, permissions on `.ssh`, "Too many authentication failures", "REMOTE HOST IDENTIFICATION HAS CHANGED" after a rebuild (`ssh-keygen -R <host>`), and "UNPROTECTED PRIVATE KEY FILE" on Windows (the `icacls` fix).
+
+#### 5.10.5 Pieces
+
+| Part | What |
+|---|---|
+| Recipes | `ssh-key-add` (the existing `ssh.key` step), `ssh-key-remove` (`ssh.keyRemove`), `ssh-password-login` (new `ssh.userPasswordAuth` step that owns `99-panel-users.conf`, plus `guard.ssh-key-login` with `user` and a fingerprint) |
+| Read-only helper calls | `ssh.keys` (an account's keys, with fingerprints and last use), `ssh.access` (the value in force for each account from `sshd -T -C`, the server default, SSH port(s), host key fingerprints), `ssh.keyLoginCheck` (a journal match by account and fingerprint since a time; `ParseKeyLogins` learns to read the fingerprint at the end of the line) |
+| Web | `features/ssh-access`: the walkthrough, a file picker that only reads files locally, a fingerprint function, detection of private keys and `.ppk` files, RFC 4716 conversion, the `~/.ssh/config` builder |
+| Docs | Protocol schema (`bun run gen`), ENDPOINTS.md, ARCHITECTURE.md (the `99-panel-users.conf` rule) |
+
+### 5.11 File explorer: the whole server, the way `cd` and `ls` see it (Phase 8)
+
+Today's file browser (`/files`) only opens app folders (`/var/www`, `/srv` and folders apps run from), always inside one folder (`openat2(RESOLVE_BENEATH)`). People still SSH in to look at `/etc/nginx`, read a file in `/var/log`, find out what's filling `/home`, or fix a file's owner. The file explorer lets them move around the whole server the way `cd` and `ls -la` would. They see what their own Linux account could see over SSH, with the same permissions, and with the terminal command for each action shown so the panel also teaches the commands.
+
+This replaces the post-v1 "file manager" item (PLAN-V2 v1.4) and grows today's browser rather than sitting beside it. "Browse files" on an app opens the explorer at the app's folder, and the Monaco editor (Phase 6) opens files from it.
+
+#### 5.11.1 Moving around (the `cd` part)
+
+| Terminal habit | In the explorer |
+|---|---|
+| `cd /etc/nginx` | An **address bar** you can type in. Enter goes there. Absolute paths, `~` (your home), `~user`, `..` and `.` all work, and a relative path resolves from the folder you're in |
+| Tab completion | Tab completes the folder or file name being typed. When there's more than one match it lists them, as bash does |
+| `cd ..`, `cd -` | An "Up" button and Backspace go up one folder. Back and forward buttons (and the browser's) work like `cd -`, and every folder has its own URL (`/files?path=/etc/nginx`), so links and bookmarks work |
+| `pwd` | Breadcrumbs (`/` › `etc` › `nginx`), each one clickable, with "Copy path" |
+| `ls -la` | Columns: name, size, permissions (`rwxr-xr-x` and `755`), owner and group, modified time, and the link target for symlinks (`→ ../sites-available/app.conf`, red when broken). Dotfiles are shown, as with `-a`, and can be hidden with a switch remembered per browser. Sort by any column, folders first |
+| `ls \| grep x` | A filter box that narrows the folder you're in |
+| `find . -name '*.conf'` | Search by name under the folder you're in. Runs as you, stays on one filesystem, skips `/proc`, `/sys` and `/dev`, stops after 1,000 results or 10 seconds and says so |
+| `du -sh *` | "Folder sizes", on demand only because it can take a while. A cancellable background job with a time limit, run as you, with folders sorted by size. This is what answers "what's filling my disk", linked from the dashboard's disk card |
+| `stat`, `file` | An info panel: type, size, permissions in both forms, owner, group, times, link target, the Debian package that owns the file (`dpkg -S`, read-only), and whether Panel manages it (its marker comment) or an app or site uses it |
+| Shortcuts | A side list: your home, `/`, `/etc`, `/var/www`, `/var/log`, the apps' folders, and pinned folders (per person, saved by the API) |
+
+Keyboard: `/` or Ctrl+L focuses the address bar, arrows move through the list, Enter opens, Backspace goes up, Delete deletes (with the usual confirmation). On a phone the side list becomes a drawer and the columns fold into two lines per entry.
+
+Every action shows **"In a terminal: …"** under it with a copy button: `cd /etc/nginx && ls -la`, `chmod 640 .env`, `sudo chown www-data:www-data -R /var/www/site`. People learn the command while they click.
+
+#### 5.11.2 Whose eyes: you, or root on request
+
+- **By default, everything happens as the logged-in account.** The helper lists, reads and writes on a locked OS thread with that account's uid, gid and supplementary groups (`setfsuid`, `setfsgid` and raw per-thread `setgroups`, the method `beneath/write_linux.go` already uses for saves). The kernel then makes the decision, exactly as it would for `ls` over SSH. If a folder is closed to you, the explorer says "Permission denied" (with `ls -ld` of it and why: owner, group, mode), not a vaguer message of its own.
+- **Viewers** (non-admin accounts) can browse and read as themselves, which is no more than they can do over SSH. They can't change anything through the panel, since their role is read-only.
+- **Admins can switch to "View as root"**, like `sudo`. It needs the password within the last 5 minutes, shows a red bar while it's on, turns itself off after 15 minutes or when the tab closes, and is recorded in the audit log when switched on and off. While it's on, writes need the protected-path rules below as well as the usual confirmations.
+- **Root logged in to the panel** (now allowed by default, section 8) is root. The explorer shows the same red bar and applies the same protected-path rules.
+- **App folders keep today's rule.** Saving in a folder the Apps page shows still happens as the folder's owner, so files keep the owner their app runs as. The explorer says which account a write happens as before it happens.
+
+#### 5.11.3 What is never shown, and what is protected
+
+- **Never read, even as root:** the panel's own secrets: `/var/lib/panel/totp/`, the database encryption key, the claim token, session data and the helper's socket. These are listed with a lock icon and a note ("Panel's own secrets: not shown here"). This way a stolen panel session can't read the 2FA secrets that are meant to protect it.
+- **Password again, and audited:** files that usually hold secrets. That is today's list (`.env*`, `*.pem`, `*.key`, Git's config…) plus `/etc/shadow`, `/etc/gshadow`, SSH host keys and private keys in `~/.ssh`, `/etc/panel/config.toml`, and `/etc/letsencrypt/live/*/privkey.pem`.
+- **Protected paths for writes** (typed confirmation, a reason shown, and never a recursive delete): `/` and every top-level folder itself, `/boot`, `/etc/ssh`, `/etc/sudoers` and `/etc/sudoers.d`, `/etc/passwd`, `/etc/group`, `/etc/shadow`, `/etc/fstab`, `/etc/pam.d`, `/etc/panel`, `/opt/panel`, `/var/lib/panel`, `/usr` (packages own it), and the unit files of protected services (section 5.2 and Phase 5). Changing `sshd_config` from here also runs `sshd -t` before saving and refuses a config sshd would reject, and an Nginx file runs `nginx -t` in the same way. The recipes stay the safe way to make those changes, and the warning links to them.
+- **Special files:** `/proc`, `/sys` and `/dev` can be browsed, but only regular files are ever opened. Each one is opened with `O_PATH` first and checked with `fstat`, so devices, FIFOs and sockets are never read (reading `/dev/zero` or a FIFO would hang). The magic links in `/proc/*/fd` and `/proc/*/root` aren't followed (`RESOLVE_NO_MAGICLINKS`). `/proc` files report a size of 0, so they're read up to the same 1 MB cap.
+- **Symlinks** are followed as `cd` follows them, and the target is always shown. A write through a link says where it really lands.
+
+#### 5.11.4 Doing things (the rest of the terminal)
+
+| Action | How it works |
+|---|---|
+| View | Text with highlighting (first 1 MB, as today), images (PNG, JPEG, GIF, WebP, SVG drawn as an image, never inline markup), and a "binary file" note with its size and `file` type otherwise. Logs open in the Logs viewer instead, which follows the end of the file |
+| Edit | Opens in the Monaco editor (Phase 6) with the same rules: refused if the file changed since it was opened, a backup of the last 10 versions, the password again for secret files, an audit entry for every save |
+| New file or folder, rename, move, copy | As the account in use. Never over an existing name without asking. Move and copy within one filesystem first, with copies between filesystems shown as a job with progress |
+| Delete | A file or link is backed up first (files up to 10 MB, as today). A folder shows a preview first: how many files, the total size and the largest ones. A folder that isn't empty needs its name typed. The password is needed within 5 minutes. Protected paths are refused. Nothing is deleted as root unless View as root is on |
+| Upload | Drag and drop or a picker, files and folders. Sent in chunks (`files.uploadChunk`, 1 MiB each) to a root-only staging folder (`/var/lib/panel/uploads/`), then moved into place as the account in use. A name that's already there asks first. The size limit is a setting (default 1 GiB), and so is the free disk space to keep (1 GiB, as for swap). An unfinished upload is cleaned up after an hour |
+| Download | A file, or a folder as `.tar.gz` or `.zip`, streamed in chunks from the helper through the API. It is never held in memory whole, keeping the API inside its 300 MB limit. Secret files need the password first |
+| Permissions and owner | A `chmod` dialog with tick boxes and the octal number kept in sync (`640`). `chown` (owner and group from the server's lists) only as root. "Apply inside this folder too" (`-R`) shows how many entries it touches first. A typo like `777` on a folder gets a warning that says why |
+| Compress and extract | `.tar.gz` and `.zip` through Go's standard library, never a shell. Extraction refuses entries that would land outside the target folder (`..`, absolute paths, links pointing out) and stops past a size and file-count limit, so a zip bomb can't fill the disk |
+| Copy `cd` command | "Copy path" and "Copy `cd` command". "Open terminal here" opens the browser terminal (5.12) in this folder |
+
+Bulk actions (select several, then move, delete, download or chmod) follow the same rules, each entry checked on its own. Jobs that take time (copies between filesystems, archives, folder sizes, recursive chmod) run as helper jobs with progress and can be cancelled.
+
+#### 5.11.5 How it fits
+
+- **Helper (H)(S):** `files.list`, `files.read` and friends take an **absolute path** and a `mode` (`self` or `root`) instead of an app-folder root plus a relative path. `files.list` keeps its 5,000-entry cap, and the web list loads larger folders (`/usr/lib`) in pages with a virtualized list. The `beneath` package grows a `/`-rooted open with `RESOLVE_NO_MAGICLINKS`. Credentials are switched per call on a locked thread and always restored, and a test checks that a listing as an account matches `sudo -u <account> ls -la` for the same folder. The never-shown list and the protected-path list live in one place in the helper, not the UI. App folders keep their "save as owner" rule.
+- **No file descriptor passing:** handing the API an open file over the socket (`SCM_RIGHTS`) would be faster, but Node can't receive one without a native add-on, which this project never installs. Chunked reads and writes over the existing JSON-RPC are slower but need nothing new.
+- **API:** `/api/v1/files` grows `path` and `mode`, plus upload, download, search, sizes, chmod, chown and archive routes. Every write needs CSRF, and the routes listed above need the password. Pinned folders are stored per person in SQLite (a new migration).
+- **Audit:** every write, each switch of View as root on or off, and every read of a secret file. Plain browsing isn't audited, since it would bury the log.
+- **Helper size:** this is the largest addition to the helper since Phase 4. It gets its own review before merging, and the external security review (Phase 6) covers it.
+
+#### 5.11.6 Guides
+
+Brief by default:
+- **The map of a Linux server:** what lives in `/etc`, `/var/www`, `/var/log`, `/home`, `/root`, `/usr`, `/opt`, `/tmp` and `/proc`, and which ones you'd normally change.
+- **Permissions in plain words:** `rwx` for owner, group and others, what `640`, `755` and `600` mean, why `777` is a bad fix, and who `www-data` is.
+- **Why "Permission denied"**, and when View as root is the right answer and when it isn't.
+- **Before deleting or changing system files:** take a backup, prefer the recipes, and how to put a backup back.
+- **Uploading and downloading big files**, and why `scp`/`rsync` are still better for gigabytes, with the commands.
+
+### 5.12 Browser terminal: your own shell, set up the way you set it up (Phase 8)
+
+A real terminal in the browser, the same thing `ssh you@server` gives you. It's your login shell with everything Settings › Your account and your terminal (Phase 6) set up: bash or zsh, Oh My Zsh and Powerlevel10k or another theme, plugins, aliases, `PATH` entries, and the default editor, so `nano`, `vim` or `nvim` opens what you picked. It's also how the panel can be used on a server where the SSH port is closed or keys are lost. This replaces the post-v1 "opt-in web terminal" item (PLAN-V2 v1.4).
+
+#### 5.12.1 Who you are in it
+
+- **The logged-in account, as a login shell.** The helper opens a PTY and starts the account's shell from `/etc/passwd` as a login shell (`argv[0]` set to `-zsh` or `-bash`), **in the server's root folder, `/`**, so you start at the top of the server, as if you had just typed `cd /`. The shell's working folder is set to `/` when it starts, and `HOME` stays the account's home, so `cd` or `cd ~` still goes home. A setting per person ("Start in: `/` or my home folder") switches it. `.zprofile`/`.bash_profile` and then `.zshrc`/`.bashrc` run exactly as they do over SSH, so themes, nvm, `EDITOR`/`VISUAL` and the managed blocks from `terminal-profile` all apply. The panel doesn't copy anyone's setup: it starts the real shell and lets it read its own files.
+- **A real login session.** It runs through PAM with its own service file (`/etc/pam.d/panel-terminal`: `pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), so it appears in `who` and `loginctl`, gets `XDG_RUNTIME_DIR` (needed by `systemctl --user`), and follows the account's limits. The environment is built from scratch, never inherited from the helper: `HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `/etc/login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`. The account's uid, gid and groups come from `initgroups`, as `login` sets them.
+- **Root:**
+  - If you logged in to the panel as root (allowed by default, section 8), the terminal is root's shell.
+  - Admins can type `sudo`. It asks for their password inside the terminal, as over SSH.
+  - Admins also get a **"Root shell"** button that starts root's login shell directly. It needs the password within the last 5 minutes, shows a red bar while open, and is recorded in the audit log.
+- **Viewers** (non-admin accounts) get the terminal only when an admin allows it for that account. Their shell has exactly their own Linux permissions, which is what SSH would give them.
+- **Starting in `/root`** (root's own home folder) only works in a root shell: other accounts can't open that folder, so their terminal starts in `/` instead and says why.
+- **"Open terminal here"** from the file explorer (5.11), an app page, or a site's folder starts the shell and `cd`s into that folder. The folder is passed to the shell as its start directory, never typed into the shell as a command.
+
+#### 5.12.2 How it looks and feels
+
+| Piece | How |
+|---|---|
+| Terminal | xterm.js (MIT) with its fit, search, web-links, Unicode 11 and WebGL add-ons. It's bundled in the release, not loaded from a CDN, and loaded only on the terminal route, so the dashboard never pays for it (about 400 KB) |
+| Themes like Powerlevel10k | The prompt's icons need a Nerd Font, and the browser can't use the one installed on your computer reliably. Panel ships **MesloLGS NF** (the font Powerlevel10k recommends, Apache-2.0) as a web font and uses it in the terminal by default, so p10k, Oh My Zsh themes and `eza --icons` draw correctly with nothing installed on your computer. Font, size, colour theme (following the panel's light or dark, or a pick of common themes), cursor style and scrollback lines are settings, remembered per browser |
+| Editors | `nano`, `vim` and `nvim` work fully: truecolor, mouse (clicking and scrolling in vim and nvim), resizing (`SIGWINCH` on every size change), bracketed paste, and the alternate screen |
+| Copy and paste | Selecting copies. Ctrl+Shift+C and Ctrl+Shift+V, or right-click, use the browser's clipboard (works because the panel is HTTPS). Pasting more than one line asks first, the way modern terminals do, so pasted commands don't run by surprise |
+| Keys the browser keeps | Ctrl+W, Ctrl+T and Ctrl+N belong to the browser in a normal tab. The terminal says so once, and offers full screen, where Chromium's Keyboard Lock gives those keys to the terminal (nano's Ctrl+W search, vim's Ctrl+W window keys). Installed as an app (PWA), the panel gets them too |
+| Tabs | Several terminals per person in tabs (at most 4 per person and 10 per server), each with its own shell. Splits are left to tmux (Tools › tmux) |
+| Phone | An extra key row above the keyboard (Esc, Tab, Ctrl, Alt, arrows, `\|`, `~`, `/`, `-`), since phone keyboards lack them. Pinch to change the font size |
+
+#### 5.12.3 Disconnects, timeouts and long jobs
+
+- **Reloading the page or a dropped connection doesn't kill the shell.** The helper keeps each terminal running, detached, for 15 minutes, with the last 1 MiB of output in a buffer. Reopening the tab reattaches and replays that output. After 15 minutes detached, the shell gets `SIGHUP`, as when an SSH connection drops.
+- **Idle:** typing counts as panel activity, so a terminal in use keeps the panel session alive. With no input for 30 minutes (a setting), the terminal closes, like the panel session. The panel session's 12-hour limit still applies.
+- **Logging out, a session ended from Settings › Sessions, or a password change** ends that session's terminals straight away (`SIGHUP` to the process group, then `SIGKILL` after 5 seconds).
+- **Long jobs:** the guide says to use `tmux` (or `nohup`) for anything that must outlive the tab, with the commands. Panel doesn't build its own persistent sessions: tmux already does this well.
+- **Flood control:** output like `yes` or `cat` on a huge file is passed in chunks with backpressure. The helper stops reading the PTY while the browser is behind, so neither the API nor the tab runs out of memory.
+
+#### 5.12.4 Security
+
+- **Off until an admin turns it on:** "Browser terminal" in Settings › Access, with a list of which accounts may use it (admins by default when it's on). The setup wizard offers it at the end. A stolen panel session must not quietly become a shell, so opening a terminal needs the password within the last 5 minutes, plus the 2FA code if 2FA is on.
+- **The terminal isn't SSH.** SSH settings (keys only, `PermitRootLogin`, the SSH port, fail2ban's sshd jail) don't apply to it. The panel's own protections do: TLS, the random base path, login rate limits and lockout, 2FA, the IP allowlist. The Access page says so next to the switch.
+- **Audit:** each terminal's start and end, the account, root or not, the IP, and how long it was open. Keystrokes and output are **not** recorded by default, because passwords and secrets get typed into terminals. Optional session recording (asciinema's `.cast` format, root-only files in `/var/lib/panel/recordings/`, kept for 30 days, a setting that's off by default) is for servers that need it, and the terminal shows a "recorded" mark while it's on.
+- **The helper's side:** the PTY and the shell's process are created in the helper because only root can start a session as another account. The child drops to the account (`setgid`, `initgroups`, `setuid`, checked with a `getuid` afterwards) before it runs anything. Each terminal runs in its own transient systemd scope under the account's session, so ending it ends everything it started. The helper never reads or interprets what's typed: it only passes bytes.
+- **Origin and CSRF:** the WebSocket checks `Origin` and needs the session cookie, as the live socket does, and it uses a one-time ticket from a CSRF-protected POST that opens the terminal.
+
+#### 5.12.5 How it fits
+
+- **Helper (H)(S):** `terminal.open` (account or root, start folder, size) returns a session id. A dedicated stream per terminal on the helper socket carries raw bytes after a JSON-RPC handshake, plus `terminal.resize`, `terminal.close` and `terminal.list`. The PTY comes from `/dev/ptmx` (a small openpty of our own, or `creack/pty`, MIT, no dependencies). PAM sessions use the existing PAM code.
+- **API:** `POST /api/v1/terminals` (re-auth, CSRF) and a WebSocket per terminal for binary frames, separate from the live socket (whose messages are capped at 1 KiB), the same split as the editor's language servers. Pinned settings per person stay in the browser.
+- **Web:** `features/terminal`, lazy-loaded; "Open terminal here" on Files, Apps and Sites; Settings › Your terminal links to it ("try it now"), and the terminal links back ("change your shell, theme or editor").
+- **Helper size:** like the file explorer, this gets its own review before merging, and the external security review covers it.
+
+#### 5.12.6 Guides
+
+Brief by default:
+- **What it is:** your own account on the server, the same as `ssh`.
+- **First commands:** `pwd`, `ls -la`, `cd`, `nano file`, `exit`.
+- **Copy and paste, and the keys the browser keeps.**
+- **`sudo`:** it asks for your password, and only admins can use it.
+- **Jobs that must keep running:** `tmux new -s work`, detach with Ctrl+B then D, `tmux attach -t work`.
+- **Why the prompt's icons look wrong** with another font.
+- **Before you paste a command from the internet:** read it first. A warning before `rm -rf`, `chmod -R 777`, `curl … | sh`, and anything run as root.
+
 ---
 
 ## 6. Security baseline (all in Phase 1–2, not left for later)
@@ -543,7 +757,7 @@ Steps 7.2, 7.3 and 7.4 can be built at the same time once 7.1 is merged. Step 7.
 - Sessions use an `HttpOnly; Secure; SameSite=Strict` cookie holding an opaque ID stored in SQLite: 30 minutes idle, 12 hours absolute, revocable.
 - CSRF uses a double-submit token. WebSocket upgrades check `Origin` and require the session cookie.
 - Login rate limiting is per IP and per username, with exponential backoff and lockout. Failures are logged to journald in a format fail2ban can read.
-- Claim token for the first login. Root is denied by default (`allow_root = false`).
+- Claim token for the first login. Root may log in by default (`allow_root = true`, written by the installer). An admin can turn it off in Settings › Access (see the decision in section 8).
 - Optional IP allowlist in the config, enforced before authentication. Settings › Access edits it: the helper rewrites that one key in the root-owned config (refusing a list without the caller's address) and the API swaps its in-memory list, no restart.
 - TOTP 2FA, with secrets stored by the helper (root-only file, `/var/lib/panel/totp/<user>.json`) so the API cannot read them. The helper checks the code during `auth.login` (a second login request carrying `totpCode`, so the API holds no half-logged-in state), refuses a code it already accepted, and keeps only hashes of the ten one-time recovery codes.
 - Audit log of logins, failures, and every mutating action, written by the helper; Settings › Audit log reads it back through the helper (`audit.list`, newest 8 MB).
@@ -564,7 +778,8 @@ Steps 7.2, 7.3 and 7.4 can be built at the same time once 7.1 is merged. Step 7.
 | **5. Services + Docker + Logs** | Full systemd page; container management; unified log viewer (journald, files, containers, per-site logs); updating the panel from Settings; a design refresh (brief guides in dialogs, a sidebar that works on phones, Server setup grouped with optional steps marked) | Daily use without needing SSH for these tasks, on a phone as well as a desktop |
 | **6. Hardening + ops** | TOTP, IP allowlist UI, 30-day downsampled history, alerts (email, Telegram, including certificate renewal failures), signed self-update with rollback; Settings for your account and terminal (password, username, default shell, zsh with themes such as Powerlevel10k, prompt, aliases, dotfiles) | Public beta |
 | **7. Databases** | Every common engine: install (packages or a container), a database and login per app, a viewer and editor built on six data models (relational, document, key-value, search, time series, graph), health and admin tabs, for this server's databases and any reached by a connection string (section 5.9) | Find, read and change data in PostgreSQL, MySQL/MariaDB, SQLite, Redis/Valkey and MongoDB, here and on a remote database, without SSH or a desktop client |
-| **Post-v1** ([PLAN-V2.md](PLAN-V2.md)) | Backups, DNS through provider APIs, email in stages, zero-downtime deploys, PHP/WordPress recipe, file manager, code editor and Git (commit, push, pull) for app folders, opt-in web terminal, multi-server agent mode, community recipes | — |
+| **8. Access and files** | SSH access: a guided key setup with a file-picker upload, keys listed and removed, password login per account (section 5.10); root login to the panel allowed by default with a switch in Settings › Access to turn it off (section 8, "Root login"); a file explorer for the whole server browsed the way `cd` and `ls -la` see it: address bar with Tab completion, as the logged-in account or as root on request: view, edit, upload, download, permissions, archives, folder sizes, with the terminal command shown for each action (section 5.11); a browser terminal with your own login shell, theme and editor, as you or as root on request (section 5.12) | Set up an SSH key with the file picker and log in with it, password login set per account, root login to the panel switched off and on, a file anywhere on the server found, read and fixed, and a shell opened in the browser with your zsh theme and editor working, all without SSH, on a phone as well as a desktop |
+| **Post-v1** ([PLAN-V2.md](PLAN-V2.md)) | Backups, DNS through provider APIs, email in stages, zero-downtime deploys, PHP/WordPress recipe, code editor and Git (commit, push, pull) for app folders, multi-server agent mode, community recipes | — |
 
 Following the original recommendation, Phase 2 runs on your own servers before Phase 3 starts.
 
@@ -577,7 +792,7 @@ Following the original recommendation, Phase 2 runs on your own servers before P
 | Name and path | Keep "Panel" as the code name. Use port `8443` plus a random path, for example `/p-7f3a9c`, generated per install. |
 | Open source or commercial | Open source the helper, installer, and core (AGPL or Apache-2.0). Later, sell teams, multi-server, and alerts as an open-core product. |
 | Binary or Node | Node API plus a Go helper (hybrid). This makes the most of your TypeScript skills while keeping the root-level code small and auditable. |
-| Root login | Denied by default. The one exception is **setup mode** on a fresh server: root can log in once with the claim token, until the wizard creates the sudo user (section 5.4). `panelctl allow-root` turns it on permanently and records that in the audit log. |
+| Root login | **Allowed by default**, so a server that only has root (or someone who works as root) can use the panel without extra steps. It is protected by the claim token, login rate limiting and lockout, and optional 2FA. Settings › Access has a switch to turn it off (`access.rootLogin`, re-auth). The helper rewrites only `allow_root` in `/etc/panel/config.toml`. The switch is refused unless another admin account can log in to the panel (in an admin group, with a usable password), and turning it off ends root's open panel sessions. `panelctl allow-root on\|off` stays as the way back in over SSH. Both are recorded in the audit log. Installs made before this change keep `allow_root = false`, the value their installer wrote: updates never change it, and the switch turns it on. |
 | Port | A dedicated port only. Never 80 or 443. |
 | Multi-server | v1 is single-server, but every database table includes `server_id` from the start, and the helper protocol can work over the network later (agent mode). |
 | Business model | Free for 1 server, then paid for multi-server and teams. Decide after the beta. |

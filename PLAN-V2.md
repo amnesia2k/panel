@@ -20,7 +20,7 @@ stay opt-in.
 | **v1.1** | Don't lose data | Backups and restore, outgoing mail (relay), notices that nothing is backed up yet until it is |
 | **v1.2** | Domains | DNS through provider APIs, automatic records for Sites, wildcard certificates, email at your domain through an external provider |
 | **v1.3** | More kinds of sites | PHP-FPM, WordPress, static site builds, cron and scheduled jobs page |
-| **v1.4** | Working on apps from the panel | File manager and Git, opt-in web terminal, preview deployments and zero-downtime deploys |
+| **v1.4** | Working on apps from the panel | Git, preview deployments and zero-downtime deploys |
 | **v2.0** | More than one server | Agent mode over mTLS, central dashboard, teams and roles, moving a site or app between servers |
 | **v2.x** | Running your own services | Full mailbox hosting (dedicated server only), DNS hosted on your servers, object storage, community recipes, more distributions |
 
@@ -187,13 +187,13 @@ Reseller accounts and billing stay out of scope.
 
 These are in the existing post-v1 backlog; this section orders them.
 
-- **File manager** limited to chosen roots, running as the logged-in user,
-  never root. Upload, download, edit, permissions, zip/unzip.
+- **File manager:** moved forward to v1 as the file explorer (PLAN.md
+  section 5.11, TODO.md Phase 8).
 - **Git** for app folders: see changes, commit, push, pull, switch
   branches. Uncommitted work is never thrown away without a warning. (The
   code editor itself moved forward to v1's Phase 6 in TODO.md.)
-- **Opt-in web terminal** through a PTY in the helper as the logged-in
-  user, off by default, re-auth to open, every session in the audit log.
+- **Web terminal:** moved forward to v1 as the browser terminal (PLAN.md
+  section 5.12, TODO.md Phase 8).
 - **Preview deployments** per branch or pull request on
   `<branch>.<app>.example.com` (needs wildcard DNS and certificates from
   section 2.1), removed when the branch is deleted.
