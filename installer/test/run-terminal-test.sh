@@ -35,9 +35,26 @@ docker run -d --name "$NAME" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys
 box() { docker exec "$NAME" "$@"; }
 api() { box python3 /root/setup-api.py "$@"; }
 drive() { box python3 /root/terminal-drive.py "$@"; }
+# diagnose [TRANSCRIPT]: on a failure, what CI needs to see why: the
+# terminal's own output (with the helper's closing line), the helper's
+# audit of terminal starts and ends, and the journals of the helper and the
+# terminals' units (systemd-run and PAM complain there).
+diagnose() {
+  if [ -n "${1:-}" ] && [ -f "$1" ]; then echo "-- transcript $1"; cat -v "$1"; echo; fi
+  echo "-- terminal audit"; box sh -c 'grep -a "terminal\." /var/lib/panel/audit.log | tail -n 20' || true
+  echo "-- panel-helper journal"; box journalctl -u panel-helper.service --no-pager -n 60 || true
+  echo "-- terminal units"; box sh -c 'journalctl --no-pager -n 120 -u "panel-term-*"; systemctl list-units --all --no-legend "panel-term-*"' || true
+  echo "-- PAM and logind"; box sh -c 'journalctl --no-pager -n 40 -t systemd-logind -t panel-terminal; tail -n 20 /var/log/auth.log 2>/dev/null' || true
+}
 check() {
   msg="$1"; shift
-  if "$@"; then echo "$msg ✓"; else echo "$msg ✗"; exit 1; fi
+  if "$@"; then echo "$msg ✓"; else echo "$msg ✗"; diagnose "${T:-}"; exit 1; fi
+}
+# transcript FILE ARGS...: drive ARGS, keeping the output in FILE; a failed
+# drive shows it (it is redirected, so CI would see only the last line).
+transcript() {
+  file="$1"; shift
+  if ! drive "$@" >"$file"; then echo "the terminal drive failed ✗"; diagnose "$file"; exit 1; fi
 }
 applied() {
   out=$(api run "$1" "$2" "$3")
@@ -104,7 +121,7 @@ check "turned on in Settings › Access" [ "${out%% *}" = 200 ]
 
 echo "== bash: the account's own login shell"
 T=/tmp/panel-terminal-bash.txt
-drive socket admin1 "$PASS" self '[
+transcript "$T" socket admin1 "$PASS" self '[
   {"send": "echo READY$((1+1))\r"}, {"expect": "READY2"},
   {"send": "printf \"ID=%s ARG0=%s PWD=%s TERM=%s CT=%s RT=%s LEAK=%s\\n\" \"$(id -un)\" \"$0\" \"$(pwd)\" \"$TERM\" \"$COLORTERM\" \"${XDG_RUNTIME_DIR:-none}\" \"${PANEL_CONFIG:-none}\"; echo DONE$((2+1))\r"},
   {"expect": "DONE3"},
@@ -113,7 +130,7 @@ drive socket admin1 "$PASS" self '[
   {"send": "printf \"W=%s L=%s\\n\" \"$(who | grep -c admin1)\" \"$(loginctl list-sessions --no-legend 2>/dev/null | grep -c admin1)\"; echo DONE$((4+1))\r"},
   {"expect": "DONE5"},
   {"send": "sleep 777 &\r"}, {"send": "echo DONE$((5+1))\r"}, {"expect": "DONE6"}
-]' >"$T"
+]'
 check "it runs as admin1" has "$T" "ID=admin1 "
 check "as a login shell (argv[0] -bash)" has "$T" "ARG0=-bash "
 check "starting in /" has "$T" "PWD=/ "
@@ -133,14 +150,14 @@ check "and left no terminal unit running" not box sh -c 'systemctl list-units --
 
 echo "== zsh with Oh My Zsh, nvim as the default editor"
 T=/tmp/panel-terminal-zsh.txt
-drive socket zuser "$PASS" self '[
+transcript "$T" socket zuser "$PASS" self '[
   {"send": "echo READY$((1+1))\r"}, {"expect": "READY2", "timeout": 40},
   {"send": "print -r -- \"ARG0=$0 ZSH=$ZSH THEME=$ZSH_THEME ED=$EDITOR\"; echo DONE$((2+1))\r"}, {"expect": "DONE3"},
   {"send": "$EDITOR /tmp/panel-terminal-note.txt\r"}, {"expect": "\u001b[?1049h", "timeout": 30},
   {"send": "\u001b:q!\r"},
   {"send": "echo DONE$((3+1))\r"}, {"expect": "DONE4", "timeout": 30},
   {"send": "exit\r"}, {"eof": true}
-]' >"$T"
+]'
 check "zsh is the login shell (argv[0] -zsh)" has "$T" "ARG0=-zsh "
 check "Oh My Zsh is loaded" has "$T" "ZSH=/home/zuser/.oh-my-zsh THEME=robbyrussell"
 check "EDITOR is nvim" has "$T" "ED=nvim"
