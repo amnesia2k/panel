@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, SquarePen } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { OpenTerminalHere } from "@/features/terminal/components/open-terminal-here";
 import { linkButton } from "@/components/ui/link-styles";
 import { ErrorState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
@@ -36,10 +37,13 @@ export function FileBrowserPage({ dir, path, file }: FileBrowserPageProps) {
         help={<FilesGuide />}
         actions={
           dir && isAdmin ? (
+            <>
+            <OpenTerminalHere dir={file !== undefined || path === "" ? dir : `${dir}/${path}`} />
             <Link to="/files/edit" search={{ dir, file }} className={linkButton}>
               <SquarePen aria-hidden className="h-4 w-4" />
               {file !== undefined ? "Edit this file" : "Open the editor"}
             </Link>
+            </>
           ) : undefined
         }
       />

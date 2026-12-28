@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
 import { SETTINGS_TAB_LABEL, activeSettingsTab, visibleSettingsTabs, type SettingsTab } from "../settings-tabs";
+import { BrowserTerminalPanel } from "@/features/terminal/components/browser-terminal-panel";
 import { AccountPanel } from "./account-panel";
 import { AllowlistPanel } from "./allowlist-panel";
 import { AuditPanel } from "./audit-panel";
@@ -55,6 +56,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab }) {
       {active === "access" ? (
         <>
           <AllowlistPanel />
+          <BrowserTerminalPanel />
           <PanelAddressPanel />
         </>
       ) : null}

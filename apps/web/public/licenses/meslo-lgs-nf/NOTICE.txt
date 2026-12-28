@@ -1,0 +1,20 @@
+MesloLGS NF (Regular and Bold), shipped as the browser terminal's default font
+(apps/web/src/features/terminal/fonts/).
+
+Source: https://github.com/romkatv/powerlevel10k-media
+  "MesloLGS NF Regular.ttf"  sha256 d97946186e97f8d7c0139e8983abf40a1d2d086924f2c5dbf1c29bd8f2c6e57d
+  "MesloLGS NF Bold.ttf"     sha256 b6c0199cf7c7483c8343ea020658925e6de0aeb318b89908152fcb4d19226003
+Converted unchanged from TrueType to WOFF (zlib) with fontTools, so the
+browser downloads about half the bytes. No glyphs were added or removed.
+
+Meslo LG is Copyright 2009, 2010, 2013 André Berg, licensed under the
+Apache License, Version 2.0 (meslo-lgs-nf-license.txt, full text in
+LICENSE.txt). Meslo LG is a customised version of Apple's Menlo, itself
+based on Bitstream Vera Sans Mono.
+
+The "NF" build adds the icon glyphs from Nerd Fonts
+(https://github.com/ryanoasis/nerd-fonts), patched by Roman Perepelitsa for
+Powerlevel10k. Nerd Fonts' patcher and its glyph sets are released under
+their own open licences (MIT for the patcher; the icon sets such as Font
+Awesome, Material Design Icons, Devicons and Octicons each under the
+licence their authors chose, all of which permit redistribution in fonts).
