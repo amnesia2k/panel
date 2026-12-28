@@ -80,6 +80,7 @@ const (
 	MethodLspReceive             = "lsp.receive"
 	MethodLspStop                = "lsp.stop"
 	MethodDatabasesDiscover      = "databases.discover"
+	MethodDatabasesUpdates       = "databases.updates"
 	MethodDatabasesAccessPreview = "databases.accessPreview"
 	MethodDatabasesAccessCreate  = "databases.accessCreate"
 	MethodDatabasesAccessDrop    = "databases.accessDrop"
@@ -185,6 +186,7 @@ var Methods = map[string]MethodMeta{
 	MethodLspReceive:             {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodLspStop:                {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodDatabasesDiscover:      {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDatabasesUpdates:       {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodDatabasesAccessPreview: {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodDatabasesAccessCreate:  {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodDatabasesAccessDrop:    {Role: RoleAdmin, Destructive: true, Setup: false},

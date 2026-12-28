@@ -26,6 +26,22 @@ export interface SavedConnection {
   updatedAt: number;
 }
 
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
+
+/**
+ * The connection reaches a database on this server (a socket, the
+ * loopback, or a SQLite file): the helper may dump it or ask apt about it.
+ */
+export function onThisServer(
+  connection: Pick<SavedConnection, 'engine' | 'socket' | 'host'>,
+): boolean {
+  return (
+    connection.engine === 'sqlite' ||
+    connection.socket !== '' ||
+    LOOPBACK.has(connection.host)
+  );
+}
+
 export interface QueryHistoryEntry {
   id: number;
   connectionId: string;

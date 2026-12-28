@@ -589,7 +589,9 @@ const DatabaseDumpEngineMariadb DatabaseDumpEngine = "mariadb"
 const DatabaseDumpEngineMongodb DatabaseDumpEngine = "mongodb"
 const DatabaseDumpEngineMysql DatabaseDumpEngine = "mysql"
 const DatabaseDumpEnginePostgresql DatabaseDumpEngine = "postgresql"
+const DatabaseDumpEngineRedis DatabaseDumpEngine = "redis"
 const DatabaseDumpEngineSqlite DatabaseDumpEngine = "sqlite"
+const DatabaseDumpEngineValkey DatabaseDumpEngine = "valkey"
 
 type DatabaseEngine string
 
@@ -608,6 +610,25 @@ const DatabaseEngineOpensearch DatabaseEngine = "opensearch"
 const DatabaseEnginePostgresql DatabaseEngine = "postgresql"
 const DatabaseEngineRedis DatabaseEngine = "redis"
 const DatabaseEngineSqlite DatabaseEngine = "sqlite"
+
+type DatabaseEngineUpdate struct {
+	// The newer version apt would install now (apt-cache policy), from the package
+	// lists as of the last apt update.
+	Candidate string `json:"candidate"`
+
+	// Engine corresponds to the JSON schema field "engine".
+	Engine DatabaseEngine `json:"engine"`
+
+	// Its installed version, as dpkg records it.
+	Installed string `json:"installed"`
+
+	// The server package, such as postgresql-16 or redis-server.
+	Package string `json:"package"`
+
+	// The candidate keeps the installed major version: a minor or patch update.
+	SameMajor bool `json:"sameMajor"`
+}
+
 const DatabaseEngineValkey DatabaseEngine = "valkey"
 
 type DatabasesAccessCreateParams struct {
@@ -761,6 +782,11 @@ type DatabasesSqliteQueryResult struct {
 
 	// More rows matched than maxRows.
 	Truncated bool `json:"truncated"`
+}
+
+type DatabasesUpdatesResult struct {
+	// Only engines a panel recipe installed, and only where apt has something newer.
+	Updates []DatabaseEngineUpdate `json:"updates"`
 }
 
 type DiscoveredDatabase struct {

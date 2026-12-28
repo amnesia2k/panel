@@ -26,6 +26,7 @@ import {
   DNS_LOOKUP,
 } from './services/database-runner.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
+import { DatabaseUpdatesService } from './services/database-updates.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
@@ -74,6 +75,7 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabaseConnectionsService,
     DatabaseBrowserService,
     DatabaseHealthService,
+    DatabaseUpdatesService,
     SavedDatabaseProbe,
     DatabaseKeyValueService,
     DatabaseDocumentsService,

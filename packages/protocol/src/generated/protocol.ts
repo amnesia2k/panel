@@ -2046,9 +2046,38 @@ export interface AuditRecordParams {
 export interface AuditRecordResult {}
 
 /**
- * Engines the helper can dump on this server. MongoDB only when it lets a local client in without a login: the panel never hands mongodump a password. Redis isn't offered yet.
+ * Engines the helper can dump on this server. MongoDB, Redis and Valkey only when they let a local client in without a login: the panel never hands mongodump or redis-cli a password.
  */
-export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite" | "mongodb";
+export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite" | "mongodb" | "redis" | "valkey";
+
+export interface DatabasesUpdatesParams {}
+
+export interface DatabaseEngineUpdate {
+  engine: DatabaseEngine;
+  /**
+   * The server package, such as postgresql-16 or redis-server.
+   */
+  package: string;
+  /**
+   * Its installed version, as dpkg records it.
+   */
+  installed: string;
+  /**
+   * The newer version apt would install now (apt-cache policy), from the package lists as of the last apt update.
+   */
+  candidate: string;
+  /**
+   * The candidate keeps the installed major version: a minor or patch update.
+   */
+  sameMajor: boolean;
+}
+
+export interface DatabasesUpdatesResult {
+  /**
+   * Only engines a panel recipe installed, and only where apt has something newer.
+   */
+  updates: DatabaseEngineUpdate[];
+}
 
 export interface DatabasesDumpStartParams {
   engine: DatabaseDumpEngine;
@@ -2269,6 +2298,7 @@ export interface RpcMethods {
   "lsp.receive": { params: LspReceiveParams; result: LspReceiveResult };
   "lsp.stop": { params: LspStopParams; result: LspStopResult };
   "databases.discover": { params: DatabasesDiscoverParams; result: DatabasesDiscoverResult };
+  "databases.updates": { params: DatabasesUpdatesParams; result: DatabasesUpdatesResult };
   "databases.accessPreview": { params: DatabasesAccessPreviewParams; result: DatabasesAccessPreviewResult };
   "databases.accessCreate": { params: DatabasesAccessCreateParams; result: DatabasesAccessCreateResult };
   "databases.accessDrop": { params: DatabasesAccessDropParams; result: DatabasesAccessDropResult };
@@ -2358,6 +2388,7 @@ export const METHODS = {
   "lsp.receive": { role: "viewer", destructive: false, setup: false },
   "lsp.stop": { role: "viewer", destructive: false, setup: false },
   "databases.discover": { role: "admin", destructive: false, setup: false },
+  "databases.updates": { role: "viewer", destructive: false, setup: false },
   "databases.accessPreview": { role: "admin", destructive: false, setup: false },
   "databases.accessCreate": { role: "admin", destructive: true, setup: false },
   "databases.accessDrop": { role: "admin", destructive: true, setup: false },
