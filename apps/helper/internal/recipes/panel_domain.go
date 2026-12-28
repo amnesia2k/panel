@@ -55,5 +55,5 @@ func (pl *planner) panelDomain(Step) error {
 	return pl.planSite(SiteSettings{
 		Domain: domain, Upstream: UpstreamPanel, Port: pl.probe.PanelPort(), BasePath: base,
 		HTTPS: true, WebSocket: true, MaxUploadMB: panelUploadMB, Enabled: true, Staging: staging,
-	})
+	}, "")
 }

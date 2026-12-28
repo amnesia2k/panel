@@ -13,6 +13,8 @@ interface RecipeFieldProps {
   disabled?: boolean;
   /** The form's username, for the SSH key guide's login command. */
   username?: string;
+  /** Shown in an empty text field: what the server uses when it stays empty. */
+  placeholder?: string;
   onChange: (value: FieldValue) => void;
 }
 
@@ -33,7 +35,7 @@ const TIME_ZONES: readonly string[] = (() => {
 })();
 
 /** One recipe input, drawn by its type. Every type maps to a plain control. */
-export function RecipeField({ input, value, error, disabled, username, onChange }: RecipeFieldProps) {
+export function RecipeField({ input, value, error, disabled, username, placeholder, onChange }: RecipeFieldProps) {
   const id = useId();
   const hint = input.help || undefined;
 
@@ -256,6 +258,7 @@ export function RecipeField({ input, value, error, disabled, username, onChange 
       return (
         <TextField
           label={input.label}
+          placeholder={placeholder}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}

@@ -14,6 +14,13 @@ export const INPUT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,30}$/;
 export const MAX_INPUTS = 32;
 /** An RSA SSH key line (~750), a Git token (≤512) or an app command (≤500). */
 export const MAX_INPUT_STRING_LENGTH = 1024;
+/**
+ * Inputs allowed to be longer, by name. custom_config is a site's whole
+ * Nginx configuration as the admin edited it (the helper caps it at 64 KiB).
+ */
+export const LONG_INPUT_LENGTHS: Readonly<Record<string, number>> = {
+  custom_config: 64 * 1024,
+};
 export const MAX_INPUT_LIST_LENGTH = 64;
 
 /** Plan fingerprints are hex SHA-256. */

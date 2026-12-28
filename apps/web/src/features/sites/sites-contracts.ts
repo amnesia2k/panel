@@ -20,6 +20,10 @@ export const siteSettingsSchema = z.object({
   aliases: z.array(z.string()).optional(),
   authUser: z.string().optional(),
   basePath: z.string().optional(),
+  /** The vhost's file name when it isn't <domain>.conf, like "api". */
+  file: z.string().optional(),
+  /** The admin wrote the vhost in the form's last step; config holds it. */
+  custom: z.boolean().optional(),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 
@@ -31,6 +35,8 @@ export const siteEntrySchema = z.object({
   settings: siteSettingsSchema.optional(),
   proxyPort: z.number().int().optional(),
   certificate: z.object({ names: z.array(z.string()), expiresAt: z.iso.datetime({ offset: true }) }).optional(),
+  /** A managed vhost without the panel's two header lines. */
+  config: z.string().optional(),
 });
 export type SiteEntry = z.infer<typeof siteEntrySchema>;
 

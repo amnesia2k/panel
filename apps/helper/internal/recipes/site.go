@@ -17,6 +17,7 @@ var siteInputTypes = map[string]InputType{
 	"address": InputAddress, "https": InputBool, "websocket": InputBool, "max_upload": InputInteger,
 	"enabled": InputBool, "staging": InputBool, "compress": InputBool, "aliases": InputHostnames,
 	"auth_user": InputLogin, "auth_password": InputPassword, "replace_existing": InputBool,
+	"file_name": InputFileName, "custom_config": InputNginxConfig,
 }
 
 // siteRenewInputTypes are site-renew's inputs.
@@ -57,7 +58,8 @@ func mapsKeys[V any](m map[string]V) func(func(string) bool) {
 	}
 }
 
-// siteSettings reads the form of a site recipe.
+// siteSettings reads the form of a site recipe. The hand-edited
+// configuration, if any, is apart: it isn't a setting the vhost records.
 func (pl *planner) siteSettings() (SiteSettings, error) {
 	v := pl.values
 	s := SiteSettings{
@@ -65,6 +67,10 @@ func (pl *planner) siteSettings() (SiteSettings, error) {
 		HTTPS: v["https"].(bool), WebSocket: v["websocket"].(bool), MaxUploadMB: v["max_upload"].(int),
 		Enabled: v["enabled"].(bool), Staging: v["staging"].(bool), Compress: v["compress"].(bool),
 		Aliases: strings.Fields(v["aliases"].(string)), AuthUser: v["auth_user"].(string),
+		File: v["file_name"].(string),
+	}
+	if s.File == "" {
+		s.File = defaultSiteFile(s.Domain)
 	}
 	var errs InputErrors
 	if !strings.Contains(s.Domain, ".") || strings.ToLower(s.Domain) != s.Domain || strings.HasPrefix(s.Domain, "www.") {
@@ -103,17 +109,6 @@ type siteLayout struct {
 	link string // "" in conf.d
 }
 
-func (pl *planner) siteLayout(domain string) (siteLayout, error) {
-	debian, err := pl.probe.DirExists(pl.ctx, sitesEnabled)
-	if err != nil {
-		return siteLayout{}, err
-	}
-	if debian {
-		return siteLayout{file: sitesAvailable + domain + ".conf", link: sitesEnabled + domain + ".conf"}, nil
-	}
-	return siteLayout{file: nginxConfD + domain + ".conf"}, nil
-}
-
 // site plans a whole site: the challenge folder, the vhost (HTTP first when
 // a certificate is still needed), the certificate, the final vhost, and a
 // check over the real address.
@@ -122,12 +117,15 @@ func (pl *planner) site(Step) error {
 	if err != nil {
 		return err
 	}
-	return pl.planSite(s)
+	custom, _ := pl.values["custom_config"].(string)
+	return pl.planSite(s, custom)
 }
 
 // planSite plans a site from its settings, whichever form they came from
-// (the site recipe, or Settings › Panel address).
-func (pl *planner) planSite(s SiteSettings) error {
+// (the site recipe, or Settings › Panel address). custom, when set, is the
+// server configuration the person wrote, used as the final vhost instead
+// of the one built from the form.
+func (pl *planner) planSite(s SiteSettings, custom string) error {
 	installed, err := pl.packages()
 	if err != nil {
 		return err
@@ -138,10 +136,16 @@ func (pl *planner) planSite(s SiteSettings) error {
 	if s.HTTPS && !installed["certbot"] {
 		return &BlockedError{Reason: "Certbot isn't installed. Apply Web server first: it installs Nginx and Certbot."}
 	}
-	layout, err := pl.siteLayout(s.Domain)
+	layout, existing, err := pl.siteFileFor(s.Domain, s.File)
 	if err != nil {
 		return err
 	}
+	if existing {
+		// A site keeps its file: renaming it would leave the old link and
+		// the old name in every guide the person followed.
+		s.File = siteFileName(s, layout)
+	}
+	s.Custom = custom != ""
 	if !s.Enabled && layout.link == "" {
 		return InputErrors{{Field: "enabled", Message: "Turning a site off needs Debian's sites-enabled layout; this Nginx uses conf.d"}}
 	}
@@ -189,6 +193,16 @@ func (pl *planner) planSite(s SiteSettings) error {
 	if err != nil {
 		return err
 	}
+	finalSummary := "Switch " + layout.file + " to HTTPS, with the new certificate"
+	if s.Custom {
+		if final, err = RenderCustomVhost(pl.recipe.ID, s, custom); err != nil {
+			return err
+		}
+		finalSummary = "Write your configuration to " + layout.file + ", now that the certificate exists"
+		for _, w := range customWarnings(s, custom) {
+			pl.warn(w)
+		}
+	}
 	write := Step{Kind: StepFileWrite, Path: layout.file, Mode: "0644"}
 	switch {
 	case needCert && !cert.Exists:
@@ -206,7 +220,7 @@ func (pl *planner) planSite(s SiteSettings) error {
 		}
 		pl.nginxApply()
 		pl.planCert(s, cert)
-		if err := pl.overwrite(layout.file, final); err != nil {
+		if err := pl.overwrite(layout.file, final, finalSummary); err != nil {
 			return err
 		}
 	case needCert:
@@ -253,10 +267,14 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 	}
 	replace := pl.values["replace_existing"] == true
 	if exists {
-		if meta, ok := ParseSiteMeta(string(content)); !ok || meta.Domain != s.Domain {
+		meta, ok := ParseSiteMeta(string(content))
+		if ok && meta.Domain != s.Domain {
+			return pl.fileNameError(layout.file + " is already the panel's site for " + meta.Domain + ". Choose another file name.")
+		}
+		if !ok {
 			if !replace {
-				return &BlockedError{Reason: layout.file + " already exists and wasn't made by the panel. It is left alone; " +
-					"tick \"Replace the existing configuration\" to take it over (the preview shows the old file, and undo puts it back)."}
+				return pl.fileNameError(layout.file + " already exists and wasn't made by the panel, so it is left alone. " +
+					"Choose another file name, or take that site over from Sites (Take over), which shows the old file and lets undo put it back.")
 			}
 			if err := adoptable(s, layout.file, string(content)); err != nil {
 				return err
@@ -300,6 +318,15 @@ func (pl *planner) siteOwnership(s SiteSettings, layout siteLayout) error {
 		}
 	}
 	return nil
+}
+
+// fileNameError points at the file name field on the site form; Panel
+// address has none, so there it is a reason the plan can't run.
+func (pl *planner) fileNameError(msg string) error {
+	if _, ok := pl.values["file_name"]; ok {
+		return InputErrors{{Field: "file_name", Message: msg}}
+	}
+	return &BlockedError{Reason: msg}
 }
 
 // webPorts are the ports Nginx must answer on for a site.
@@ -424,7 +451,7 @@ func passwordMatches(hash, password string) bool {
 // siteRenew plans renewing a managed HTTPS site's certificate now.
 func (pl *planner) siteRenew(Step) error {
 	domain := pl.values["domain"].(string)
-	layout, err := pl.siteLayout(domain)
+	layout, _, err := pl.siteFileFor(domain, "")
 	if err != nil {
 		return err
 	}
@@ -549,7 +576,7 @@ func (pl *planner) siteLink(layout siteLayout, enabled bool) error {
 
 // overwrite plans a second write of a file this plan already writes, so
 // the preview diffs it against the first write, not against the disk.
-func (pl *planner) overwrite(file, content string) error {
+func (pl *planner) overwrite(file, content, summary string) error {
 	var prev *string
 	for i := len(pl.plan.Changes) - 1; i >= 0; i-- {
 		if c := pl.plan.Changes[i]; c.Kind == StepFileWrite && c.Path == file {
@@ -568,8 +595,7 @@ func (pl *planner) overwrite(file, content string) error {
 			prev = &p
 		}
 	}
-	pl.change(Change{Kind: StepFileWrite, Path: file, Content: content, Previous: prev, Mode: "0644",
-		Summary: "Switch " + file + " to HTTPS, with the new certificate"})
+	pl.change(Change{Kind: StepFileWrite, Path: file, Content: content, Previous: prev, Mode: "0644", Summary: summary})
 	return nil
 }
 
@@ -683,7 +709,7 @@ func (pl *planner) siteCheck(s SiteSettings) {
 // certificate if asked. The site's folder and files are never deleted.
 func (pl *planner) siteRemove(Step) error {
 	domain := pl.values["domain"].(string)
-	layout, err := pl.siteLayout(domain)
+	layout, _, err := pl.siteFileFor(domain, "")
 	if err != nil {
 		return err
 	}

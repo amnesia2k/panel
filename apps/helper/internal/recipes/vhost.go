@@ -63,6 +63,13 @@ type SiteSettings struct {
 	AuthUser string `json:"authUser,omitempty"`
 	// BasePath is the panel's base path, for the panel's own site.
 	BasePath string `json:"basePath,omitempty"`
+	// File is the vhost's file name when it isn't <domain>.conf ("api"):
+	// sites made before short names, and the panel's own, have none.
+	File string `json:"file,omitempty"`
+	// Custom marks a vhost whose server blocks the person wrote (the last
+	// step of the site form): the panel never rebuilds it from the form
+	// unless asked to.
+	Custom bool `json:"custom,omitempty"`
 }
 
 // Names are the host names the site answers to, the canonical one first.
@@ -93,17 +100,26 @@ func ParseSiteMeta(content string) (SiteSettings, bool) {
 	return SiteSettings{}, false
 }
 
-// RenderVhost is the site's Nginx configuration. withCert false is the
-// first version of an HTTPS site: plain HTTP, serving the challenge, so
-// Let's Encrypt can check the domain before a certificate exists.
-func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error) {
+// siteHeader is the first two lines of every managed vhost: the marker and
+// the settings line the Sites page reads the site back from.
+func siteHeader(recipeID string, s SiteSettings) (string, error) {
 	meta, err := json.Marshal(s)
 	if err != nil {
 		return "", err
 	}
+	return managedMarker("#", recipeID) + siteMetaPrefix + string(meta) + "\n", nil
+}
+
+// RenderVhost is the site's Nginx configuration. withCert false is the
+// first version of an HTTPS site: plain HTTP, serving the challenge, so
+// Let's Encrypt can check the domain before a certificate exists.
+func RenderVhost(recipeID string, s SiteSettings, withCert bool) (string, error) {
+	header, err := siteHeader(recipeID, s)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
-	b.WriteString(managedMarker("#", recipeID))
-	b.WriteString(siteMetaPrefix + string(meta) + "\n\n")
+	b.WriteString(header + "\n")
 
 	names := strings.Join(s.Names(), " ")
 	tls := s.HTTPS && withCert

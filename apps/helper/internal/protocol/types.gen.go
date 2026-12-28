@@ -1863,11 +1863,13 @@ const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
 const RecipeInputTypeEmail RecipeInputType = "email"
 const RecipeInputTypeEnvvars RecipeInputType = "envvars"
+const RecipeInputTypeFilename RecipeInputType = "filename"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
 const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
 const RecipeInputTypeInteger RecipeInputType = "integer"
 const RecipeInputTypeLogin RecipeInputType = "login"
+const RecipeInputTypeNginxconf RecipeInputType = "nginxconf"
 const RecipeInputTypePassword RecipeInputType = "password"
 const RecipeInputTypePaths RecipeInputType = "paths"
 const RecipeInputTypePerson RecipeInputType = "person"
@@ -2217,6 +2219,10 @@ type SiteEntry struct {
 	// Certificate corresponds to the JSON schema field "certificate".
 	Certificate *SiteCertificate `json:"certificate,omitempty"`
 
+	// For a site the panel made: its vhost without the panel's two header lines, to
+	// edit it in the site form's last step.
+	Config *string `json:"config,omitempty"`
+
 	// Nginx loads it (linked in sites-enabled, or in conf.d).
 	Enabled bool `json:"enabled"`
 
@@ -2255,11 +2261,18 @@ type SiteSettings struct {
 	// gzip for text answers.
 	Compress bool `json:"compress"`
 
+	// The person wrote the vhost's server blocks (the site form's last step); see
+	// SiteEntry.config.
+	Custom *bool `json:"custom,omitempty"`
+
 	// Domain corresponds to the JSON schema field "domain".
 	Domain string `json:"domain"`
 
 	// Enabled corresponds to the JSON schema field "enabled".
 	Enabled bool `json:"enabled"`
+
+	// The vhost's file name when it isn't <domain>.conf, like api.
+	File *string `json:"file,omitempty"`
 
 	// Https corresponds to the JSON schema field "https".
 	Https bool `json:"https"`

@@ -29,6 +29,8 @@ export const RECIPE_INPUT_TYPES = [
   "aliases",
   "envvars",
   "paths",
+  "filename",
+  "nginxconf",
 ] as const;
 export type RecipeInputType = (typeof RECIPE_INPUT_TYPES)[number];
 

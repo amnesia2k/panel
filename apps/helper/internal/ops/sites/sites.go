@@ -36,6 +36,9 @@ func (s *Service) List(ctx context.Context, _ rpc.Caller, _ rpc.NoParams) (proto
 		if f.ProxyPort != 0 {
 			entry.ProxyPort = &f.ProxyPort
 		}
+		if f.Config != "" {
+			entry.Config = &f.Config
+		}
 		if f.Certificate != nil {
 			entry.Certificate = &protocol.SiteCertificate{Names: f.Certificate.Names, ExpiresAt: f.Certificate.NotAfter.UTC()}
 		}
@@ -64,6 +67,12 @@ func settings(s recipes.SiteSettings) *protocol.SiteSettings {
 	}
 	if s.BasePath != "" {
 		out.BasePath = &s.BasePath
+	}
+	if s.File != "" {
+		out.File = &s.File
+	}
+	if s.Custom {
+		out.Custom = &s.Custom
 	}
 	return out
 }

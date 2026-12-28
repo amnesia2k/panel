@@ -8,6 +8,10 @@ inputs:
     label: Domain
     help: The address visitors type, like app.example.com or example.com. Its DNS must point to this server.
     type: hostname
+  - name: file_name
+    label: File name
+    help: The site's Nginx file, in /etc/nginx/sites-available. Leave empty to name it after the domain's first part (api for api.example.com). A site the panel already made keeps its file.
+    type: filename
   - name: www
     label: Also answer on www.
     help: Serve www.<domain> too, redirecting it to the domain. Its DNS must point here as well.
@@ -77,5 +81,9 @@ inputs:
     help: For a domain set up outside the panel. Its old Nginx file is turned off (or removed, with a backup that undo puts back) and the panel's takes over. Refused if that file also serves other domains.
     type: bool
     default: false
+  - name: custom_config
+    label: Nginx configuration
+    help: The configuration the panel writes, as you edited it in the last step. Empty builds it from the form.
+    type: nginxconf
 steps:
   - kind: nginx.site

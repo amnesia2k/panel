@@ -28,6 +28,28 @@ func (m *webMachine) Readlink(_ context.Context, p string) (string, bool, error)
 	t, ok := m.links[p]
 	return t, ok, nil
 }
+
+// ListDir lists the files and links the test put in a folder, besides the
+// ones it listed itself, as the real folder would hold them.
+func (m *webMachine) ListDir(ctx context.Context, p string) ([]string, error) {
+	seen, _ := m.moreMachine.ListDir(ctx, p)
+	out := slices.Clone(seen)
+	add := func(full string) {
+		name, ok := strings.CutPrefix(full, p)
+		if ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	for f := range m.files {
+		add(f)
+	}
+	for l := range m.links {
+		add(l)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 func (m *webMachine) DirInfo(_ context.Context, p string) (DirInfo, error) { return m.dir[p], nil }
 func (m *webMachine) LookupHost(_ context.Context, d string) ([]string, error) {
 	return m.dns[d], nil

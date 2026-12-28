@@ -1,5 +1,6 @@
 import {
   INPUT_NAME_PATTERN,
+  LONG_INPUT_LENGTHS,
   MAX_INPUT_LIST_LENGTH,
   MAX_INPUT_STRING_LENGTH,
   MAX_INPUTS,
@@ -21,14 +22,16 @@ export function isRecipeInputs(value: unknown): value is RecipeInputs {
   const entries = Object.entries(value);
   if (entries.length > MAX_INPUTS) return false;
   return entries.every(
-    ([name, v]) => INPUT_NAME_PATTERN.test(name) && isInputValue(v),
+    ([name, v]) =>
+      INPUT_NAME_PATTERN.test(name) &&
+      isInputValue(v, LONG_INPUT_LENGTHS[name] ?? MAX_INPUT_STRING_LENGTH),
   );
 }
 
-function isInputValue(value: unknown): boolean {
+function isInputValue(value: unknown, maxLength: number): boolean {
   if (typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isSafeInteger(value);
-  if (typeof value === 'string') return isShortString(value);
+  if (typeof value === 'string') return value.length <= maxLength;
   return (
     Array.isArray(value) &&
     value.length <= MAX_INPUT_LIST_LENGTH &&

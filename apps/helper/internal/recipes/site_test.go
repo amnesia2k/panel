@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	siteConf = sitesAvailable + "app.example.com.conf"
-	siteLink = sitesEnabled + "app.example.com.conf"
+	// A new site's file is named after the domain's first label.
+	siteConf = sitesAvailable + "app"
+	siteLink = sitesEnabled + "app"
 	siteCert = letsencryptLive + "app.example.com/cert.pem"
 )
 
@@ -123,8 +124,20 @@ func TestSiteGuards(t *testing.T) {
 	// A file at the site's own path that the panel didn't write.
 	m = siteMachine()
 	m.files[siteConf] = "server { server_name other; }\n"
-	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &blocked) {
+	var nameErrs InputErrors
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &nameErrs) || nameErrs[0].Field != "file_name" {
 		t.Fatalf("foreign file: %v", err)
+	}
+	// Another name for the file plans the site beside it.
+	if p, err := plan(t, "site", siteInputs(map[string]any{"file_name": "app2"}), m); err != nil || p.Changes[2].Path != sitesAvailable+"app2" {
+		t.Fatalf("other name: %v", err)
+	}
+	// The same short name as another domain's site is refused.
+	m = siteMachine()
+	other, _ := RenderVhost("site", SiteSettings{Domain: "app.example.org", File: "app", Upstream: UpstreamPort, Port: 4000, MaxUploadMB: 10, Enabled: true}, false)
+	m.files[siteConf] = other
+	if _, err := plan(t, "site", siteInputs(nil), m); !errors.As(err, &nameErrs) || !strings.Contains(nameErrs[0].Message, "app.example.org") {
+		t.Fatalf("name taken by another site: %v", err)
 	}
 
 	var inputErrs InputErrors
@@ -232,10 +245,16 @@ func TestSiteRemove(t *testing.T) {
 		t.Fatalf("kinds %v", got)
 	}
 
+	// A file the panel didn't make is never found as the site, so never deleted.
 	m.files[siteConf] = "server { server_name app.example.com; }\n"
+	if p, err := plan(t, "site-remove", map[string]any{"domain": "app.example.com"}, m); err != nil || len(p.Changes) != 0 {
+		t.Fatalf("foreign vhost must not be deleted: %v %+v", err, p)
+	}
+	legacy := sitesAvailable + "app.example.com.conf"
+	m.files[legacy] = "server { server_name app.example.com; }\n"
 	var blocked *BlockedError
 	if _, err := plan(t, "site-remove", map[string]any{"domain": "app.example.com"}, m); !errors.As(err, &blocked) {
-		t.Fatalf("foreign vhost must not be deleted: %v", err)
+		t.Fatalf("foreign vhost at the old name must not be deleted: %v", err)
 	}
 }
 

@@ -95,6 +95,11 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // as text in the preview and the editor.
   'cellvalues',
   'documentjson',
+  // A site's Nginx configuration as the admin edited it (the site form's
+  // last step): `add_header Content-Security-Policy "img-src data:"` reads
+  // like an active URI. Shown only in the editor and the preview's diff
+  // as text, checked by nginx -t, never written into a page.
+  'customconfig',
 ]);
 
 /**

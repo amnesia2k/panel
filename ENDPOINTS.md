@@ -141,11 +141,18 @@ A site is the `site` recipe applied to one domain: it is added, changed and
 deleted through the recipe routes above (`site`, `site-remove`, and `site-renew` to renew a certificate now), so every
 change is previewed, journaled and undoable like any other job. The site's
 settings live in its own Nginx file, on a `# panel-site: {json}` line, so
-this list is read from the server, not a database.
+this list is read from the server, not a database. A new site's file is
+named after the domain's first label (`api` for `api.example.com`) unless
+the form's `file_name` says otherwise; sites made before that, and the
+panel's own, keep `<domain>.conf`. The form's last step edits the
+configuration the preview ends with: the text goes back as the `site`
+recipe's `custom_config` input (up to 64 KiB, the only input allowed past
+1 KiB) and is planned again, and the vhost is then the panel's two header
+lines plus that text.
 
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
-| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder \| panel, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser?, basePath? }`; `panel` is the panel's own site from Settings › Panel address, with its `basePath`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
+| GET | `/api/v1/sites` | session | | `{ nginx, sites: [{ file, names, managed, enabled, settings?, certificate?, config? }] }`. `nginx` is the layout (`sites-enabled`, `conf.d`) or `missing` when Nginx isn't installed. `managed` sites were made by the panel and carry `settings` (`{ domain, www, upstream: port \| address \| folder \| panel, port?, address?, https, websocket, maxUploadMb, enabled, staging?, compress, aliases?, authUser?, basePath?, file?, custom? }`; `file` is the vhost's name when it isn't `<domain>.conf`, `custom` marks a configuration the admin wrote, which `config` (every managed vhost without its two header lines) holds; `panel` is the panel's own site from Settings › Panel address, with its `basePath`; `aliases` are extra domains that redirect to `domain` on the same certificate, `authUser` the login that protects the site, whose password hash stays in `/etc/nginx/panel-auth/`); the others are shown read-only, with `proxyPort` when they forward to a port on this server (to fill the form when the panel takes one over with the `site` recipe's `replace_existing`). `certificate` is `{ names, expiresAt }` from Let's Encrypt's live folder |
 
 ### Apps
 
