@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RecipePage } from "@/features/setup/components/recipe-page";
 import { recipeQueryOptions } from "@/features/setup/setup-hooks";
+import { configStep, fileNamePlaceholder } from "@/features/sites/components/config-step";
 import { inBackground } from "@/lib/prefetch";
 
 const RECIPE = "panel-domain";
@@ -13,5 +14,15 @@ export const Route = createFileRoute("/_app/settings_/panel-address")({
 });
 
 function PanelAddressRoute() {
-  return <RecipePage recipeId={RECIPE} options={{ back: { to: "/settings", label: "Settings", settingsTab: "access" } }} />;
+  return (
+    <RecipePage
+      recipeId={RECIPE}
+      options={{
+        back: { to: "/settings", label: "Settings", settingsTab: "access" },
+        // The same last step as any site: the Nginx file, to change before applying.
+        finalEdit: configStep(),
+        placeholderFor: fileNamePlaceholder,
+      }}
+    />
+  );
 }

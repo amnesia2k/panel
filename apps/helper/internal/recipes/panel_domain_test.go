@@ -41,7 +41,7 @@ func TestPanelDomainForwardsOnlyTheBasePathOverHTTPS(t *testing.T) {
 	}
 	var first, final string
 	for _, c := range p.Changes {
-		if c.Path == sitesAvailable+"panel.example.com.conf" {
+		if c.Path == sitesAvailable+"panel" {
 			if first == "" {
 				first = c.Content
 			} else {
@@ -105,5 +105,31 @@ func TestPanelDomainNeedsTheBasePath(t *testing.T) {
 	var blocked *BlockedError
 	if _, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com"}, m); !errors.As(err, &blocked) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// The panel's own site gets the same last-step editor as any site: a
+// header a CDN like Cloudflare needs survives into the final vhost, after
+// the plain-HTTP challenge vhost and the certificate.
+func TestPanelDomainKeepsAnEditedConfiguration(t *testing.T) {
+	m := newPanelMachine()
+	custom := "server {\n    listen 80;\n    server_name panel.example.com;\n    location ^~ /.well-known/acme-challenge/ { root /var/www/_letsencrypt; }\n" +
+		"    location / { return 301 https://panel.example.com$request_uri; }\n}\n" +
+		"server {\n    listen 443 ssl;\n    server_name panel.example.com;\n    real_ip_header CF-Connecting-IP;\n}\n"
+	p, err := plan(t, "panel-domain", map[string]any{"domain": "panel.example.com", "file_name": "cp", "custom_config": custom}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writes []string
+	for _, c := range p.Changes {
+		if c.Path == sitesAvailable+"cp" {
+			writes = append(writes, c.Content)
+		}
+	}
+	if len(writes) != 2 || strings.Contains(writes[0], "CF-Connecting-IP") || !strings.Contains(writes[1], "real_ip_header CF-Connecting-IP;") {
+		t.Fatalf("writes of /etc/nginx/sites-available/cp: %q", writes)
+	}
+	if meta, ok := ParseSiteMeta(writes[1]); !ok || meta.Upstream != UpstreamPanel || !meta.Custom || meta.File != "cp" {
+		t.Fatalf("settings line: %+v %v", meta, ok)
 	}
 }
