@@ -677,38 +677,54 @@ Your login shell in the browser, with your bash or zsh, theme, plugins, aliases 
 
 #### Helper (H)(S)
 - [ ] PTY from `/dev/ptmx` (own small openpty or `creack/pty`); `terminal.open` (account or root, start folder, size), a raw byte stream per terminal after a JSON-RPC handshake, `terminal.resize`, `terminal.close`, `terminal.list`
-- [ ] Login shell from `/etc/passwd` with `argv[0]` `-zsh`/`-bash`, starting in `/` by default (the start folder when one is passed; a per-person setting switches to the home folder; `HOME` stays the account's home so `cd ~` works); environment built from scratch (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`)
+  - Built: `internal/pty` (own openpty, no cgo), `terminal.*` with `rpc.Hijack` for the byte stream. The methods are unit-tested with a fake PTY; the real PTY test (`pty_linux_test.go`) only runs on Linux (CI), so this stays open until it passes there
+- [x] Login shell from `/etc/passwd` with `argv[0]` `-zsh`/`-bash`, starting in `/` by default (the start folder when one is passed; a per-person setting switches to the home folder; `HOME` stays the account's home so `cd ~` works); environment built from scratch (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`)
+  - Shell, `login.defs` `ENV_PATH`/`ENV_SUPATH`, `/etc/default/locale` and the start folder (a folder the account can't enter falls back to `/` with a note) are unit-tested; `systemd-run` builds HOME, USER, LOGNAME and SHELL from `User=`
 - [ ] PAM session through `/etc/pam.d/panel-terminal` (`pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), installed by the installer and on the uninstaller's allowlist; shows in `who` and `loginctl`, gets `XDG_RUNTIME_DIR`
+  - Built: `installer/files/pam.d-panel-terminal` (auth always denied), written by `install.sh`, added on upgrade, on `panelctl`'s allowlist; systemd opens the session (`PAMName=`), `UtmpMode=user` writes `who`. Checked only by `run-terminal-test.sh` in CI
 - [ ] Drop to the account (`setgid`, `initgroups`, `setuid`, then a `getuid` check) before anything runs; its own transient scope so closing ends everything it started
-- [ ] Detached for 15 minutes with the last 1 MiB of output kept, reattach replays it; `SIGHUP` after that, and `SIGHUP` then `SIGKILL` after 5 s on logout, session revoke or password change
-- [ ] Backpressure: stop reading the PTY while the browser is behind; caps of 4 terminals per person and 10 per server
-- [ ] Optional recording (asciinema `.cast`, `/var/lib/panel/recordings/`, root only, 30 days), off by default
+  - Built: systemd drops to the account, then `panel-helper shell-exec` checks uid, gid and that root can't be regained before it execs the shell. A transient **service**, not a scope (a scope keeps the helper's sandbox); a forced end kills the shell's session, while a tmux server or `setsid` job keeps running as after SSH. Linux-only checks run in CI
+- [x] Detached for 15 minutes with the last 1 MiB of output kept, reattach replays it; `SIGHUP` after that, and `SIGHUP` then `SIGKILL` after 5 s on logout, session revoke or password change
+  - A new attach takes the terminal over (the old tab gets close 4008); a logout ends it at once through `Tickets.OnRevoke`
+- [x] Backpressure: stop reading the PTY while the browser is behind; caps of 4 terminals per person and 10 per server
+  - The pump writes to the attached connection blocking; the API pauses the helper stream over 256 KiB buffered in the browser's socket
+- [x] Optional recording (asciinema `.cast`, `/var/lib/panel/recordings/`, root only, 30 days), off by default
+  - Output and resizes only, a 100 MiB cap per file, pruned hourly
 
 #### API (S)
-- [ ] `POST /api/v1/terminals` (re-auth within 5 min, plus 2FA when on; CSRF) returns a one-time ticket; a WebSocket per terminal for binary frames (checks `Origin`, the cookie and the ticket), separate from the live socket
-- [ ] Settings › Access: "Browser terminal" switch (off on install) and the accounts allowed (admins by default); the wizard offers it at the end
-- [ ] Typing counts as activity for the panel session; 30-minute idle close (a setting); the 12-hour limit still applies
-- [ ] Audit: start, end, account, root or not, IP, duration; never keystrokes unless recording is on
+- [x] `POST /api/v1/terminals` (re-auth within 5 min, plus 2FA when on; CSRF) returns a one-time ticket; a WebSocket per terminal for binary frames (checks `Origin`, the cookie and the ticket), separate from the live socket
+  - The two-step code counts for 5 minutes per login, so several tabs don't each need one (codes can't be replayed). Reattaching (`POST /terminals/:id/attach`) needs the resume key the browser kept, not the password
+- [x] Settings › Access: "Browser terminal" switch (off on install) and the accounts allowed (admins by default); the wizard offers it at the end
+  - Kept by the helper in `/var/lib/panel/terminal.json`; the wizard's overview offers it once the recommended steps are done
+- [x] Typing counts as activity for the panel session; 30-minute idle close (a setting); the 12-hour limit still applies
+  - Idle close is 5 to 30 minutes: past 30 the panel login itself would have ended
+- [x] Audit: start, end, account, root or not, IP, duration; never keystrokes unless recording is on
 
 #### Web
-- [ ] `features/terminal`, lazy-loaded xterm.js (fit, search, web-links, Unicode 11, WebGL), bundled, not from a CDN
-- [ ] MesloLGS NF shipped as a web font and used by default so Powerlevel10k and other Nerd Font themes draw correctly; font, size, colour theme, cursor and scrollback per browser
-- [ ] Truecolor, mouse, resize, bracketed paste, alternate screen (nano, vim, nvim fully usable)
-- [ ] Copy on select, Ctrl+Shift+C/V and right-click; confirm before pasting several lines
-- [ ] A note about Ctrl+W/T/N, and full screen with Keyboard Lock where the browser supports it
-- [ ] Tabs; "Root shell" button for admins (re-auth, red bar); "recorded" mark when recording is on
-- [ ] "Open terminal here" on Files, Apps and Sites (start folder passed to the helper, never typed into the shell)
-- [ ] Phone: extra key row (Esc, Tab, Ctrl, Alt, arrows, `|`, `~`, `/`, `-`), pinch to zoom
-- [ ] Links both ways with Settings › Your terminal (shell, theme, editor)
+- [x] `features/terminal`, lazy-loaded xterm.js (fit, search, web-links, Unicode 11, WebGL), bundled, not from a CDN
+  - xterm 6 and its add-ons in their own chunk (about 505 kB, 131 kB gzipped), loaded only by the terminal view
+- [x] MesloLGS NF shipped as a web font and used by default so Powerlevel10k and other Nerd Font themes draw correctly; font, size, colour theme, cursor and scrollback per browser
+  - Regular and Bold as WOFF (about 1.4 MB each; italics are synthesised); Apache-2.0 licence and notice in `apps/web/public/licenses/meslo-lgs-nf/`
+- [x] Truecolor, mouse, resize, bracketed paste, alternate screen (nano, vim, nvim fully usable)
+  - xterm.js defaults kept; checked with nvim in `run-terminal-test.sh` (CI)
+- [x] Copy on select, Ctrl+Shift+C/V and right-click; confirm before pasting several lines
+- [x] A note about Ctrl+W/T/N, and full screen with Keyboard Lock where the browser supports it
+- [x] Tabs; "Root shell" button for admins (re-auth, red bar); "recorded" mark when recording is on
+- [x] "Open terminal here" on Files, Apps and Sites (start folder passed to the helper, never typed into the shell)
+  - A small `open-terminal-here.tsx`, placed in today's Files header; it moves with the 8.3 explorer
+- [x] Phone: extra key row (Esc, Tab, Ctrl, Alt, arrows, `|`, `~`, `/`, `-`), pinch to zoom
+- [x] Links both ways with Settings › Your terminal (shell, theme, editor)
 
 #### Guides
-- [ ] What it is (the same as `ssh`), first commands, copy and paste and the browser's keys, `sudo`, tmux for long jobs, why prompt icons need the font, reading a pasted command before running it (warning before `rm -rf`, `chmod -R 777`, `curl … | sh`, root)
+- [x] What it is (the same as `ssh`), first commands, copy and paste and the browser's keys, `sudo`, tmux for long jobs, why prompt icons need the font, reading a pasted command before running it (warning before `rm -rf`, `chmod -R 777`, `curl … | sh`, root)
 
 #### Tests
 - [ ] Helper: the shell runs as the account (uid, gid, groups), login files are read (a marker in `.zprofile` and `.bash_profile`), the environment has nothing from the helper, a closed terminal leaves no processes, reattach replays output, logout ends terminals, caps enforced
+  - Written: unit tests with fakes pass on every platform; the real-shell parts (uid/gid/groups, `.bash_profile` marker, a clean environment, no processes left) are `system_integration_test.go` (root, Linux, tag `systemintegration`, run by hand); `run-terminal-test.sh` checks the same on the four distros in CI. Not run yet
 - [ ] Container test on the four distros: bash and zsh with Oh My Zsh, `nvim` opens as the default editor, resize, a root shell needs re-auth
-- [ ] Web: the extra key row's sequences, paste confirmation, reconnect
-- [ ] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
+  - Written: `installer/test/run-terminal-test.sh` and the `terminal` job in `install-test.yml`; not run yet (CI runs it on the PR)
+- [x] Web: the extra key row's sequences, paste confirmation, reconnect
+- [x] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
 
 - [ ] **Exit:** from a fresh browser, set up an SSH key with the file picker and log in with it, turn password login off for one account and keep it on for another, turn root login to the panel off and back on, find, read and fix a file anywhere on the server (an Nginx config, a log, a wrong owner, what's filling the disk), and open a terminal in the browser with your zsh theme and editor working, all without SSH and on a phone as well as a desktop
 

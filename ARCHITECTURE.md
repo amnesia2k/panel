@@ -300,6 +300,32 @@ page.tsx (server, metadata) → Feature component ("use client")
 on REST; socket events only invalidate/patch the query cache. Clients fall
 back to polling when the socket is down.
 
+> **Panel's browser terminal** (Phase 8, `apps/api/src/app/terminals/`,
+> helper `internal/ops/terminal` and `internal/pty`) is a byte stream, not
+> a push channel, so it has its own WebSocket per terminal
+> (`terminals.gateway.ts`), apart from the live socket. The helper opens the
+> PTY itself (`/dev/ptmx`, no cgo) and starts the account's login shell in
+> a transient systemd **service** (`systemd-run -p User= -p PAMName=panel-terminal
+> -p TTYPath=/dev/pts/N`), not a child or a scope: either would inherit the
+> helper's sandbox (NoNewPrivileges breaks `sudo`, PrivateTmp, a read-only
+> `/usr`). The unit runs `panel-helper shell-exec`, which checks it really
+> is the account (uid, gid, no way back to root) and execs the shell as
+> `-bash`/`-zsh`. The helper's RPC stays request and answer, except that
+> `terminal.attach` hands its connection over after the answer line
+> (`rpc.Hijack`): from then on it carries raw bytes, opened by the API with
+> `HELPER_STREAM_CONNECT` (`common/helper`). Backpressure is the sockets'
+> own: the API pauses the helper stream while the browser's WebSocket
+> buffer is over 256 KiB, the helper's write blocks, so it stops reading the
+> PTY, and the shell's program waits. A terminal belongs to the helper
+> ticket that opened it: a revoked or expired ticket (logout, Settings ›
+> Sessions, a password change) ends it at once through `Tickets.OnRevoke`.
+> Opening needs the password within 5 minutes (the method is destructive)
+> and the two-step code once per 5 minutes; reattaching needs only the
+> `resumeKey` the browser kept, so a copied cookie alone can't reach a
+> running shell. The stream's handshake spends a one-time ticket from the
+> CSRF-protected POST, because a WebSocket handshake can't carry the CSRF
+> header.
+
 ## 7. Deploy and runtime
 
 - Docker multi-stage: build with `oven/bun` (pinned by version **and digest**),
