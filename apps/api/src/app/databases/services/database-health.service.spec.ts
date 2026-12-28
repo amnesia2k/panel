@@ -31,6 +31,7 @@ import {
 import { DatabasePoolsService } from './database-pools.service';
 import { DatabaseRunnerService } from './database-runner.service';
 import { DatabaseSecretsService } from './database-secrets.service';
+import { DatabaseUpdatesService } from './database-updates.service';
 import { SavedDatabaseProbe } from './saved-database-probe.service';
 
 const admin: RequestSession = {
@@ -52,6 +53,42 @@ const OVERVIEW: EngineOverview = {
   replication: { role: 'standalone', detail: '', replicas: [] },
   notes: [],
 };
+
+/**
+ * A Redis-shaped adapter: health methods on the key-value model, and only
+ * "end the client" to stop work.
+ */
+class FakeKeyValueEngine {
+  readonly id = 'redis' as const;
+  readonly label = 'Redis';
+  readonly model = 'key-value' as const;
+  readonly defaultPort = 6379;
+  readonly capabilities = {
+    schemas: false,
+    poolPerDatabase: true,
+    cancel: false,
+    explain: false,
+    listDatabases: true,
+  };
+  readonly endModes = ['terminate'] as const;
+  ended: string[] = [];
+  open() {
+    return Promise.resolve({});
+  }
+  close() {
+    return Promise.resolve();
+  }
+  version() {
+    return Promise.resolve('Redis 7.4.1');
+  }
+  overview() {
+    return Promise.resolve({ ...OVERVIEW, version: 'Redis 7.4.1' });
+  }
+  endQuery(_pool: object, _ctx: unknown, id: string) {
+    this.ended.push(id);
+    return Promise.resolve(true);
+  }
+}
 
 class FakeEngine implements DatabaseEngine<object> {
   readonly id = 'postgresql' as const;
@@ -118,6 +155,7 @@ describe('Database health', () => {
   let dir: string;
   let db: DatabaseSync;
   let engine: FakeEngine;
+  let kv: FakeKeyValueEngine;
   let pools: DatabasePoolsService;
   let health: DatabaseHealthService;
   let probe: SavedDatabaseProbe;
@@ -145,8 +183,9 @@ describe('Database health', () => {
       storage: { data_dir: dir },
     } as unknown as PanelConfig);
     pools = new DatabasePoolsService();
+    kv = new FakeKeyValueEngine();
     const runner = new DatabaseRunnerService(
-      [engine],
+      [engine, kv as unknown as AnyEngine],
       () => Promise.resolve([{ address: '93.184.216.34' }]),
       helper,
       secrets,
@@ -163,6 +202,7 @@ describe('Database health', () => {
       connections,
       runner,
       new DatabaseAuditService(helper),
+      new DatabaseUpdatesService(helper),
     );
     probe = new SavedDatabaseProbe(repo, runner);
   });
@@ -190,6 +230,7 @@ describe('Database health', () => {
       overview: true,
       activity: true,
       endQuery: true,
+      endModes: ['cancel', 'terminate'],
       users: false,
     });
     await expect(health.users(admin, id)).rejects.toThrow(
@@ -199,7 +240,10 @@ describe('Database health', () => {
 
   it('shows the overview to viewers, but statements and accounts only to admins', async () => {
     const { id } = await save();
-    await expect(health.overview(viewer, id)).resolves.toEqual(OVERVIEW);
+    await expect(health.overview(viewer, id)).resolves.toEqual({
+      ...OVERVIEW,
+      update: null,
+    });
     await expect(health.activity(viewer, id)).rejects.toThrow(/Only admins/);
     await expect(health.users(viewer, id)).rejects.toThrow(/Only admins/);
     await expect(health.endQuery(viewer, id, '42', 'cancel')).rejects.toThrow(
@@ -235,14 +279,84 @@ describe('Database health', () => {
     });
   });
 
-  it('offers no health tabs for models whose adapters lack them', () => {
+  it('offers no health tabs for adapters that lack them', () => {
     expect(
       healthCapabilities({ model: 'key-value' } as unknown as AnyEngine),
     ).toEqual({
       overview: false,
       activity: false,
       endQuery: false,
+      endModes: [],
       users: false,
+    });
+  });
+
+  it('fills the tabs for a key-value engine, and only offers how it can stop work', async () => {
+    const { id } = await connections.create(admin, {
+      name: 'Cache',
+      engine: 'redis',
+      host: 'cache.example.com',
+      database: '0',
+      password: 'pw-123456',
+    });
+    expect(health.capabilities(id)).toMatchObject({
+      overview: true,
+      activity: false,
+      endQuery: true,
+      endModes: ['terminate'],
+    });
+    await expect(health.overview(viewer, id)).resolves.toMatchObject({
+      version: 'Redis 7.4.1',
+    });
+    await expect(health.endQuery(admin, id, '7', 'cancel')).rejects.toThrow(
+      /end the session instead/,
+    );
+    await expect(health.endQuery(admin, id, '7', 'terminate')).resolves.toEqual(
+      { ended: true },
+    );
+    expect(kv.ended).toEqual(['7']);
+    // Redis joins the "database unreachable" alert with its overview.
+    expect(probe.list().map((c) => c.name)).toContain('Cache');
+  });
+
+  it('says when apt has a newer package, only for this server and the engine it names', async () => {
+    let asked = 0;
+    helper.on('databases.updates', () => {
+      asked += 1;
+      return {
+        updates: [
+          {
+            engine: 'postgresql',
+            package: 'postgresql-16',
+            installed: '16.3-1',
+            candidate: '16.4-1',
+            sameMajor: true,
+          },
+        ],
+      };
+    });
+    const local = await connections.create(admin, {
+      name: 'Local',
+      engine: 'postgresql',
+      host: '127.0.0.1',
+      allowPrivate: true,
+      database: 'app',
+      username: 'app',
+      password: 'pw-123456',
+    });
+    await expect(health.overview(viewer, local.id)).resolves.toMatchObject({
+      update: {
+        package: 'postgresql-16',
+        candidate: '16.4-1',
+        sameMajor: true,
+      },
+    });
+    // Asked once, then kept: apt's lists change on apt update, not every 30 s.
+    await health.overview(viewer, local.id);
+    expect(asked).toBe(1);
+    const { id: remote } = await save();
+    await expect(health.overview(viewer, remote)).resolves.toMatchObject({
+      update: null,
     });
   });
 

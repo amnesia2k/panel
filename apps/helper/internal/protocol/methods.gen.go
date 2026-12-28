@@ -62,6 +62,7 @@ const (
 	MethodAccountPasswordChange  = "account.passwordChange"
 	MethodAccountPasswordSet     = "account.passwordSet"
 	MethodAccessAllowlistSet     = "access.allowlistSet"
+	MethodAccessRootLogin        = "access.rootLogin"
 	MethodTotpStatus             = "totp.status"
 	MethodTotpEnrollStart        = "totp.enrollStart"
 	MethodTotpEnrollConfirm      = "totp.enrollConfirm"
@@ -79,6 +80,7 @@ const (
 	MethodLspReceive             = "lsp.receive"
 	MethodLspStop                = "lsp.stop"
 	MethodDatabasesDiscover      = "databases.discover"
+	MethodDatabasesUpdates       = "databases.updates"
 	MethodDatabasesAccessPreview = "databases.accessPreview"
 	MethodDatabasesAccessCreate  = "databases.accessCreate"
 	MethodDatabasesAccessDrop    = "databases.accessDrop"
@@ -174,6 +176,7 @@ var Methods = map[string]MethodMeta{
 	MethodAccountPasswordChange:  {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodAccountPasswordSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodAccessAllowlistSet:     {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodAccessRootLogin:        {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodTotpStatus:             {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTotpEnrollStart:        {Role: RoleViewer, Destructive: true, Setup: false},
 	MethodTotpEnrollConfirm:      {Role: RoleViewer, Destructive: false, Setup: false},
@@ -191,6 +194,7 @@ var Methods = map[string]MethodMeta{
 	MethodLspReceive:             {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodLspStop:                {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodDatabasesDiscover:      {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodDatabasesUpdates:       {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodDatabasesAccessPreview: {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodDatabasesAccessCreate:  {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodDatabasesAccessDrop:    {Role: RoleAdmin, Destructive: true, Setup: false},

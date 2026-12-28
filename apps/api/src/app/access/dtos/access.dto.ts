@@ -30,6 +30,13 @@ export class SetAllowlistDto {
   entries!: string[];
 }
 
+/** PUT /access/root-login */
+export class SetRootLoginDto {
+  /** true lets root log in to the panel; false refuses it. */
+  @IsBoolean()
+  allow!: boolean;
+}
+
 /** GET /access/audit */
 export class AuditQueryDto {
   @IsOptional()

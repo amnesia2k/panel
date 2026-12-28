@@ -9,6 +9,7 @@ import { AllowlistPanel } from "./allowlist-panel";
 import { AuditPanel } from "./audit-panel";
 import { OtherAccountsPanel } from "./other-accounts-panel";
 import { PanelAddressPanel } from "./panel-address-panel";
+import { RootLoginPanel } from "./root-login-panel";
 import { SessionsPanel } from "./sessions-panel";
 import { TerminalPanel } from "./terminal-panel";
 import { UpdatesPanel } from "./updates-panel";
@@ -56,6 +57,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab }) {
       {active === "access" ? (
         <>
           <AllowlistPanel />
+          <RootLoginPanel />
           <BrowserTerminalPanel />
           <PanelAddressPanel />
         </>

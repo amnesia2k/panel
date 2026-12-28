@@ -99,7 +99,8 @@ else echo "login returned $code ✗"; box journalctl -u panel-api -u panel-helpe
 box curl -sk -b /root/jar "$URL/auth/session" > /tmp/panel-session.json || true
 check "session is admin" grep -q '"role":"admin"' /tmp/panel-session.json
 code=$(box curl -sk -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -H "origin: https://127.0.0.1:$PORT"   -d '{"username":"root","password":"root-test-password"}' "$URL/auth/login" || true)
-check "root refused after the claim" [ "$code" = 403 ]
+# allow_root = true is the installer's default since Phase 8.2.
+check "root may log in after the claim" [ "$code" = 200 ]
 box panelctl doctor
 
 echo "== re-run, upgrade, rollback, repair"
@@ -107,6 +108,15 @@ login() { # user password [claim]
   body="{\"username\":\"$1\",\"password\":\"$2\"${3:+,\"claimToken\":\"$3\"}}"
   box curl -sk -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
     -H "origin: https://127.0.0.1:$PORT" -d "$body" "$URL/auth/login" || true
+}
+# wait_panel: panelctl allow-root restarts the helper and the API; wait
+# until the API answers and reaches the helper again.
+wait_panel() {
+  for _ in $(seq 1 60); do
+    case "$(box curl -sk "$URL/health" 2>/dev/null || true)" in *'"reachable":true'*) return 0 ;; esac
+    sleep 0.5
+  done
+  echo "the panel didn't come back after panelctl ✗"; exit 1
 }
 V1=$(box cat /opt/panel/current/VERSION)
 ARCH=$(box cat /opt/panel/current/ARCH)
@@ -161,9 +171,12 @@ check "claim again" [ "$(login ops ops-test-password "$TOKEN")" = 200 ]
 box panelctl reset-token >/dev/null
 check "reset-token re-opens the claim" [ "$(login ops ops-test-password)" = 401 ]
 check "the new token works" [ "$(login ops ops-test-password "$(box cat /var/lib/panel/claim-token)")" = 200 ]
-check "root refused by default" [ "$(login root root-test-password)" = 403 ]
+check "root may log in by default" [ "$(login root root-test-password)" = 200 ]
+box panelctl allow-root off >/dev/null
+wait_panel
+check "allow-root off refuses root" [ "$(login root root-test-password)" = 403 ]
 box panelctl allow-root on >/dev/null
-for _ in $(seq 1 20); do box test -S /run/panel/helper.sock && break; sleep 0.5; done
+wait_panel
 check "allow-root on lets root in" [ "$(login root root-test-password)" = 200 ]
 check "allow-root is audited" box grep -q '"action":"allow-root"' /var/lib/panel/audit.log
 box panelctl uninstall --keep-data --yes >/dev/null
@@ -191,6 +204,10 @@ if others=$(grep -o 'Admin accounts with a password: .*' /tmp/panel-setup.txt); 
 fi
 check "the installer says so" grep -q 'setup mode' /tmp/panel-setup.txt
 check "setup mode is on" box test -f /var/lib/panel/setup-mode
+# Setup mode limits root only where root login is off: installs from before
+# Phase 8.2 kept the allow_root = false their installer wrote.
+box panelctl allow-root off >/dev/null
+wait_panel
 box panelctl status >/tmp/panel-status.txt
 check "status reports it" grep -q 'setup mode' /tmp/panel-status.txt
 TOKEN=$(box cat /var/lib/panel/claim-token)

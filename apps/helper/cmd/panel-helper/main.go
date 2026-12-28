@@ -225,7 +225,12 @@ func run() error {
 	}).Register(srv)
 	(&audit.Viewer{Path: filepath.Join(*stateDir, "audit.log")}).Register(srv)
 	(&audit.Recorder{Record: auditLog.Record}).Register(srv)
-	(&access.Service{ConfigPath: *configPath, Record: auditLog.Record}).Register(srv)
+	accounts := recipes.SystemProber{AdminGroups: cfg.Auth.AdminGroups}
+	(&access.Service{
+		ConfigPath: *configPath, Record: auditLog.Record,
+		SetAllowRoot: authService.SetAllowRoot, EndSessionsOf: authService.EndSessionsOf,
+		LoginAdmins: func(ctx context.Context) ([]string, error) { return access.LoginAdmins(ctx, accounts) },
+	}).Register(srv)
 	(&alerts.Service{
 		Units: func(ctx context.Context) (protocol.ServicesListResult, error) {
 			return servicesService.List(ctx, rpc.Caller{}, rpc.NoParams{})

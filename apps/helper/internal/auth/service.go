@@ -28,12 +28,14 @@ const claimLimiterKey = "\x00claim"
 
 // Service implements the auth.* methods.
 type Service struct {
-	Passwords   PasswordChecker
-	Tickets     *Tickets
-	Limiter     *Limiter
-	Claim       Claim
-	Groups      GroupLookup
-	Audit       *audit.Logger
+	Passwords PasswordChecker
+	Tickets   *Tickets
+	Limiter   *Limiter
+	Claim     Claim
+	Groups    GroupLookup
+	Audit     *audit.Logger
+	// AllowRoot is auth.allow_root at start. Settings › Access changes it
+	// while the helper runs (SetAllowRoot), so login reads it under rootMu.
 	AllowRoot   bool
 	AdminGroups []string
 	// IsRoot reports whether a username maps to uid 0. Swappable in tests.
@@ -52,6 +54,28 @@ type Service struct {
 
 	pendingMu sync.Mutex
 	pending   map[string]pendingEnrolment
+
+	rootMu sync.RWMutex
+}
+
+// SetAllowRoot changes the root policy in force, after access.rootLogin
+// wrote it to the config file.
+func (s *Service) SetAllowRoot(allow bool) {
+	s.rootMu.Lock()
+	defer s.rootMu.Unlock()
+	s.AllowRoot = allow
+}
+
+func (s *Service) rootAllowed() bool {
+	s.rootMu.RLock()
+	defer s.rootMu.RUnlock()
+	return s.AllowRoot
+}
+
+// EndSessionsOf logs every session of user out (root's, when root login
+// is turned off). It returns how many it ended.
+func (s *Service) EndSessionsOf(user string) int {
+	return s.Tickets.RevokeUser(user, "")
 }
 
 // IsRootUser looks the user up in the system database.
@@ -120,15 +144,16 @@ func (s *Service) login(ctx context.Context, _ rpc.Caller, p protocol.AuthLoginP
 
 	claimed := s.Claim.Claimed()
 	isRoot := s.IsRoot(p.Username)
+	allowRoot := s.rootAllowed()
 	// Root is refused before PAM runs, so the web login can't be used to
 	// guess root's password. The one exception is setup mode: a fresh
 	// server has no other account yet, so root may log in with the claim
 	// token, but only to create one (setupOnly).
-	setupOnly := isRoot && !s.AllowRoot && s.Claim.SetupMode()
-	if isRoot && !s.AllowRoot && !setupOnly {
+	setupOnly := isRoot && !allowRoot && s.Claim.SetupMode()
+	if isRoot && !allowRoot && !setupOnly {
 		event.Detail = "root login disabled"
 		s.Audit.Record(event)
-		return protocol.AuthLoginResult{}, rpc.Errorf(protocol.RpcErrorCodeForbidden, "Root can't log in to the panel. Log in as a user in the sudo group.")
+		return protocol.AuthLoginResult{}, rpc.Errorf(protocol.RpcErrorCodeForbidden, "Root login to the panel is turned off. Log in as an admin user (in the sudo group), or turn it back on over SSH: sudo panelctl allow-root on")
 	}
 	if !claimed || setupOnly {
 		if err := s.checkClaimToken(p, event); err != nil {

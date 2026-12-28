@@ -461,7 +461,7 @@ The helper runs this as the engine's admin (peer authentication as `postgres`, t
 - `redis-cli --rdb`
 - `sqlite3 .backup` (as the file's owner)
 
-It needs a fresh password. Scheduled backups and restore stay in v1.1 ([PLAN-V2.md](PLAN-V2.md) section 1), which reuses these commands.
+It needs a fresh password. `redis-cli --rdb` can only write to a file, so the helper points it at a private temp folder (0700, under its dump folder), gzips the file into the dump and removes the folder. Like `mongodump`, it is only run when the server lets local clients in without a password: the panel never reads a database's password files. Scheduled backups and restore stay in v1.1 ([PLAN-V2.md](PLAN-V2.md) section 1), which reuses these commands.
 
 #### 5.9.5 Connections, secrets and safety
 
@@ -509,6 +509,8 @@ The Overview tab of a connection shows:
 - replication state where present
 - whether a newer minor version is available, for engines the panel installed
 
+The newer-version check reads `apt-cache policy` through the helper (no network call of its own: it uses the lists apt already has), only for the packages of engines the panel installed. Engines the panel runs in a container are left for later: their versions come from the image registry's tags, which is a network call per image.
+
 The Activity tab lists running queries with their age, and ends one, previewed and audited. It also shows slow queries where the engine records them (`pg_stat_statements` if installed, the MySQL slow log or `performance_schema`, Redis `SLOWLOG`, MongoDB's profiler if on).
 
 The Users tab lists database users and roles. It creates a user or changes grants through the existing `<engine>-database` recipes, so these changes go through the same preview and undo.
@@ -518,6 +520,7 @@ A new alert rule, "database unreachable" (Phase 6 alerts), covers saved connecti
 #### 5.9.8 Testing
 
 - **Unit tests.** Every adapter is unit-tested against a fake driver. Every adapter also runs a shared **contract test suite** in CI against the real engine in a container (GitHub Actions service containers), seeded with the same fixture data. The suite covers connect, browse, page, query, cancel, edit, the destructive confirmation, read-only refusing a change, timeouts, and error mapping.
+  As built (`engines/engine-contract.integration.spec.ts`), the suite covers connect, browse, page, query, cancel, read-only refusal, timeout and error mapping; edits and the destructive confirmation have their own unit tests rather than a contract entry. SQLite runs through its worker, without the helper's `systemd-run` sandbox, which has Go tests.
 - **Secret leaks.** A test fails if a saved password ever appears in a response, a log line, an error, the audit log or the query history.
 - **Network guard.** A test checks the guard refuses metadata, private and rebinding addresses.
 - **Install recipes.** Container tests run on the four distributions, as Phase 3 does. Heavy engines (Elasticsearch, Cassandra, SQL Server) are planned on all four but installed in CI on one, to keep CI time sane.

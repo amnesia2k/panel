@@ -116,10 +116,11 @@ cmd_allow_root() {
   grep -q '^allow_root = ' "$CONFIG" || die "allow_root not found in $CONFIG; edit [auth] by hand"
   sed -i "s/^allow_root = .*/allow_root = $value/" "$CONFIG"
   audit "allow-root" "allow_root=$value"
-  # Only the helper reads [auth]; restarting it logs everyone out, which is
-  # the safe side of a policy change.
-  systemctl restart panel-helper.service
-  say "Root login is now ${1}. (Everyone was logged out.)"
+  # The helper enforces [auth]; restarting it logs everyone out, which is
+  # the safe side of a policy change. The API restarts too, so Settings ›
+  # Access shows the new value (it keeps its own copy of the file).
+  systemctl restart panel-helper.service panel-api.service
+  say "Root login to the panel is now ${1}. (Everyone was logged out.)"
   [ "$value" = true ] && note "Root over the web is a big target. Prefer a sudo user, and set access.ip_allowlist."
   return 0
 }

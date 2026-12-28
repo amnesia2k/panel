@@ -266,6 +266,13 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     return others.length;
   }
 
+  /** How many live sessions a user has (Settings › Access: root's). */
+  countActiveFor(username: string): number {
+    const now = this.now();
+    const idleBefore = new Date(now.getTime() - SESSION_IDLE_MS);
+    return this.sessions.listActive(now, idleBefore, username).length;
+  }
+
   /**
    * Drops the stored sessions of a user after the helper ended their
    * tickets (password changed, two-step login reset). keepIdHash is the
