@@ -357,3 +357,21 @@ func TestTicketStoreIsBounded(t *testing.T) {
 		t.Fatal("oldest ticket should have been evicted")
 	}
 }
+
+func TestRootPolicyChangesLiveAndEndsRootSessions(t *testing.T) {
+	f := newFixture(t, true)
+	f.svc.SetAllowRoot(true)
+	if _, err := f.svc.login(context.Background(), rpc.Caller{}, params("root", "r-pass")); err != nil {
+		t.Fatalf("root allowed: %v", err)
+	}
+	if _, err := f.svc.login(context.Background(), rpc.Caller{}, params("alice", "a-pass")); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.SetAllowRoot(false)
+	if n := f.svc.EndSessionsOf("root"); n != 1 {
+		t.Fatalf("ended %d root sessions, want 1", n)
+	}
+	if _, err := f.svc.login(context.Background(), rpc.Caller{}, params("root", "r-pass")); code(t, err) != protocol.RpcErrorCodeForbidden {
+		t.Fatalf("root should be refused once turned off, got %v", err)
+	}
+}

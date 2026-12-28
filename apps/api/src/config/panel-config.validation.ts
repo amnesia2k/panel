@@ -68,11 +68,16 @@ const panelConfigSchema = z
       .default({ data_dir: '/var/lib/panel/api' }),
     auth: z
       .object({
-        allow_root: z.boolean().default(false),
+        /**
+         * Root may log in to the panel. True by default since Phase 8.2 (the
+         * installer writes it too); installs from before keep the false
+         * their installer wrote. The helper enforces it.
+         */
+        allow_root: z.boolean().default(true),
         admin_groups: z.array(z.string()).default(['sudo', 'admin', 'wheel']),
       })
       .strict()
-      .default({ allow_root: false, admin_groups: ['sudo', 'admin', 'wheel'] }),
+      .default({ allow_root: true, admin_groups: ['sudo', 'admin', 'wheel'] }),
     access: z
       .object({
         /** IPs or CIDRs allowed to reach the panel at all. Empty: everyone. */

@@ -407,6 +407,13 @@
       "destructive": true,
       "setup": false
     },
+    "access.rootLogin": {
+      "params": "AccessRootLoginParams",
+      "result": "AccessRootLoginResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
     "totp.status": {
       "params": "TotpStatusParams",
       "result": "TotpStatusResult",

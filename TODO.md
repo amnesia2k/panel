@@ -35,7 +35,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ### Authentication (H)(S)
 - [x] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
 - [x] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
-- [x] Root policy: deny unless `allow_root = true` (default changes to allowed in Phase 8 › 8.2)
+- [x] Root policy: deny unless `allow_root = true` (allowed by default since Phase 8 › 8.2; installs from before keep their `false`)
 - [x] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, 30 min idle / 12 h absolute, kept in memory by hash, bounded
 - [x] Claim token checked **in the helper** (`/var/lib/panel/claim-token`, deleted on first successful login; `/var/lib/panel/claimed` marker), so a compromised API can't skip it. Root may claim a fresh server; after that the root policy applies
 - [x] Helper-side backstop limiter: 10 failures per user per 15 min, shared budget for claim-token guesses
@@ -618,12 +618,12 @@ The terminal session for setting up an SSH key, turned into screens, ending with
 ### 8.2 Root login to the panel: allowed by default, with a switch to turn it off (S)(H)
 See PLAN.md section 8, "Root login".
 
-- [ ] Installer writes `allow_root = true`; the API's zod default and the helper's default become `true`; existing installs keep the value they have (updates never rewrite it)
-- [ ] Settings › Access: "Allow root to log in to the panel" switch (`access.rootLogin`, re-auth, audited); the helper rewrites only `allow_root` in `/etc/panel/config.toml`, like `access.allowlistSet`, and the API swaps it live
-- [ ] Turning it off is refused unless another admin account can log in to the panel (in an admin group, usable password); it ends root's open panel sessions (`auth.revoke`) and says so first
-- [ ] After the wizard creates an admin user, a dismissible suggestion to turn root login off (never done automatically)
-- [ ] Guide: what it changes (panel only, not SSH's `PermitRootLogin`), the protections root has meanwhile (claim token, rate limits, 2FA), and `sudo panelctl allow-root on` over SSH as the way back
-- [ ] Update ENDPOINTS.md (1007 message), docs/commands.md (`[auth] allow_root`), and the helper and API tests that assume `false`
+- [x] Installer writes `allow_root = true`; the API's zod default and the helper's default become `true`; existing installs keep the value they have (updates never rewrite it)
+- [x] Settings › Access: "Allow root to log in to the panel" switch (`access.rootLogin`, re-auth, audited); the helper rewrites only `allow_root` in `/etc/panel/config.toml`, like `access.allowlistSet`, and the API swaps it live
+- [x] Turning it off is refused unless another admin account can log in to the panel (in an admin group, usable password); it ends root's open panel sessions (`auth.revoke`) and says so first
+- [x] After the wizard creates an admin user, a dismissible suggestion to turn root login off (never done automatically)
+- [x] Guide: what it changes (panel only, not SSH's `PermitRootLogin`), the protections root has meanwhile (claim token, rate limits, 2FA), and `sudo panelctl allow-root on` over SSH as the way back
+- [x] Update ENDPOINTS.md (1007 message), docs/commands.md (`[auth] allow_root`), and the helper and API tests that assume `false`
 
 ### 8.3 File explorer: the whole server, the way `cd` and `ls` see it
 Grows today's read-only app-folder browser (`/files`) into an explorer for the whole server, as the logged-in account by default. Replaces the post-v1 "file manager" item. See PLAN.md 5.11.

@@ -1582,6 +1582,24 @@ export interface AccountPasswordResult {
   loggedOut: number;
 }
 
+export interface AccessRootLoginParams {
+  /**
+   * true lets root log in to the panel; false refuses it unless another admin account can log in, and ends root's panel sessions.
+   */
+  allow: boolean;
+}
+
+export interface AccessRootLoginResult {
+  /**
+   * auth.allow_root as now written in the config file and in force.
+   */
+  allowRoot: boolean;
+  /**
+   * How many of root's panel sessions were ended (0 when turning it on).
+   */
+  endedSessions: number;
+}
+
 export interface AccessAllowlistSetParams {
   /**
    * IPs or CIDRs. Empty lets every address in.
@@ -2233,6 +2251,7 @@ export interface RpcMethods {
   "account.passwordChange": { params: AccountPasswordChangeParams; result: AccountPasswordResult };
   "account.passwordSet": { params: AccountPasswordSetParams; result: AccountPasswordResult };
   "access.allowlistSet": { params: AccessAllowlistSetParams; result: AccessAllowlistSetResult };
+  "access.rootLogin": { params: AccessRootLoginParams; result: AccessRootLoginResult };
   "totp.status": { params: TotpStatusParams; result: TotpStatusResult };
   "totp.enrollStart": { params: TotpEnrollStartParams; result: TotpEnrollStartResult };
   "totp.enrollConfirm": { params: TotpEnrollConfirmParams; result: TotpEnrollConfirmResult };
@@ -2321,6 +2340,7 @@ export const METHODS = {
   "account.passwordChange": { role: "viewer", destructive: false, setup: false },
   "account.passwordSet": { role: "admin", destructive: true, setup: false },
   "access.allowlistSet": { role: "admin", destructive: true, setup: false },
+  "access.rootLogin": { role: "admin", destructive: true, setup: false },
   "totp.status": { role: "viewer", destructive: false, setup: false },
   "totp.enrollStart": { role: "viewer", destructive: true, setup: false },
   "totp.enrollConfirm": { role: "viewer", destructive: false, setup: false },
