@@ -247,10 +247,11 @@ anything privileged. Every change is written to the helper's audit log.
 
 ### Databases
 
-Browse and query PostgreSQL, MySQL, MariaDB and SQLite (Phase 7.1), and
-Redis, Valkey, Memcached and MongoDB (Phase 7.2). Each engine declares a data
-model (`relational`, `key-value`, `document`) and the page picks its screens
-by it. Saved
+Browse and query PostgreSQL, MySQL, MariaDB and SQLite (Phase 7.1),
+Redis, Valkey, Memcached and MongoDB (Phase 7.2), and SQL Server, Oracle,
+Cassandra/ScyllaDB and Neo4j on driver packs (Phase 7.5). Each engine declares
+a data model (`relational`, `key-value`, `document`, `graph`) and the page
+picks its screens by it. Saved
 connections live in SQLite (`database_connections`); their passwords are
 AES-256-GCM encrypted with a 0600 key file in the data folder and never come
 back to the browser. Every connection is read-only unless saved read-write,
@@ -265,7 +266,18 @@ connects to the checked address. Data routes answer with
 4103 TLS required, 4104 certificate not trusted, 4105 database missing,
 4106 refused by the network guard, 4107 timed out, 4108 cancelled,
 4109 refused by a read-only connection, 4110 the statement failed (with the
-engine's message, passwords scrubbed).
+engine's message, passwords scrubbed). Driver packs: 4130 the engine's pack
+isn't installed (409, `details: { pack, label }`), 4131 a pack was refused
+(422: the signature or checksum didn't match, or it held a link, a native
+module or a path outside `node_modules`), 4132 no pack can be fetched (503:
+a development build, or the download failed).
+
+Read-only on the driver-pack engines: SQL Server runs each batch in a
+transaction that is always rolled back and refuses `COMMIT`, `ROLLBACK`,
+`BEGIN TRAN` and `GO` in it (a read-only login is still the real boundary);
+Oracle runs only one `SELECT` or `WITH` under `SET TRANSACTION READ ONLY`,
+since its DDL commits by itself; Cassandra runs only `SELECT`; Neo4j runs
+every read in a READ transaction, which the server enforces.
 
 Changing data (Phase 7.3) needs an admin, a read-write connection and the
 password within 5 minutes (1006). Row changes are built on the server as
@@ -293,7 +305,7 @@ was refused (no primary key, unknown column, a view).
 | POST | `/api/v1/databases/access` | admin, password within 5 min (1006) | `{ engine, mode, adminUser?, adminPassword? }`: the admin login when `adminLogin` was true, used once by the helper and never stored or logged | `Connection`: the panel's own account, saved. Grants cover the databases that exist now; run it again after creating one (it resets the password) |
 | DELETE | `/api/v1/databases/access` | admin, password within 5 min (1006) | `engine`, `mode` | `{ dropped, removed }`: the account is dropped and its saved connection removed |
 | GET | `/api/v1/databases/connections/:id/tree` | viewer | `database?` | `{ databases, current, schemas: [{ name, tables: [{ name, kind, estimatedRows }] }] }` |
-| GET | `/api/v1/databases/connections/:id/table` | viewer | `database?`, `schema`, `table` | `{ ref, kind, columns, primaryKey, indexes, foreignKeys, ddl }` |
+| GET | `/api/v1/databases/connections/:id/table` | viewer | `database?`, `schema`, `table` | `{ ref, kind, columns, primaryKey, indexes, foreignKeys, ddl, wideColumn? }`; `wideColumn: { partitionKey, clustering }` on Cassandra tables, whose rows filters must give the whole partition key with `eq`, then clustering columns left to right (a range on the last one only), never other columns; sort only by the first clustering column (4110 otherwise; `ALLOW FILTERING` is never added) |
 | POST | `/api/v1/databases/connections/:id/rows` | viewer | `{ database?, schema, table, sort?, dir, filters: [{ column, op, filterText? }], cursor? }` | A page of up to 500 rows: `{ columns, rows, truncated, hasMore, nextCursor, rowsAffected, command, durationMs }`. Keyset paging on a single-column primary key, else OFFSET. POST so filters travel in a body |
 | POST | `/api/v1/databases/connections/:id/query` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, sql, queryId, allowWrites?, confirm? }`: one statement; a destructive one needs `confirm` (4111) | `{ columns, rows, truncated, hasMore, rowsAffected, command, durationMs, wrote }`. Up to 500 rows; values over 64 KB are cut (`truncated` lists `[row, column]`). Saved to your history with literals replaced by `?` |
 | POST | `/api/v1/databases/connections/:id/explain` | viewer | `{ database?, sql }` | `[{ label, detail, children }]` |
@@ -313,6 +325,12 @@ was refused (no primary key, unknown column, a view).
 | POST | `/api/v1/databases/connections/:id/kv/command` | viewer; changes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database, command, allowWrites?, confirm? }`: one console line; `FLUSHDB`/`FLUSHALL` need `confirm` (4111). Writes are audited as `databases.query` | `{ reply, durationMs, wrote }`; a server error is `reply: { error }`. Read-only needs the command's `readonly` flag (from `COMMAND INFO`); blocking, `@admin` and `@dangerous` commands, `KEYS`, `MONITOR`, `SUBSCRIBE`, `SELECT`, `MULTI` and the like are always refused. History keeps the command name with `?` for its arguments |
 | POST | `/api/v1/databases/connections/:id/kv/changes/preview` | admin | `{ database, kind, ref?, newRef?, refs?, cellValue?, cellValues?, ttl?, field?, fields?, index?, score?, end? }`. `kind`: `key.set` (value, `ttl`: `keep`, `none` or seconds), `key.expire`, `key.rename` (`RENAMENX`), `key.delete` (up to 500 `refs`), `key.hashSet`/`hashDelete`, `key.listPush` (`end`: head or tail)/`listSet`, `key.setAdd`/`setRemove`, `key.zsetAdd`/`zsetRemove`. Keys travel as `ref` (base64 bytes). Memcached: `key.set` and `key.delete` only | `{ statement, destructive, reason? }`: the exact command, long values cut for display |
 | POST | `/api/v1/databases/connections/:id/kv/changes` | admin, read-write connection, password within 5 min (1006) | same as preview, plus `confirm?` | `{ rowsChanged, statement }`: keys changed. Audited as `databases.change` with values replaced by `?`; a rename onto an existing key is refused (4113) |
+| GET | `/api/v1/databases/driver-packs` | viewer | | `{ version, available, packs: [{ name: sqlserver \| oracle \| cassandra \| neo4j, label, driver, installed, bytes, driverVersion }] }`. `bytes` is the download's size from the release's signed `driver-packs.json` (null until it has been read; the list waits at most 5 s for it). `no-store` |
+| POST | `/api/v1/databases/driver-packs/:name/install` | admin | | The pack's status, `installed: true`. Fetches `SHA256SUMS`, its signature, `driver-packs.json` and the pack from the panel's own release (`[updates] release_url`, else GitHub), verifies the signature with the built-in release key (or `[updates] release_pubkey`) and the checksums, then unpacks into `/var/lib/panel/driver-packs/<version>/<name>` and removes other versions' packs. 4131/4132 as above |
+| GET | `/api/v1/databases/connections/:id/graph/schema` | viewer | `database?` | Graph: `{ databases, current, labels: [{ name, count }], relationshipTypes: [{ name, count }], propertyKeys }`; counts from Neo4j's count store, for up to 100 of each. `no-store` |
+| POST | `/api/v1/databases/connections/:id/graph/items` | viewer | `{ database?, kind: nodes \| relationships, name, skip? }` | `{ nodes, relationships, ends, hasMore }`: 100 nodes with that label, or relationships of that type with their end nodes in `ends`. A node is `{ id, labels, properties }` (`id` is the `elementId`), a relationship `{ id, type, start, end, properties }`; properties are cells. `no-store` |
+| POST | `/api/v1/databases/connections/:id/graph/neighbours` | viewer | `{ database?, nodeId }` | `{ center, nodes, relationships, truncated }`: up to 50 neighbours. `no-store` |
+| POST | `/api/v1/databases/connections/:id/graph/query` | viewer; writes need an admin, a read-write connection, `allowWrites` and the password within 5 min (1006) | `{ database?, query, allowWrites?, confirm? }`: Cypher. `DROP`, and `DELETE`/`DETACH DELETE` with no `WHERE` or property map, need `confirm` (4111); writes are audited | `{ columns, rows, truncated, hasMore, rowsAffected, command, nodes, relationships, durationMs, wrote }`: up to 500 rows, and the nodes and relationships in them (up to 300) for the graph view. READ transaction unless `allowWrites`. History keeps the query with literals replaced by `?` |
 | GET | `/api/v1/databases/connections/:id/documents/tree` | viewer | `database?` | Document: `{ databases, current, collections: [{ name, kind, estimatedCount }] }` |
 | GET | `/api/v1/databases/connections/:id/documents/collection` | viewer | `database?`, `collection` | `{ ref, kind, estimatedCount, indexes: [{ name, keys, unique, sparse, expireAfterSeconds }], fields, options }`; `fields` are the most common top-level fields of a small sample |
 | POST | `/api/v1/databases/connections/:id/documents/find` | viewer | `{ database?, collection, filter?, sort?, projection?, cursor? }` (Extended JSON text) | `{ documents: [{ id, json, truncated }], nextCursor }`: 100 at a time, keyset on `_id` without a sort, skip with one; `maxTimeMS` is the connection's time limit |

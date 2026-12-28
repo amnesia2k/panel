@@ -561,12 +561,15 @@ This covers this server's databases and any reached by a connection string. It c
   - CouchDB (document model, Mango queries)
   - InfluxDB (time-series model: buckets, measurements, Flux/InfluxQL/SQL, a chart, writing a point)
 - [ ] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
-- [ ] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
+- [x] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
   - `cassandra-driver`: Cassandra/ScyllaDB
   - `neo4j-driver`: Neo4j
   - `tedious`: SQL Server
   - `oracledb` thin mode, with the thick-mode binaries stripped: Oracle
-- [ ] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
+  - Built by `installer/release/build-driver-packs.mjs` (release job `driver-packs`), listed in the signed `SHA256SUMS`; an admin installs one from the connection page ("Install the SQL Server driver (3.4 MB)"). The API verifies the signature and checksum, refuses links, native modules and paths outside `node_modules`, and unpacks into `/var/lib/panel/driver-packs/<version>/<name>`. Tests: `driver-packs.service.spec.ts` (verify, refuse a wrong key, a checksum mismatch, an unlisted or native pack), and CI loads every driver from locally built packs
+  - The four engines have connection strings (JDBC-style `sqlserver://host;databaseName=…` too), the network guard, TLS, error mapping, read-only, time limits, an overview (so the database-down alert covers them) and destructive checks. Limits: SQL Server's read-only is a transaction that is always rolled back (a read-only login is the real boundary); Oracle TLS checks the certificate chain but not the host name (thin mode can't match it to an address); Neo4j "Verify" needs a certificate naming the address; no EXPLAIN for SQL Server, Oracle or Cassandra; no Cancel for Cassandra or Neo4j; no row edits from Browse for these engines yet (the Query tab changes data)
+- [x] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
+  - Not built: editing a node's properties or creating and deleting nodes from the graph screens (PLAN 5.9.2's graph editor); Cypher with *Allow writes* does it for now
 - [ ] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
   - PostgreSQL-compatible: CockroachDB, YugabyteDB, TimescaleDB
   - MySQL-compatible: TiDB
@@ -576,7 +579,7 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run in the `database-engines` CI job; SQLite (through the helper) and the 7.5 engines don't yet
+  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8, Memcached 1.6, SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the `database-engines` CI job, the last four with drivers loaded from packs built in the job (`pack-engines.integration.spec.ts`). ScyllaDB isn't there: its image needs command-line flags a service container can't pass. SQLite (through the helper) and the HTTP engines don't yet, and there is no shared contract suite
 - [ ] No saved password in any response, log line, error, audit entry or query history
   - In progress: tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), and literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`). Still missing: a test over log lines
 - [x] The network guard refuses metadata, private and rebinding addresses
@@ -584,7 +587,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
   - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). `database-container` has plan tests only, and the 7.5 engines don't exist yet
 - [ ] Release check for native modules; memory budget measured with drivers loaded
-  - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1). The memory budget with drivers loaded still needs a real server
+  - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1), and so does the driver-pack build (7.5). The memory budget with drivers loaded still needs a real server
 
 - [ ] **Exit:** on a server set up by the panel, find, read and change data in PostgreSQL, MySQL or MariaDB, SQLite, Redis or Valkey, and MongoDB, here and on a remote database through a connection string, without SSH or a desktop client; install one Tier B engine and browse it
 
