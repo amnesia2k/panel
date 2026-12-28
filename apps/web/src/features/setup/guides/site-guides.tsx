@@ -102,8 +102,10 @@ export function SiteGuide({ host, values }: GuideContext) {
         <>
           <GuideHeading>Taking over an existing site</GuideHeading>
           <p>
-            The preview's first change turns off the old configuration: a link in sites-enabled is removed (the file stays in
-            sites-available), or a file in conf.d is removed with a copy kept for undo. Compare the old file with the form
+            When the old file already has the site's file name (<code>shop</code> for shop.example.com), the panel's file
+            replaces it in place, and the preview shows the old lines against the new. Otherwise the old configuration is turned
+            off: a link in sites-enabled is removed (the file stays in sites-available), or a file in conf.d is removed. Undo
+            puts it back either way. Compare the old file with the form
             before applying: anything special in it (extra locations, headers, redirects) isn't carried over by the form, so copy
             those lines into the configuration in the last step. Keep a copy:
           </p>

@@ -134,12 +134,12 @@ check "the site still serves" [ "$(get https://a.test/)" = "<h1>shop</h1>" ]
 
 echo "== adopt a site the panel didn't make"
 SHOP='{"domain":"shop.example","https":true,"www":false,"port":3000}'
-check "it is refused without replace_existing" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin site '$SHOP' | grep -q 'Replace the existing configuration'"
+check "it is refused without replace_existing" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin site '$SHOP' | grep -q \"wasn't made by the panel\""
 check "the list shows it as not the panel's" [ "$(api get admin /sites | json '[s["managed"] for s in d["sites"] if "shop.example" in s["names"]]')" = "[False]" ]
 ADOPT=$(applied admin site '{"domain":"shop.example","https":true,"www":false,"port":3000,"replace_existing":true}')
 check "https://shop.example serves the app" [ "$(get https://shop.example/)" = "<h1>shop</h1>" ]
-check "the old link is gone" box test ! -e /etc/nginx/sites-enabled/shop
-check "the old file is kept" box test -f /etc/nginx/sites-available/shop
+# The site's file name is "shop", the old file's own: it is replaced in place.
+check "the file is now the panel's" box grep -q '^# panel-site: ' /etc/nginx/sites-available/shop
 check "undoing it brings the old site back" [ "$(api undo admin "$ADOPT" | cut -d' ' -f1)" = succeeded ]
 check "the old link is back" box test -L /etc/nginx/sites-enabled/shop
 check "it serves on 8080 again" [ "$(get http://shop.example:8080/)" = "<h1>shop</h1>" ]
