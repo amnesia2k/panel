@@ -12,6 +12,11 @@ import {
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import {
+  flavourLabel,
+  mongoFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
 import { classifyMongoOperation } from '../domain/destructive';
 import {
   commonFields,
@@ -30,6 +35,7 @@ import {
   type DocumentChange,
 } from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
+import { FlavourCache } from './flavour-cache';
 import type {
   CollectionKind,
   DocCollection,
@@ -83,6 +89,7 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   };
 
   private mongo?: MongoModule;
+  private readonly flavours = new FlavourCache<MongoPool>();
 
   /** Loaded on first use: an idle panel pays no memory for the driver. */
   private async driver(): Promise<MongoModule> {
@@ -130,9 +137,14 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   }
 
   async version(pool: MongoPool): Promise<string> {
-    // buildInfo answers any client, logged in or not, with or without rights.
-    const info = await pool.client.db('admin').command({ buildInfo: 1 });
-    return `MongoDB ${String(info.version ?? '')}`.trim();
+    return flavourLabel(await this.flavour(pool));
+  }
+
+  /** buildInfo answers any client, logged in or not; FerretDB adds its own version to it. */
+  flavour(pool: MongoPool): Promise<EngineFlavour> {
+    return this.flavours.get(pool, async () =>
+      mongoFlavour(await pool.client.db('admin').command({ buildInfo: 1 })),
+    );
   }
 
   private async ejson(): Promise<MongoModule['BSON']['EJSON']> {

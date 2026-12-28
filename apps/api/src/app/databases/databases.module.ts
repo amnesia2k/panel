@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
+import { DatabaseFlavourController } from './controllers/database-flavour.controller';
 import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
 import { DatabasesNosqlController } from './controllers/databases-nosql.controller';
@@ -16,6 +17,7 @@ import { DatabaseAuditService } from './services/database-audit.service';
 import { DatabaseBrowserService } from './services/database-browser.service';
 import { DatabaseChangesService } from './services/database-changes.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
+import { DatabaseFlavourService } from './services/database-flavour.service';
 import { DatabaseHealthService } from './services/database-health.service';
 import { DatabaseDocumentsService } from './services/database-documents.service';
 import { DatabaseKeyValueService } from './services/database-key-value.service';
@@ -26,6 +28,7 @@ import {
   DNS_LOOKUP,
 } from './services/database-runner.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
+import { DatabaseTunnelsService } from './services/database-tunnels.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
@@ -39,6 +42,7 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabasesController,
     DatabasesNosqlController,
     DatabaseHealthController,
+    DatabaseFlavourController,
   ],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
@@ -70,10 +74,12 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     },
     DatabaseSecretsService,
     DatabasePoolsService,
+    DatabaseTunnelsService,
     DatabaseRunnerService,
     DatabaseConnectionsService,
     DatabaseBrowserService,
     DatabaseHealthService,
+    DatabaseFlavourService,
     SavedDatabaseProbe,
     DatabaseKeyValueService,
     DatabaseDocumentsService,

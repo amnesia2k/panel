@@ -9,6 +9,11 @@ import {
   VALUE_ITEMS_PAGE,
 } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import {
+  flavourLabel,
+  redisFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
 import { buildKeyCommand, keysChanged } from '../domain/key-change';
 import {
   commandName,
@@ -33,6 +38,7 @@ import {
   type KvValue,
   type KvValueRequest,
 } from './key-value-engine';
+import { FlavourCache } from './flavour-cache';
 import { pgSsl as tlsOptions } from './postgresql.engine';
 
 type IoRedisModule = typeof import('ioredis');
@@ -126,6 +132,7 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
   };
 
   private ioredis?: IoRedisModule;
+  private readonly flavours = new FlavourCache<RedisPool>();
 
   /** Loaded on first use: an idle panel pays no memory for the driver. */
   private async driver(): Promise<IoRedisModule> {
@@ -185,29 +192,40 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
   }
 
   async version(pool: RedisPool): Promise<string> {
-    const client = await this.client(pool);
-    // HELLO with no version answers with the server's name and version to
-    // any logged-in client, unlike INFO, which a read-only login may lack.
-    try {
-      const hello = (await client.call('HELLO')) as unknown[];
-      const map = new Map<string, string>();
-      for (let i = 0; i + 1 < hello.length; i += 2) {
-        map.set(text(hello[i]), text(hello[i + 1]));
-      }
-      const server = map.get('server') ?? '';
-      const name = server === 'valkey' ? 'Valkey' : 'Redis';
-      return `${name} ${map.get('version') ?? ''}`.trim();
-    } catch {
-      // Redis before 6 has no HELLO; a narrow login may have neither.
+    const flavour = await this.flavour(pool);
+    if (flavour.version !== '') return flavourLabel(flavour);
+    // Nothing named the server: say what the connection was saved as.
+    return flavour.compatible ? flavour.name : this.label;
+  }
+
+  /**
+   * HELLO with no version answers with the server's name and version to
+   * any logged-in client, unlike INFO, which a read-only login may lack.
+   * INFO server is still asked for: Dragonfly and KeyDB name themselves
+   * only there (dragonfly_version, the keydb-server executable).
+   */
+  flavour(pool: RedisPool): Promise<EngineFlavour> {
+    return this.flavours.get(pool, async () => {
+      const client = await this.client(pool);
+      const hello = new Map<string, string>();
       try {
-        const info = await client.info('server');
-        const version = /redis_version:([^\r\n]+)/.exec(info)?.[1] ?? '';
-        return `Redis ${version}`.trim();
+        const reply = (await client.call('HELLO')) as unknown[];
+        for (let i = 0; i + 1 < reply.length; i += 2) {
+          hello.set(text(reply[i]), text(reply[i + 1]));
+        }
       } catch {
-        await client.ping();
-        return this.label;
+        // Redis before 6 has no HELLO; a narrow login may have neither.
       }
-    }
+      let info = '';
+      try {
+        info = await client.info('server');
+      } catch {
+        // A login without INFO: HELLO's answer is all there is.
+      }
+      // Neither answered: prove the login works, then name the adapter.
+      if (hello.size === 0 && info === '') await client.ping();
+      return redisFlavour(hello, info);
+    });
   }
 
   async databases(pool: RedisPool): Promise<KvDatabase[]> {
@@ -220,7 +238,16 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
         'GET',
         'databases',
       )) as unknown[];
-      const value = Number(text(config[1]));
+      let value = Number(text(config[1]));
+      // Dragonfly names the setting dbnum and answers "databases" with nothing.
+      if (config.length === 0) {
+        const dbnum = (await client.call(
+          'CONFIG',
+          'GET',
+          'dbnum',
+        )) as unknown[];
+        value = Number(text(dbnum[1]));
+      }
       if (Number.isInteger(value) && value > 0 && value <= 1024) count = value;
     } catch {
       // A login without CONFIG: assume the usual 16.

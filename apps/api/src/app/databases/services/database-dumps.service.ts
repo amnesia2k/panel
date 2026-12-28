@@ -16,7 +16,7 @@ import {
   type HelperRpc,
   type HelperRpcConnect,
 } from '../../../common/helper/helper-rpc.interface';
-import type { SavedConnection } from '../domain/connection';
+import { isTunnelled, type SavedConnection } from '../domain/connection';
 import { DatabaseConnectionsService } from './database-connections.service';
 
 /** How long a started dump may wait for its download. */
@@ -51,7 +51,11 @@ export function dumpEngine(
     connection.engine !== 'mongodb'
   )
     return null;
-  const local = connection.socket !== '' || LOOPBACK.has(connection.host);
+  // 127.0.0.1 through a tunnel is the jump host's database, which the
+  // helper can't reach: dumping "it" would dump this server's instead.
+  const local =
+    !isTunnelled(connection) &&
+    (connection.socket !== '' || LOOPBACK.has(connection.host));
   return local ? connection.engine : null;
 }
 

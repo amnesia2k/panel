@@ -24,7 +24,8 @@ import {
   MIN_STATEMENT_TIMEOUT_MS,
   type SupportedEngine,
 } from '../databases.constants';
-import type { SavedConnection } from '../domain/connection';
+import { isTunnelled, type SavedConnection } from '../domain/connection';
+import { DEFAULT_SSH_PORT, SshTunnelError } from '../domain/ssh-tunnel';
 import {
   ConnectionStringError,
   parseConnectionString,
@@ -43,6 +44,45 @@ import {
 import { DatabasePoolsService } from './database-pools.service';
 import { DatabaseRunnerService } from './database-runner.service';
 import { DatabaseSecretsService } from './database-secrets.service';
+import {
+  DatabaseTunnelsService,
+  type TunnelReport,
+} from './database-tunnels.service';
+
+/** A saved connection's SSH tunnel as the browser sees it: never the key. */
+export interface TunnelView {
+  host: string;
+  port: number;
+  user: string;
+  hasKey: boolean;
+  hasPassphrase: boolean;
+  /** The pinned fingerprint of the jump host's key. */
+  hostKey: string;
+}
+
+type TunnelFields = Required<
+  Pick<
+    SavedConnection,
+    | 'sshHost'
+    | 'sshPort'
+    | 'sshUser'
+    | 'sshKeyCiphertext'
+    | 'sshPassphraseCiphertext'
+    | 'sshHostKey'
+  >
+>;
+
+const NO_TUNNEL: TunnelFields = {
+  sshHost: '',
+  sshPort: 0,
+  sshUser: '',
+  sshKeyCiphertext: '',
+  sshPassphraseCiphertext: '',
+  sshHostKey: '',
+};
+
+/** A Unix account name on the jump host (useradd's rule, a little wider). */
+const SSH_USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
 
 /** A saved connection as the browser sees it: never the password. */
 export interface ConnectionView {
@@ -66,8 +106,10 @@ export interface ConnectionView {
   statementTimeoutMs: number;
   /** MongoDB: where the login is checked; '' for the default. */
   authSource: string;
-  /** This server (a socket, loopback or a SQLite file). */
+  /** This server (a socket, loopback or a SQLite file); never one reached through a tunnel. */
   local: boolean;
+  /** Reached through a jump host; null for a direct connection. */
+  ssh: TunnelView | null;
   capabilities: EngineCapabilities;
   createdBy: string;
   createdAt: number;
@@ -99,6 +141,12 @@ export interface TestResult {
   /** When ok is false: what failed, in words (and its numeric code). */
   message: string;
   code: number | null;
+  /**
+   * The jump host's key fingerprint as seen during this test ('' without
+   * a tunnel): the admin checks it and saves it, or, when the error says
+   * the key changed, sees the new one.
+   */
+  sshHostKey: string;
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -128,6 +176,8 @@ export class DatabaseConnectionsService {
     private readonly runner: DatabaseRunnerService,
     private readonly secrets: DatabaseSecretsService,
     private readonly pools: DatabasePoolsService,
+    // Defaulted so a test that builds the service by hand needn't pass it.
+    private readonly tunnels: DatabaseTunnelsService = new DatabaseTunnelsService(),
   ) {}
 
   toView(connection: SavedConnection): ConnectionView {
@@ -151,10 +201,22 @@ export class DatabaseConnectionsService {
       sqlitePath: connection.sqlitePath,
       statementTimeoutMs: connection.statementTimeoutMs,
       authSource: connection.authSource,
+      // 127.0.0.1 through a tunnel is the jump host's own database.
       local:
-        connection.engine === 'sqlite' ||
-        connection.socket !== '' ||
-        LOOPBACK.has(connection.host),
+        !isTunnelled(connection) &&
+        (connection.engine === 'sqlite' ||
+          connection.socket !== '' ||
+          LOOPBACK.has(connection.host)),
+      ssh: isTunnelled(connection)
+        ? {
+            host: connection.sshHost ?? '',
+            port: connection.sshPort || DEFAULT_SSH_PORT,
+            user: connection.sshUser ?? '',
+            hasKey: (connection.sshKeyCiphertext ?? '') !== '',
+            hasPassphrase: (connection.sshPassphraseCiphertext ?? '') !== '',
+            hostKey: connection.sshHostKey ?? '',
+          }
+        : null,
       capabilities: engine.capabilities,
       createdBy: connection.createdBy,
       createdAt: connection.createdAt,
@@ -215,6 +277,7 @@ export class DatabaseConnectionsService {
     session: RequestSession,
     dto: SaveConnectionDto,
     existing?: SavedConnection,
+    mode: 'save' | 'test' = 'save',
   ): Promise<SavedConnection> {
     const fields = { ...dto };
     if (dto.connectionString) {
@@ -303,6 +366,7 @@ export class DatabaseConnectionsService {
           ? (fields.authSource ?? existing?.authSource ?? '').trim()
           : '',
       secretCiphertext,
+      ...(await this.tunnelFields(dto, socket, existing, mode)),
       createdBy: existing?.createdBy ?? session.username,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -325,6 +389,90 @@ export class DatabaseConnectionsService {
     this.runner.checkSocket(connection.socket);
     await this.runner.checkHost(connection);
     return connection;
+  }
+
+  /**
+   * The SSH tunnel's fields: the key and passphrase encrypted like the
+   * password, and the jump host's fingerprint pinned. Saving needs a
+   * fingerprint the admin confirmed after a Test (a new key is never
+   * trusted on sight); a test may go without, and reports the one it saw.
+   * Changing the jump host or its port drops the old fingerprint.
+   */
+  private async tunnelFields(
+    dto: SaveConnectionDto,
+    socket: string,
+    existing: SavedConnection | undefined,
+    mode: 'save' | 'test',
+  ): Promise<TunnelFields> {
+    if (dto.clearSsh) return NO_TUNNEL;
+    const sshHost = (dto.sshHost ?? existing?.sshHost ?? '').trim();
+    if (sshHost === '') return NO_TUNNEL;
+    if (dto.engine === 'sqlite')
+      throw new BadRequestException(
+        'A SQLite file is on this server; it needs no tunnel.',
+      );
+    if (socket !== '')
+      throw new BadRequestException(
+        'A socket is on this server. Through a jump host, give the database host and port as the jump host reaches them.',
+      );
+    const sshPort = dto.sshPort || existing?.sshPort || DEFAULT_SSH_PORT;
+    const sshUser = (dto.sshUser ?? existing?.sshUser ?? '').trim();
+    if (!SSH_USER.test(sshUser))
+      throw new BadRequestException(
+        'Enter the account the panel logs in to the jump host as, such as panel-tunnel.',
+      );
+
+    let sshKeyCiphertext = existing?.sshKeyCiphertext ?? '';
+    let sshPassphraseCiphertext = existing?.sshPassphraseCiphertext ?? '';
+    if (dto.sshPrivateKey) {
+      const passphrase = dto.sshPassphrase ?? '';
+      await this.checkKey(dto.sshPrivateKey, passphrase);
+      // ssh2 wants the key's final newline, which a paste often loses.
+      sshKeyCiphertext = this.secrets.encrypt(`${dto.sshPrivateKey.trim()}\n`);
+      sshPassphraseCiphertext = this.secrets.encrypt(passphrase);
+    } else if (dto.sshPassphrase && sshKeyCiphertext !== '') {
+      await this.checkKey(
+        this.secrets.decrypt(sshKeyCiphertext),
+        dto.sshPassphrase,
+      );
+      sshPassphraseCiphertext = this.secrets.encrypt(dto.sshPassphrase);
+    }
+    if (sshKeyCiphertext === '')
+      throw new BadRequestException(
+        'Paste the private key the panel logs in to the jump host with.',
+      );
+
+    const sameJump =
+      existing !== undefined &&
+      existing.sshHost === sshHost &&
+      (existing.sshPort || DEFAULT_SSH_PORT) === sshPort;
+    const sshHostKey =
+      dto.sshHostKey || (sameJump ? (existing.sshHostKey ?? '') : '');
+    if (mode === 'save' && sshHostKey === '')
+      throw new BadRequestException(
+        "Press Test first, check the jump host's key fingerprint, and confirm it. The panel pins it, so a changed key is refused.",
+      );
+    return {
+      sshHost,
+      sshPort,
+      sshUser,
+      sshKeyCiphertext,
+      sshPassphraseCiphertext,
+      sshHostKey,
+    };
+  }
+
+  private async checkKey(
+    privateKey: string,
+    passphrase: string,
+  ): Promise<void> {
+    try {
+      await this.tunnels.checkPrivateKey(privateKey, passphrase);
+    } catch (error) {
+      if (error instanceof SshTunnelError)
+        throw new BadRequestException(error.message);
+      throw error;
+    }
   }
 
   async create(
@@ -363,12 +511,14 @@ export class DatabaseConnectionsService {
   ): Promise<TestResult> {
     const existing = existingId ? this.find(existingId) : undefined;
     const started = Date.now();
+    const report: TunnelReport = {};
     try {
-      const connection = await this.build(session, dto, existing);
+      const connection = await this.build(session, dto, existing, 'test');
       const version = await this.runner.runUnsaved(
         session,
         connection,
         ({ engine, pool, ctx }) => engine.version(pool, ctx),
+        report,
       );
       return {
         ok: true,
@@ -376,11 +526,14 @@ export class DatabaseConnectionsService {
         durationMs: Date.now() - started,
         message: '',
         code: null,
+        sshHostKey: report.hostKey ?? '',
       };
     } catch (error) {
       const http = this.runner.toHttp(
         error,
-        dto.password ? [dto.password] : [],
+        [dto.password, dto.sshPassphrase].filter(
+          (secret): secret is string => !!secret,
+        ),
       );
       const body = http.getResponse();
       const code =
@@ -395,6 +548,7 @@ export class DatabaseConnectionsService {
         durationMs: Date.now() - started,
         message: http.message,
         code,
+        sshHostKey: report.hostKey ?? '',
       };
     }
   }
@@ -415,16 +569,24 @@ export class DatabaseConnectionsService {
         durationMs: Date.now() - started,
         message: '',
         code: null,
+        sshHostKey: connection.sshHostKey ?? '',
       };
     } catch (error) {
       const http = this.runner.toHttp(error, []);
-      const body = http.getResponse() as { code?: unknown };
+      const body = http.getResponse() as {
+        code?: unknown;
+        details?: { seenHostKey?: unknown };
+      };
       return {
         ok: false,
         version: '',
         durationMs: Date.now() - started,
         message: http.message,
         code: typeof body?.code === 'number' ? body.code : null,
+        sshHostKey:
+          typeof body?.details?.seenHostKey === 'string'
+            ? body.details.seenHostKey
+            : '',
       };
     }
   }
@@ -495,6 +657,7 @@ export class DatabaseConnectionsService {
         (c) =>
           c.engine === dto.engine &&
           c.username === result.user &&
+          !isTunnelled(c) &&
           (c.socket !== '' || LOOPBACK.has(c.host)),
       );
     const now = Date.now();
@@ -557,6 +720,7 @@ export class DatabaseConnectionsService {
       if (
         c.engine === dto.engine &&
         c.username === preview.user &&
+        !isTunnelled(c) &&
         (c.socket !== '' || LOOPBACK.has(c.host))
       ) {
         await this.pools.closeConnection(c.id);

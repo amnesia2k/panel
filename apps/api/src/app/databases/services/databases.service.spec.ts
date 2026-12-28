@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { utils } from 'ssh2';
 import type { RequestSession } from '../../../common/auth/request-session';
 import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
 import type { PanelConfig } from '../../../config/panel-config.validation';
@@ -213,6 +214,78 @@ describe('Databases services', () => {
       expect(text).not.toContain(PASSWORD);
       expect(text).not.toContain(stored?.secretCiphertext ?? 'x');
     }
+  });
+
+  describe('through an SSH tunnel', () => {
+    // Made for this run, never committed.
+    const key = utils.generateKeyPairSync('ed25519', {
+      passphrase: 'tunnel-passphrase',
+      cipher: 'aes256-cbc',
+      rounds: 4,
+    });
+    const FINGERPRINT = `SHA256:${'A'.repeat(43)}`;
+    const tunnel = (over: Record<string, unknown> = {}) =>
+      save({
+        host: 'db.internal',
+        sshHost: 'jump.example.com',
+        sshUser: 'panel-tunnel',
+        sshPrivateKey: key.private,
+        sshPassphrase: 'tunnel-passphrase',
+        ...over,
+      });
+
+    it("won't save before the jump host's fingerprint is confirmed", async () => {
+      await expect(tunnel()).rejects.toThrow(/fingerprint/);
+    });
+
+    it('keeps the key and passphrase encrypted, and never sends either back', async () => {
+      const view = await tunnel({ sshHostKey: FINGERPRINT });
+      expect(view.ssh).toEqual({
+        host: 'jump.example.com',
+        port: 22,
+        user: 'panel-tunnel',
+        hasKey: true,
+        hasPassphrase: true,
+        hostKey: FINGERPRINT,
+      });
+      // localhost behind a jump host is never "this server".
+      expect(view.local).toBe(false);
+      const stored = repo.findConnection(view.id);
+      expect(stored?.sshKeyCiphertext).toMatch(/^v1:/);
+      const keyBody = key.private.split('\n')[1] ?? 'x';
+      for (const body of [stored, view, await connections.overview(admin)]) {
+        const text = JSON.stringify(body);
+        expect(text).not.toContain(keyBody);
+        expect(text).not.toContain('tunnel-passphrase');
+      }
+    });
+
+    it('keeps the pinned fingerprint on an edit, and drops it when the jump host changes', async () => {
+      const view = await tunnel({ sshHostKey: FINGERPRINT });
+      const edit = {
+        name: 'Shop',
+        engine: 'postgresql' as const,
+        host: 'db.internal',
+      };
+      await expect(
+        connections.update(admin, view.id, edit),
+      ).resolves.toMatchObject({ ssh: { hostKey: FINGERPRINT } });
+      await expect(
+        connections.update(admin, view.id, {
+          ...edit,
+          sshHost: 'other.example.com',
+        }),
+      ).rejects.toThrow(/fingerprint/);
+    });
+
+    it('refuses a public key, or the metadata service as the target', async () => {
+      await expect(
+        tunnel({ sshHostKey: FINGERPRINT, sshPrivateKey: key.public }),
+      ).rejects.toThrow(/public key/);
+      await expect(
+        tunnel({ sshHostKey: FINGERPRINT, host: '169.254.169.254' }),
+      ).rejects.toThrow(/metadata/);
+    });
   });
 
   it('takes a pasted connection string apart and keeps no copy of it', async () => {

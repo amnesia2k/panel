@@ -13,6 +13,12 @@ import {
 import { CellCollector } from '../domain/cells';
 import { guardRows } from './data-change';
 import { jsonPlanToTree } from '../domain/explain-tree';
+import {
+  flavourLabel,
+  mysqlFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
+import { tidbPlanToTree, type TidbPlanRow } from '../domain/flavour-plans';
 import type {
   EndQueryMode,
   EngineActivity,
@@ -62,6 +68,16 @@ interface Running {
   pool: Pool;
   threadId: number;
 }
+
+/**
+ * TiDB's plain START TRANSACTION READ ONLY is a no-op (it errors unless
+ * tidb_enable_noop_functions is on, and then enforces nothing). A stale
+ * read (AS OF TIMESTAMP) is a transaction TiDB itself refuses writes in,
+ * so read-only statements read this far in the past.
+ */
+const TIDB_STALE_READ_SECONDS = 1;
+/** Plan rows read from TiDB's row-format EXPLAIN at most. */
+const MAX_PLAN_ROWS = 1_000;
 
 function rows<T = Row>(
   target: Pool | PoolConnection,
@@ -172,10 +188,12 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
   }
 
   async version(pool: Pool): Promise<string> {
-    const version = await this.serverVersion(pool);
-    return /mariadb/i.test(version)
-      ? `MariaDB ${version.replace(/-MariaDB.*$/i, '')}`
-      : `MySQL ${version}`;
+    return flavourLabel(await this.flavour(pool));
+  }
+
+  /** MariaDB and TiDB both name themselves in VERSION(). */
+  async flavour(pool: Pool): Promise<EngineFlavour> {
+    return mysqlFlavour(await this.serverVersion(pool));
   }
 
   async tree(
@@ -338,7 +356,8 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     _ctx: CallContext,
     request: QueryRequest,
   ): Promise<QueryResult> {
-    const isMariadb = /mariadb/i.test(await this.serverVersion(pool));
+    const flavour = await this.flavour(pool);
+    const isMariadb = flavour.id === 'mariadb';
     const conn = await connection(pool);
     let killTimer: NodeJS.Timeout | undefined;
     let timedOut = false;
@@ -356,10 +375,7 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
           ? `SET SESSION max_statement_time = ${seconds}`
           : `SET SESSION max_execution_time = ${Math.floor(request.timeoutMs)}`,
       );
-      await rows(
-        conn,
-        request.readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION',
-      );
+      await rows(conn, this.begin(flavour, request.readOnly));
       killTimer = setTimeout(() => {
         timedOut = true;
         void rows(pool, `KILL QUERY ${conn.threadId}`).catch(() => undefined);
@@ -377,6 +393,13 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
       if (request.queryId) this.running.delete(request.queryId);
       conn.release();
     }
+  }
+
+  private begin(flavour: EngineFlavour, readOnly: boolean): string {
+    if (!readOnly) return 'START TRANSACTION';
+    return flavour.id === 'tidb'
+      ? `START TRANSACTION READ ONLY AS OF TIMESTAMP NOW() - INTERVAL ${TIDB_STALE_READ_SECONDS} SECOND`
+      : 'START TRANSACTION READ ONLY';
   }
 
   /**
@@ -439,6 +462,8 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     ctx: CallContext,
     request: { database: string; sql: string; timeoutMs: number },
   ): Promise<ExplainNode[]> {
+    if ((await this.flavour(pool)).id === 'tidb')
+      return this.tidbExplain(pool, ctx, request);
     let plan: unknown;
     await this.query(pool, ctx, {
       database: request.database,
@@ -456,6 +481,39 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     return jsonPlanToTree(plan);
   }
 
+  /** TiDB has no FORMAT=JSON: its row format, whose id column draws the tree. */
+  private async tidbExplain(
+    pool: Pool,
+    ctx: CallContext,
+    request: { database: string; sql: string; timeoutMs: number },
+  ): Promise<ExplainNode[]> {
+    let columns: string[] = [];
+    const plan: TidbPlanRow[] = [];
+    await this.query(pool, ctx, {
+      database: request.database,
+      sql: `EXPLAIN ${request.sql}`,
+      readOnly: true,
+      timeoutMs: request.timeoutMs,
+      maxRows: MAX_PLAN_ROWS,
+      adHoc: true,
+      onColumns: (names) => {
+        columns = names.map((name) => name.toLowerCase());
+      },
+      onRow: (row) => {
+        const cell = (name: string) => text(row[columns.indexOf(name)]);
+        plan.push({
+          id: cell('id'),
+          estRows: cell('estrows') || cell('count'),
+          task: cell('task'),
+          accessObject: cell('access object'),
+          operatorInfo: cell('operator info'),
+        });
+        return plan.length < MAX_PLAN_ROWS;
+      },
+    });
+    return tidbPlanToTree(plan);
+  }
+
   async cancel(_pool: Pool, queryId: string): Promise<boolean> {
     const running = this.running.get(queryId);
     if (!running) return false;
@@ -463,12 +521,12 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     return true;
   }
 
-  overview(pool: Pool): Promise<EngineOverview> {
-    return mysqlOverview(pool);
+  async overview(pool: Pool): Promise<EngineOverview> {
+    return mysqlOverview(pool, await this.flavour(pool));
   }
 
-  activity(pool: Pool): Promise<EngineActivity> {
-    return mysqlActivity(pool);
+  async activity(pool: Pool): Promise<EngineActivity> {
+    return mysqlActivity(pool, await this.flavour(pool));
   }
 
   endQuery(

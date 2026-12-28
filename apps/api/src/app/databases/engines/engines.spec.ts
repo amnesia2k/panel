@@ -185,6 +185,9 @@ describe('PostgresqlEngine', () => {
       adHoc: true,
     });
     expect(pgCalls).toEqual([
+      // The flavour (CockroachDB tracks a session, not a pid), once per pool.
+      "pool: SELECT version() AS v, current_setting('server_version') AS sv []",
+      "pool: SELECT extversion AS v FROM pg_extension WHERE extname = 'timescaledb' []",
       'SELECT pg_backend_pid() AS pid',
       'BEGIN READ ONLY',
       'SET LOCAL statement_timeout = 30000',
@@ -297,5 +300,29 @@ describe('MySQL family engines', () => {
     });
     expect(mysqlCalls).toContain('SET SESSION max_statement_time = 3');
     await expect(engine.version(pool)).resolves.toBe('MariaDB 11.4.2');
+  });
+
+  it('reads TiDB as a stale read, the read-only transaction TiDB enforces', async () => {
+    // SELECT VERSION() as TiDB v8.5 writes it.
+    mysqlVersion = '8.0.11-TiDB-v8.5.1';
+    const engine = new MysqlEngine();
+    const pool = await engine.open(target({ engine: 'mysql' }));
+    await engine.query(pool, ctx, {
+      database: 'shop',
+      sql: 'SELECT 1',
+      readOnly: true,
+      timeoutMs: 5_000,
+      maxRows: 1,
+      adHoc: true,
+    });
+    expect(mysqlCalls).toContain(
+      'START TRANSACTION READ ONLY AS OF TIMESTAMP NOW() - INTERVAL 1 SECOND',
+    );
+    expect(mysqlCalls).not.toContain('START TRANSACTION READ ONLY');
+    await expect(engine.version(pool)).resolves.toBe('TiDB v8.5.1');
+    await expect(engine.flavour(pool)).resolves.toMatchObject({
+      id: 'tidb',
+      compatible: true,
+    });
   });
 });
