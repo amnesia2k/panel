@@ -179,6 +179,16 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * Counts as activity without a request: typing in the browser terminal
+   * keeps the panel session alive (PLAN.md 5.12.3). The helper refreshes
+   * its ticket on the same typing, so both idle timers move together.
+   */
+  recordActivity(idHash: string): void {
+    if (!this.isActive(idHash)) return;
+    this.sessions.touch(idHash, this.now());
+  }
+
   destroy(idHash: string): void {
     this.sessions.delete(idHash);
   }

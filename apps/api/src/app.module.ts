@@ -16,6 +16,7 @@ import { AccessModule } from './app/access/access.module';
 import { AlertsModule } from './app/alerts/alerts.module';
 import { DatabasesModule } from './app/databases/databases.module';
 import { EditorLspModule } from './app/editor-lsp/editor-lsp.module';
+import { TerminalsModule } from './app/terminals/terminals.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { HelperModule } from './common/helper/helper.module';
@@ -50,6 +51,7 @@ export class AppModule {
         AlertsModule,
         DatabasesModule,
         EditorLspModule,
+        TerminalsModule,
       ],
       controllers: [AppController],
       providers: [AppService],

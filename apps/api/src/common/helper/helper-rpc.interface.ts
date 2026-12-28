@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import type { RpcMethodName, RpcMethods } from '@panel/protocol';
 
 /** DI token for the HelperRpc implementation. */
@@ -27,3 +28,22 @@ export interface HelperRpc {
   /** Closes the connection and fails anything still queued. */
   close(): void;
 }
+
+/**
+ * DI token for opening a raw byte stream to the helper: one call on a
+ * fresh connection, after whose answer the connection carries bytes
+ * (terminal.attach, the browser terminal).
+ */
+export const HELPER_STREAM_CONNECT = Symbol('HELPER_STREAM_CONNECT');
+
+/** An answered call whose connection now carries raw bytes, paused. */
+export interface HelperStream<R> {
+  result: R;
+  socket: Socket;
+}
+
+export type HelperStreamConnect = <M extends RpcMethodName>(
+  method: M,
+  params: RpcMethods[M]['params'],
+  ticket: string,
+) => Promise<HelperStream<RpcMethods[M]['result']>>;
