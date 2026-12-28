@@ -676,8 +676,8 @@ Grows today's read-only app-folder browser (`/files`) into an explorer for the w
 Your login shell in the browser, with your bash or zsh, theme, plugins, aliases and default editor working, as `ssh` would give you. Replaces the post-v1 "opt-in web terminal" item. See PLAN.md 5.12.
 
 #### Helper (H)(S)
-- [ ] PTY from `/dev/ptmx` (own small openpty or `creack/pty`); `terminal.open` (account or root, start folder, size), a raw byte stream per terminal after a JSON-RPC handshake, `terminal.resize`, `terminal.close`, `terminal.list`
-  - Built: `internal/pty` (own openpty, no cgo), `terminal.*` with `rpc.Hijack` for the byte stream. The methods are unit-tested with a fake PTY; the real PTY test (`pty_linux_test.go`) only runs on Linux (CI), so this stays open until it passes there
+- [x] PTY from `/dev/ptmx` (own small openpty or `creack/pty`); `terminal.open` (account or root, start folder, size), a raw byte stream per terminal after a JSON-RPC handshake, `terminal.resize`, `terminal.close`, `terminal.list`
+  - Built: `internal/pty` (own openpty, no cgo), `terminal.*` with `rpc.Hijack` for the byte stream. The methods are unit-tested with a fake PTY; the real PTY test (`pty_linux_test.go`) passes in CI on Linux amd64 and arm64
 - [x] Login shell from `/etc/passwd` with `argv[0]` `-zsh`/`-bash`, starting in `/` by default (the start folder when one is passed; a per-person setting switches to the home folder; `HOME` stays the account's home so `cd ~` works); environment built from scratch (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`)
   - Shell, `login.defs` `ENV_PATH`/`ENV_SUPATH`, `/etc/default/locale` and the start folder (a folder the account can't enter falls back to `/` with a note) are unit-tested; `systemd-run` builds HOME, USER, LOGNAME and SHELL from `User=`
 - [ ] PAM session through `/etc/pam.d/panel-terminal` (`pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), installed by the installer and on the uninstaller's allowlist; shows in `who` and `loginctl`, gets `XDG_RUNTIME_DIR`
