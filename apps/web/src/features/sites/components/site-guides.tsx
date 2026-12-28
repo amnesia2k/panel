@@ -16,7 +16,7 @@ export function SitesPageGuide() {
           <Note>Any HTTP answer (200, 301, 404) means it is running. "Connection refused" means it isn't.</Note>
         </Step>
         <Step title="At your domain provider, add an A record for the domain with this server's IP address. The Add a site page shows how, step by step." />
-        <Step title="Press Add a site, fill in the domain and the port, preview, and apply. It takes about a minute." />
+        <Step title="Press Add a site, fill in the domain and the port, and preview. The last step shows the Nginx configuration: add anything you need (headers a CDN like Cloudflare wants), continue, and apply. It takes about a minute." />
       </Steps>
       <GuideHeading>Reading the list</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">

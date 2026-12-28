@@ -116,6 +116,14 @@ export interface SiteSettings {
    * The panel's base path, on the panel's own site.
    */
   basePath?: string;
+  /**
+   * The vhost's file name when it isn't <domain>.conf, like api.
+   */
+  file?: string;
+  /**
+   * The person wrote the vhost's server blocks (the site form's last step); see SiteEntry.config.
+   */
+  custom?: boolean;
 }
 
 export interface SiteCertificate {
@@ -143,6 +151,10 @@ export interface SiteEntry {
    */
   proxyPort?: number;
   certificate?: SiteCertificate;
+  /**
+   * For a site the panel made: its vhost without the panel's two header lines, to edit it in the site form's last step.
+   */
+  config?: string;
 }
 
 export interface SitesListResult {
@@ -272,7 +284,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none. filename: a site's Nginx file name (lower-case letters, digits, dashes); empty means the domain's first label. nginxconf: a site's whole Nginx configuration as an admin edited it, up to 64 KiB; empty means build it from the form.
  */
 export type RecipeInputType =
   | "hostname"
@@ -298,7 +310,9 @@ export type RecipeInputType =
   | "email"
   | "aliases"
   | "envvars"
-  | "paths";
+  | "paths"
+  | "filename"
+  | "nginxconf";
 
 export type RecipeStepKind =
   | "apt.install"

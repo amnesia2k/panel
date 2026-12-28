@@ -30,8 +30,11 @@ func knownZone(name string) bool {
 }
 
 // InputType is the kind of value an input holds. Each type has one strict
-// validator; there is no free-text type, so nothing a user types can carry
-// syntax into a config file or a command.
+// validator, so nothing typed into a form field can carry syntax into a
+// config file or a command. The exceptions are spelled out where they are
+// declared: app commands and shell profile lines, run only as the app's or
+// the person's own account, and a site's hand-edited Nginx configuration
+// (site_custom.go), which an admin writes on purpose and nginx -t checks.
 type InputType string
 
 // The input types.
@@ -63,7 +66,7 @@ const (
 	// InputBranch is a Git branch name.
 	InputBranch InputType = "branch"
 	// InputCommand is one line of shell an app's build or start runs. It is
-	// the only free-text type, and it is never written into a file or run
+	// free text, but it is never written into a file or run
 	// as root: the app's own account runs it (RunAs, no new privileges), as
 	// that account could from its own shell. Empty means "no command".
 	InputCommand InputType = "command"
@@ -422,6 +425,9 @@ func (in *Input) Coerce(raw any) (any, error) {
 		return s, nil
 	}
 	if v, ok, err := in.coerceTerminal(raw); ok {
+		return v, err
+	}
+	if v, ok, err := in.coerceSite(raw); ok {
 		return v, err
 	}
 	return nil, fmt.Errorf("unknown input type %q", in.Type)

@@ -16,6 +16,7 @@ import { useApplyRecipe, usePlanRecipe, useRecipe } from "../setup-hooks";
 import { ADMIN_USER_RECIPE } from "../setup-labels";
 import { RecipeGuide } from "../guides/recipe-guides";
 import { PlanPreview } from "./plan-preview";
+import { TextEditor } from "@/features/editor/components/text-editor";
 import { RecipeField } from "./recipe-field";
 import { PageHeader } from "@/components/layout/page-header";
 import { backForGroup, type BackLink } from "../setup-order";
@@ -36,6 +37,35 @@ export interface RecipeFormOptions {
   intro?: ReactNode;
   /** Drawn under the form from what it holds now (the prompt's live preview). */
   preview?: (values: FormValues) => ReactNode;
+  /** Shown in an empty text field: what the server uses when it stays empty (a site's file name). */
+  placeholderFor?: (name: string, values: FormValues) => string | undefined;
+  /** A last step after the preview: edit the file the plan ends with (a site's Nginx configuration). */
+  finalEdit?: FinalEditOptions;
+}
+
+/**
+ * The form's last step: the file the plan would write, in an editor. What
+ * the person changes goes back as one input and is planned again, so the
+ * preview and its fingerprint always cover exactly what is applied.
+ */
+export interface FinalEditOptions {
+  /** The hidden input that carries the edited text. */
+  input: string;
+  title: string;
+  description: ReactNode;
+  /** A Monaco language id. */
+  language: string;
+  /** The text to edit, out of the plan; undefined when the plan writes none. */
+  draft: (plan: RecipePlan) => string | undefined;
+  /** What to edit when the plan writes nothing (the site already matches). */
+  current?: string;
+}
+
+interface FinalDraft {
+  /** What the plan would write. */
+  base: string;
+  /** The editor's text. */
+  text: string;
 }
 
 interface RecipePageProps {
@@ -92,28 +122,38 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
   const [planned, setPlanned] = useState<PlannedChanges>();
   const [formError, setFormError] = useState<string>();
   const [askPassword, setAskPassword] = useState(false);
+  const [draft, setDraft] = useState<FinalDraft>();
+  const finalEdit = options.finalEdit;
 
   const change = (name: string, value: FieldValue) => {
     setValues((prev) => ({ ...prev, [name]: value }));
     // The preview no longer matches the form.
     setPlanned(undefined);
+    setDraft(undefined);
     setFieldErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([field]) => field !== name)));
   };
 
-  const plan = async (event?: FormEvent) => {
+  // next: the form as just changed by the last step, before React has it.
+  const plan = async (event?: FormEvent, next: FormValues = values) => {
     event?.preventDefault();
     setFormError(undefined);
-    const { inputs, errors } = toInputs(recipe, values);
+    const { inputs, errors } = toInputs(recipe, next);
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
     try {
       const result = await planMutation.mutateAsync(inputs);
       if (result.inputErrors.length > 0) {
         setFieldErrors(Object.fromEntries(result.inputErrors.map((e) => [e.field, e.message])));
+        // The edited text has no field of its own to show its error under.
+        const editError = finalEdit ? result.inputErrors.find((e) => e.field === finalEdit.input) : undefined;
+        if (editError) setFormError(`${finalEdit?.title}: ${editError.message}`);
         setPlanned(undefined);
+        setDraft(undefined);
         return;
       }
       setPlanned({ plan: result, inputs });
+      const base = finalEdit ? (finalEdit.draft(result) ?? finalEdit.current) : undefined;
+      setDraft(base === undefined ? undefined : { base, text: base });
     } catch (error: unknown) {
       setFormError(messageOf(error));
     }
@@ -147,6 +187,15 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
   };
 
   const busy = planMutation.isPending || applyMutation.isPending;
+  const edited = draft !== undefined && draft.text.trim() !== draft.base.trim();
+  const customised = finalEdit !== undefined && typeof values[finalEdit.input] === "string" && values[finalEdit.input] !== "";
+  // The edited text becomes the input, and the preview is made again from it.
+  const replanWith = (text: string) => {
+    if (!finalEdit) return;
+    const next = { ...values, [finalEdit.input]: text };
+    setValues(next);
+    void plan(undefined, next);
+  };
 
   return (
     <>
@@ -183,6 +232,7 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
                 error={fieldErrors[input.name]}
                 disabled={!isAdmin || busy || options.locked?.includes(input.name) === true}
                 username={typeof values.username === "string" ? values.username : undefined}
+                placeholder={options.placeholderFor?.(input.name, values)}
                 onChange={(value) => change(input.name, value)}
               />
             ))}
@@ -218,6 +268,32 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
             ) : (
               <PlanPreview plan={planned.plan} />
             )}
+            {finalEdit && draft && isAdmin && !planned.plan.blocked ? (
+              <section aria-label={finalEdit.title} className="flex flex-col gap-3 border-t border-border pt-4">
+                <div>
+                  <h3 className="text-sm font-medium">{finalEdit.title}</h3>
+                  <div className="text-sm text-muted-foreground">{finalEdit.description}</div>
+                </div>
+                <TextEditor label={finalEdit.title} value={draft.text} language={finalEdit.language} onChange={(text) => setDraft({ ...draft, text })} />
+                <div className="flex flex-wrap items-center gap-3">
+                  {edited ? (
+                    <>
+                      <Button onClick={() => replanWith(draft.text)} isPending={planMutation.isPending} pendingLabel="Checking…">
+                        Continue with my changes
+                      </Button>
+                      <Button variant="outline" onClick={() => setDraft({ ...draft, text: draft.base })}>
+                        Discard my changes
+                      </Button>
+                    </>
+                  ) : null}
+                  {customised && !edited ? (
+                    <Button variant="outline" onClick={() => replanWith("")} isPending={planMutation.isPending} pendingLabel="Checking…">
+                      Rebuild from the form
+                    </Button>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
             {setupLocked && planned.plan.changes.length > 0 ? (
               <p className="border-t border-border pt-4 text-sm text-muted-foreground">
                 Create your admin account first, then log in as it to apply this.
@@ -225,10 +301,12 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
             ) : null}
             {!setupLocked && planned.plan.changes.length > 0 ? (
               <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-                <Button onClick={() => void apply()} isPending={applyMutation.isPending} pendingLabel="Starting…">
+                <Button onClick={() => void apply()} disabled={edited} isPending={applyMutation.isPending} pendingLabel="Starting…">
                   Apply {planned.plan.changes.length === 1 ? "this change" : `these ${planned.plan.changes.length} changes`}
                 </Button>
-                <p className="text-xs text-muted-foreground">If a step fails, the steps before it are undone.</p>
+                <p className="text-xs text-muted-foreground">
+                  {edited ? "Continue with your changes first, so the preview shows them." : "If a step fails, the steps before it are undone."}
+                </p>
               </div>
             ) : null}
           </PanelBody>

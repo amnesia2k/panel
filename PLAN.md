@@ -236,10 +236,10 @@ The user fills in one form:
 What the panel does under the hood:
 
 1. **Pre-checks:** Nginx is installed (if not, offer the Nginx recipe first). Port 80/443 belong to Nginx and not to Apache or another server. The domain's DNS A/AAAA records point to this server's public IP. If DNS is wrong, explain exactly which record to set at the registrar and stop before requesting a certificate, so Let's Encrypt rate limits are never wasted.
-2. Write `/etc/nginx/sites-available/<domain>.conf` (HTTP only at first, with an ACME challenge location), or the `conf.d` equivalent on nginx.org packages.
+2. Write `/etc/nginx/sites-available/<name>`, named after the domain's first label like a hand-made file (`api` for `api.example.com`), HTTP only at first, with an ACME challenge location; or `conf.d/<name>.conf` on nginx.org packages. Sites made before short names keep `<domain>.conf`.
 3. Symlink it into `sites-enabled`, run `nginx -t`, reload.
 4. **Certificate:** run `certbot certonly --webroot` against the panel's challenge folder, after a `--dry-run` against the staging server first. The panel **does not** use `certbot --nginx`, because that edits configs in ways the panel cannot track.
-5. Rewrite the vhost with the HTTPS server block and the redirect, run `nginx -t`, reload.
+5. Rewrite the vhost with the HTTPS server block and the redirect (or, when the admin edited the configuration in the form's last step, with their text), run `nginx -t`, reload.
 6. **Verify:** HTTPS request to the domain, certificate is valid, upstream responds. Show green, or show the exact step that failed with its log and a plain-English explanation ("your app on port 3000 is not running").
 7. **Renewal:** certbot's own systemd timer, with a deploy hook that reloads Nginx. The panel shows expiry dates and warns if renewal fails.
 

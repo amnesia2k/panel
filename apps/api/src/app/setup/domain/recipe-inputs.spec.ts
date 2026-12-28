@@ -18,6 +18,16 @@ describe('isRecipeInputs', () => {
     expect(isRecipeInputs({})).toBe(true);
   });
 
+  it("lets a site's hand-edited Nginx configuration be longer than other text", () => {
+    const conf = 'server {}\n'.repeat(500);
+    expect(conf.length).toBeGreaterThan(MAX_INPUT_STRING_LENGTH);
+    expect(isRecipeInputs({ custom_config: conf })).toBe(true);
+    expect(isRecipeInputs({ domain: conf })).toBe(false);
+    expect(isRecipeInputs({ custom_config: 'x'.repeat(64 * 1024 + 1) })).toBe(
+      false,
+    );
+  });
+
   it.each([
     ['null', null],
     ['an array', []],

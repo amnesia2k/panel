@@ -27,6 +27,9 @@ type SiteFile struct {
 	// ProxyPort is the local port an unmanaged site forwards to, 0 if none,
 	// to fill the form when the panel takes it over.
 	ProxyPort int
+	// Config is a managed vhost without the panel's header lines, to edit
+	// in the site form's last step (as the person wrote it, when Custom).
+	Config string
 }
 
 // proxyPortPattern finds a proxy_pass to this server's own port.
@@ -126,6 +129,7 @@ func appendSite(ctx context.Context, probe Prober, files []SiteFile, dir, full s
 	}
 	if managed {
 		f.Settings = &meta
+		f.Config = CustomBody(content)
 		if cert, err := ReadCertificate(ctx, probe, meta.Domain); err == nil && cert.Exists {
 			f.Certificate = &cert
 		}

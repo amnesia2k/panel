@@ -49,6 +49,11 @@ export function SiteGuide({ host, values }: GuideContext) {
       <GuideHeading>Fill in the form</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
+          <strong>File name</strong>: the site's file in <code>/etc/nginx/sites-available</code>. Left empty, it is the
+          domain's first part (<code>{domain.split(".")[0]}</code> for {domain}). A site keeps its file
+          name once made.
+        </li>
+        <li>
           <strong>Points to, port</strong>: an app on this server. Start it first and check it answers on the server:
           <Command text={`curl -I http://127.0.0.1:${port}`} />
           <Output>HTTP/1.1 200 OK</Output>
@@ -99,12 +104,22 @@ export function SiteGuide({ host, values }: GuideContext) {
           <p>
             The preview's first change turns off the old configuration: a link in sites-enabled is removed (the file stays in
             sites-available), or a file in conf.d is removed with a copy kept for undo. Compare the old file with the form
-            before applying: anything special in it (extra locations, headers, redirects) is not carried over. Keep a copy:
+            before applying: anything special in it (extra locations, headers, redirects) isn't carried over by the form, so copy
+            those lines into the configuration in the last step. Keep a copy:
           </p>
           <Command text="sudo nginx -T > ~/nginx-before-panel.txt" />
           <Note>If the site looks wrong afterwards, undo the job: the old configuration comes back and Nginx reloads.</Note>
         </>
       ) : null}
+
+      <GuideHeading>The last step: the configuration</GuideHeading>
+      <p>
+        After the preview, the panel shows the Nginx configuration it will write, in an editor. Change it if you need to (a
+        header Cloudflare wants, a longer timeout), press <strong>Continue with my changes</strong>, and the preview is made
+        again from your text. Keep the <code>/.well-known/acme-challenge/</code> block on port 80: certificate renewals go
+        through it. Later edits keep your text; <strong>Rebuild from the form</strong> starts over from the form.
+      </p>
+      <Note>Your text is checked with nginx -t and by opening the site at the end. If either fails, the whole job is undone.</Note>
 
       <GuideHeading>What happens when you apply</GuideHeading>
       <Steps>
