@@ -95,6 +95,12 @@ const NARRATIVE_TEXT_FIELDS = new Set<string>([
   // as text in the preview and the editor.
   'cellvalues',
   'documentjson',
+  // A search engine's query DSL and line protocol for a time-series write
+  // (Databases, 7.5): JSON or text that may hold any value, HTML included.
+  // Sent to the engine as a request body, shown as text in the editor and
+  // the preview, never written into a page.
+  'searchbody',
+  'lineprotocol',
   // A site's Nginx configuration as the admin edited it (the site form's
   // last step): `add_header Content-Security-Policy "img-src data:"` reads
   // like an active URI. Shown only in the editor and the preview's diff

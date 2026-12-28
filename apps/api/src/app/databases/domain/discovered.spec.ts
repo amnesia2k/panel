@@ -91,7 +91,10 @@ describe('matchingConnections', () => {
       found({ engine: 'clickhouse', port: 8123, socket: '' }),
       [],
     );
-    expect(clickhouse.supported).toBe(false);
+    // 7.5's HTTP adapters: opened from discovery like the rest, but no
+    // "Let the panel log in" (a container's own admin login is used).
+    expect(clickhouse.supported).toBe(true);
+    expect(clickhouse.canCreateAccess).toBe(false);
     expect(toDiscoveredView(found({}), []).canCreateAccess).toBe(true);
   });
 });

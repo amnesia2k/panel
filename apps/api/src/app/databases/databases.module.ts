@@ -3,7 +3,16 @@ import { lookup } from 'node:dns/promises';
 import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
 import { DatabasesNosqlController } from './controllers/databases-nosql.controller';
+import { DatabaseSearchController } from './controllers/database-search.controller';
+import { DatabaseTimeSeriesController } from './controllers/database-time-series.controller';
+import { ClickhouseEngine } from './engines/clickhouse.engine';
+import { CouchdbEngine } from './engines/couchdb.engine';
 import { DATABASE_ENGINES } from './engines/database-engine';
+import {
+  ElasticsearchEngine,
+  OpensearchEngine,
+} from './engines/elasticsearch.engine';
+import { InfluxdbEngine } from './engines/influxdb.engine';
 import { MemcachedEngine } from './engines/memcached.engine';
 import { MongodbEngine } from './engines/mongodb.engine';
 import { MariadbEngine, MysqlEngine } from './engines/mysql.engine';
@@ -25,13 +34,15 @@ import {
   DatabaseRunnerService,
   DNS_LOOKUP,
 } from './services/database-runner.service';
+import { DatabaseSearchService } from './services/database-search.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
+import { DatabaseTimeSeriesService } from './services/database-time-series.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
- * Databases (Phase 7.1–7.2): saved connections, this server's databases,
- * and read-only-by-default browsers for SQL, key-value and document
- * databases. One adapter per engine in engines/, listed under
+ * Databases (Phase 7.1–7.5): saved connections, this server's databases,
+ * and read-only-by-default browsers for SQL, key-value, document, search
+ * and time-series databases. One adapter per engine in engines/, listed under
  * DATABASE_ENGINES (PLAN.md 5.9.3).
  */
 @Module({
@@ -39,6 +50,8 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabasesController,
     DatabasesNosqlController,
     DatabaseHealthController,
+    DatabaseSearchController,
+    DatabaseTimeSeriesController,
   ],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
@@ -54,6 +67,12 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     ValkeyEngine,
     MongodbEngine,
     MemcachedEngine,
+    // HTTP engines (7.5): Node's http/https, no dependency.
+    ClickhouseEngine,
+    ElasticsearchEngine,
+    OpensearchEngine,
+    CouchdbEngine,
+    InfluxdbEngine,
     {
       provide: DATABASE_ENGINES,
       inject: [
@@ -65,6 +84,11 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
         ValkeyEngine,
         MongodbEngine,
         MemcachedEngine,
+        ClickhouseEngine,
+        ElasticsearchEngine,
+        OpensearchEngine,
+        CouchdbEngine,
+        InfluxdbEngine,
       ],
       useFactory: (...engines: unknown[]) => engines,
     },
@@ -80,6 +104,8 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabaseAuditService,
     DatabaseChangesService,
     DatabaseDumpsService,
+    DatabaseSearchService,
+    DatabaseTimeSeriesService,
   ],
   // The alerts module watches saved connections (database_down).
   exports: [SavedDatabaseProbe],

@@ -4,7 +4,6 @@ import {
   Injectable,
 } from '@nestjs/common';
 import type { RequestSession } from '../../../common/auth/request-session';
-import type { DatabaseEngine } from '../engines/database-engine';
 import { type AnyEngine, isRelational } from '../engines/engine-models';
 import type {
   EndQueryMode,
@@ -32,13 +31,15 @@ const NO_HEALTH: HealthCapabilities = {
 };
 
 /**
- * Only relational adapters have health methods so far; key-value and
- * document adapters get all-false until theirs implement engines/health.ts.
+ * The overview is on EngineBase, so any model may fill it (the HTTP
+ * engines do). Activity, ending a query and users are relational-only for
+ * now; other models get false until theirs implement engines/health.ts.
  */
 export function healthCapabilities(engine: AnyEngine): HealthCapabilities {
-  if (!isRelational(engine)) return NO_HEALTH;
+  const overview = typeof engine.overview === 'function';
+  if (!isRelational(engine)) return { ...NO_HEALTH, overview };
   return {
-    overview: typeof engine.overview === 'function',
+    overview,
     activity: typeof engine.activity === 'function',
     endQuery: typeof engine.endQuery === 'function',
     users: typeof engine.users === 'function',
@@ -68,10 +69,9 @@ export class DatabaseHealthService {
 
   async overview(session: RequestSession, id: string): Promise<EngineOverview> {
     const connection = this.connections.find(id);
-    return await this.runner.run(
+    return await this.runner.runAny(
       session,
       connection,
-      undefined,
       ({ engine, pool, ctx }) => {
         if (!engine.overview) throw this.missing(engine, 'an overview');
         return engine.overview(pool, ctx);
@@ -154,7 +154,7 @@ export class DatabaseHealthService {
     if (session.role !== 'admin') throw new ForbiddenException(message);
   }
 
-  private missing(engine: DatabaseEngine, what: string): BadRequestException {
+  private missing(engine: AnyEngine, what: string): BadRequestException {
     return new BadRequestException(`${engine.label} has no ${what}.`);
   }
 }

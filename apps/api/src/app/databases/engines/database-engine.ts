@@ -13,7 +13,12 @@ import type {
  * Each model has its own interface (relational here, key-value and
  * document in their own files) on a shared EngineBase.
  */
-export type DataModel = 'relational' | 'key-value' | 'document';
+export type DataModel =
+  | 'relational'
+  | 'key-value'
+  | 'document'
+  | 'search'
+  | 'time-series';
 
 export interface EngineCapabilities {
   /** Has schemas inside a database (PostgreSQL); MySQL's "schema" is its database. */
@@ -25,6 +30,13 @@ export interface EngineCapabilities {
   explain: boolean;
   /** Can list other databases on the same server. */
   listDatabases: boolean;
+  /**
+   * The query languages the Query tab offers, first is the default, for
+   * models with more than one: CouchDB's Mango in the document screens,
+   * Flux and InfluxQL in the time-series ones. Absent means the model's
+   * usual one.
+   */
+  languages?: readonly string[];
 }
 
 /** Where and how to connect, after the network guard and with the secret decrypted. */
@@ -183,6 +195,13 @@ export interface EngineBase<Pool = unknown> {
   open(target: ConnectionTarget): Promise<Pool>;
   close(pool: Pool): Promise<void>;
   version(pool: Pool, ctx: CallContext): Promise<string>;
+
+  /**
+   * The Overview tab (engines/health.ts), on any model. Optional: the tab
+   * shows only when the engine fills it. It also puts the connection on
+   * the "database unreachable" alert's watch list.
+   */
+  overview?(pool: Pool, ctx: CallContext): Promise<EngineOverview>;
 }
 
 /** A relational adapter: databases, schemas, tables and SQL. */
