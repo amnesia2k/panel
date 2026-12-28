@@ -86,6 +86,44 @@ jobs:
       memcached:
         image: memcached:1.6
         ports: ['11211:11211']
+      # The driver-pack engines (Phase 7.5). SQL Server's image is amd64 only,
+      # like this runner. The health checks wait for each to take logins.
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: Panel-test-2022
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Panel-test-2022 -Q 'SELECT 1' -b -o /dev/null" --health-interval 10s --health-timeout 10s --health-retries 30
+      # gvenzl's Oracle Free build: the slim faststart image starts in about
+      # a minute with a ready database and an application user.
+      oracle:
+        image: gvenzl/oracle-free:23-slim-faststart
+        env:
+          ORACLE_PASSWORD: panel-test
+          APP_USER: panel
+          APP_USER_PASSWORD: panel-test
+        ports: ['1521:1521']
+        options: >-
+          --health-cmd healthcheck.sh --health-interval 10s --health-timeout 10s --health-retries 30
+      # Cassandra rather than ScyllaDB: Scylla's image needs command-line
+      # flags (--smp, --memory) that a service container can't pass.
+      cassandra:
+        image: cassandra:5.0
+        env:
+          MAX_HEAP_SIZE: 1G
+          HEAP_NEWSIZE: 200M
+        ports: ['9042:9042']
+        options: >-
+          --health-cmd "cqlsh -e 'DESCRIBE KEYSPACES'" --health-interval 10s --health-timeout 10s --health-retries 30
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/panel-test-pw
+        ports: ['7687:7687']
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p panel-test-pw 'RETURN 1'" --health-interval 10s --health-timeout 10s --health-retries 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
@@ -109,6 +147,20 @@ jobs:
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
         run: bunx jest src/app/databases/engines/nosql.integration.spec.ts --forceExit
+      # Loads each driver the way a server does: from a pack built by the
+      # release script, signed (with a key made for the run), checked and
+      # unpacked by DriverPacksService.
+      - name: Build the driver packs
+        run: bun installer/release/build-driver-packs.mjs 0.0.0-ci dist/packs
+      - name: Adapters on driver packs against SQL Server 2022, Oracle Free 23, Cassandra 5 and Neo4j 5
+        working-directory: apps/api
+        env:
+          DB_TEST_DRIVER_PACKS: ${{ github.workspace }}/dist/packs
+          DB_TEST_MSSQL_URL: sqlserver://sa:Panel-test-2022@127.0.0.1:1433/master
+          DB_TEST_ORACLE_URL: oracle://panel:panel-test@127.0.0.1:1521/FREEPDB1
+          DB_TEST_CASSANDRA_URL: cassandra://127.0.0.1:9042
+          DB_TEST_NEO4J_URL: bolt://neo4j:panel-test-pw@127.0.0.1:7687/neo4j
+        run: bunx jest src/app/databases/engines/pack-engines.integration.spec.ts --forceExit
   helper:
     # One native build per architecture (cgo can't cross-compile libpam
     # cheaply), on 22.04 so the binary links the oldest supported glibc.

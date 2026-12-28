@@ -36,6 +36,25 @@ jobs:
           name: release-${{ matrix.arch }}
           path: dist/release/*/panel-*.tar.gz
 
+  # The driver packs (PLAN.md 5.9.3): pure JavaScript, so built once for
+  # every architecture. The API fetches one the first time an admin needs
+  # that engine and checks it against the signed SHA256SUMS.
+  driver-packs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - name: Build the driver packs
+        run: bun installer/release/build-driver-packs.mjs "${GITHUB_REF_NAME#v}" dist/packs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-driver-packs
+          path: |
+            dist/packs/driver-pack-*.tar.gz
+            dist/packs/driver-packs.json
+
   # The same install test as every push, on the exact tarball being shipped.
   test:
     needs: build
@@ -49,7 +68,7 @@ jobs:
       - run: sh installer/test/run-install-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
 
   publish:
-    needs: [build, test]
+    needs: [build, test, driver-packs]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -67,8 +86,13 @@ jobs:
           mkdir -p publish
           find out -name "panel-$version-linux-*.tar.gz" -exec cp {} publish/ \;
           [ "$(ls publish | wc -l)" = 2 ] || { echo "expected 2 tarballs for $version"; ls -R out; exit 1; }
+          find out -name "driver-pack-*-$version.tar.gz" -exec cp {} publish/ \;
+          find out -name driver-packs.json -exec cp {} publish/ \;
+          [ -f publish/driver-packs.json ] || { echo "no driver-packs.json for $version"; ls -R out; exit 1; }
           cp installer/install.sh publish/install.sh
-          (cd publish && sha256sum panel-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+          # The packs and their list are signed with the panel tarballs: the
+          # API refuses a pack whose checksum isn't in the signed list.
+          (cd publish && sha256sum panel-*.tar.gz driver-pack-*.tar.gz driver-packs.json > SHA256SUMS && cat SHA256SUMS)
       - name: Sign SHA256SUMS
         env:
           PANEL_SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}

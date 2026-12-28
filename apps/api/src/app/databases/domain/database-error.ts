@@ -128,6 +128,67 @@ function mongoKind(driver: DriverError, raw: string): DatabaseErrorKind | null {
 const REDIS_AUTH =
   /(?:^(?:WRONGPASS|NOAUTH)\b)|(?:invalid (?:username-password pair|password))/i;
 
+/**
+ * The driver-pack engines (Phase 7.5). Their codes are strings unlike any
+ * the other drivers use (tedious's ELOGIN, oracledb's ORA-/NJS-,
+ * Neo4j's Neo.ClientError.…) or error class names (cassandra-driver).
+ */
+const ORACLE_ERRORS: Record<number, DatabaseErrorKind> = {
+  1017: 'wrong_password', // invalid username/password
+  28000: 'wrong_password', // the account is locked
+  12514: 'database_missing', // listener doesn't know the service
+  12505: 'database_missing', // or the SID
+  1013: 'cancelled', // user requested cancel (break)
+  1456: 'read_only', // a change inside a READ ONLY transaction
+};
+
+const NEO4J_CODES: Array<[RegExp, DatabaseErrorKind]> = [
+  [/^Neo\.ClientError\.Security\.(Unauthorized|AuthenticationRateLimit)/, 'wrong_password'],
+  [/^Neo\.ClientError\.Statement\.AccessMode$/, 'read_only'],
+  [/^Neo\.ClientError\.Transaction\.TransactionTimedOut/, 'timeout'],
+  [/^Neo\.ClientError\.Database\.DatabaseNotFound$/, 'database_missing'],
+  [/^ServiceUnavailable$|^SessionExpired$/, 'unreachable'],
+];
+
+function packKind(driver: DriverError, raw: string): DatabaseErrorKind | null {
+  const code = typeof driver.code === 'string' ? driver.code : '';
+  const name = typeof driver.name === 'string' ? driver.name : '';
+  // tedious (SQL Server)
+  if (code === 'ELOGIN')
+    return /Cannot open database/i.test(raw) ? 'database_missing' : 'wrong_password';
+  if (code === 'ECANCEL') return 'cancelled';
+  if (code === 'ETIMEOUT')
+    return /connect|in \d+ms/i.test(raw) && !/request/i.test(raw) ? 'unreachable' : 'timeout';
+  if (code === 'ESOCKET')
+    return /certificate|self[- ]signed/i.test(raw) ? 'tls_unverified' : 'unreachable';
+  // node-oracledb
+  const errorNum = (driver as { errorNum?: unknown }).errorNum;
+  if (typeof errorNum === 'number' && code.startsWith('ORA-')) return ORACLE_ERRORS[errorNum] ?? null;
+  if (code === 'NJS-123') return 'timeout'; // call timeout exceeded
+  if (/^NJS-5(0[0-9]|1[01])$/.test(code)) return 'unreachable';
+  // Neo4j
+  for (const [pattern, kind] of NEO4J_CODES) if (pattern.test(code)) return kind;
+  if (name === 'Neo4jError' && /certificate|not trusted/i.test(raw)) return 'tls_unverified';
+  // cassandra-driver
+  if (name === 'AuthenticationError') return 'wrong_password';
+  if (name === 'OperationTimedOutError') return 'timeout';
+  if (name === 'NoHostAvailableError') {
+    const inner = Object.values(
+      ((driver as { innerErrors?: unknown }).innerErrors ?? {}) as Record<string, unknown>,
+    );
+    if (inner.some((e) => (e as { name?: unknown })?.name === 'AuthenticationError'))
+      return 'wrong_password';
+    return 'unreachable';
+  }
+  if (name === 'ResponseError') {
+    const cql = (driver as { code?: unknown }).code;
+    if (cql === 0x0100) return 'wrong_password'; // badCredentials
+    if (cql === 0x1200 || cql === 0x1100) return 'timeout'; // read or write timeout
+    if (cql === 0x2200 && /keyspace .* does not exist/i.test(raw)) return 'database_missing';
+  }
+  return null;
+}
+
 function asDriverError(error: unknown): DriverError {
   return typeof error === 'object' && error !== null ? error : {};
 }
@@ -168,6 +229,10 @@ export function toDatabaseError(
 
   const mongo = mongoKind(driver, raw);
   if (mongo) return new DatabaseError(mongo, FALLBACK[mongo]);
+  const pack = packKind(driver, raw);
+  // A refused change or a time limit keeps the plain sentence; a query
+  // error the database wrote (below) keeps its own words.
+  if (pack) return new DatabaseError(pack, FALLBACK[pack]);
   if (REDIS_AUTH.test(raw)) {
     return new DatabaseError('wrong_password', FALLBACK.wrong_password);
   }

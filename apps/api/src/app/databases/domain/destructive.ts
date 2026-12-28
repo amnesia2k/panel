@@ -14,7 +14,13 @@ export interface Classification {
   reason?: string;
 }
 
-export type SqlFlavour = 'postgresql' | 'mysql' | 'sqlite';
+export type SqlFlavour =
+  | 'postgresql'
+  | 'mysql'
+  | 'sqlite'
+  | 'mssql'
+  | 'oracle'
+  | 'cql';
 
 interface Token {
   /** Upper-cased word, or a single punctuation character. */
@@ -50,7 +56,7 @@ export function sqlTokens(sql: string, flavour: SqlFlavour): Token[] {
       c === "'" ||
       c === '"' ||
       c === '`' ||
-      (c === '[' && flavour === 'sqlite')
+      (c === '[' && (flavour === 'sqlite' || flavour === 'mssql'))
     ) {
       const close = c === '[' ? ']' : c;
       i += 1;
@@ -73,7 +79,8 @@ export function sqlTokens(sql: string, flavour: SqlFlavour): Token[] {
       tokens.push({ text: '"', word: false, depth });
       continue;
     }
-    if (c === '$' && flavour === 'postgresql') {
+    // CQL writes $$…$$ strings too.
+    if (c === '$' && (flavour === 'postgresql' || flavour === 'cql')) {
       const tag = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i));
       if (tag) {
         const end = sql.indexOf(tag[0], i + tag[0].length);
@@ -235,4 +242,37 @@ export function classifyMongoOperation(
     };
   }
   return { destructive: false };
+}
+
+/**
+ * Cypher that may destroy a lot at once: dropping an index, constraint or
+ * database, or a DELETE (DETACH DELETE) in a query that names no WHERE
+ * and no property to match on, such as MATCH (n) DETACH DELETE n.
+ * Strings and comments are skipped like SQL's (Cypher shares the syntax).
+ */
+export function classifyCypher(query: string): Classification {
+  const tokens = sqlTokens(query, 'postgresql');
+  const words = tokens.filter((token) => token.word).map((token) => token.text);
+  if (words.includes('DROP')) {
+    return {
+      destructive: true,
+      reason:
+        'It drops an index, a constraint or a database. What it held is gone for good.',
+    };
+  }
+  const narrowed =
+    words.includes('WHERE') || /\{\s*[A-Za-z_`]/.test(stripCypherStrings(query));
+  if (words.includes('DELETE') && !narrowed) {
+    return {
+      destructive: true,
+      reason:
+        'It deletes without a WHERE or a property to match on, so every node or relationship it matches goes, with no undo.',
+    };
+  }
+  return { destructive: false };
+}
+
+/** The query with its string literals blanked, so a { inside a string isn't a property map. */
+function stripCypherStrings(query: string): string {
+  return query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
 }

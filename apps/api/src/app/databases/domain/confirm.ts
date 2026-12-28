@@ -6,6 +6,8 @@ import type { Classification, SqlFlavour } from './destructive';
 /** The SQL flavour the destructive check reads a statement in. */
 export function sqlFlavour(engine: SavedConnection['engine']): SqlFlavour {
   if (engine === 'mysql' || engine === 'mariadb') return 'mysql';
+  if (engine === 'mssql' || engine === 'oracle') return engine;
+  if (engine === 'cassandra') return 'cql';
   return engine === 'sqlite' ? 'sqlite' : 'postgresql';
 }
 

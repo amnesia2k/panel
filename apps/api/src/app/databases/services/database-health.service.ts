@@ -5,7 +5,11 @@ import {
 } from '@nestjs/common';
 import type { RequestSession } from '../../../common/auth/request-session';
 import type { DatabaseEngine } from '../engines/database-engine';
-import { type AnyEngine, isRelational } from '../engines/engine-models';
+import {
+  type AnyEngine,
+  isGraph,
+  isRelational,
+} from '../engines/engine-models';
 import type {
   EndQueryMode,
   EngineActivity,
@@ -36,6 +40,9 @@ const NO_HEALTH: HealthCapabilities = {
  * document adapters get all-false until theirs implement engines/health.ts.
  */
 export function healthCapabilities(engine: AnyEngine): HealthCapabilities {
+  // A graph engine (Neo4j) has an overview only.
+  if (isGraph(engine))
+    return { ...NO_HEALTH, overview: typeof engine.overview === 'function' };
   if (!isRelational(engine)) return NO_HEALTH;
   return {
     overview: typeof engine.overview === 'function',
@@ -68,12 +75,15 @@ export class DatabaseHealthService {
 
   async overview(session: RequestSession, id: string): Promise<EngineOverview> {
     const connection = this.connections.find(id);
-    return await this.runner.run(
+    return await this.runner.runAny(
       session,
       connection,
-      undefined,
       ({ engine, pool, ctx }) => {
-        if (!engine.overview) throw this.missing(engine, 'an overview');
+        if (
+          (!isRelational(engine) && !isGraph(engine)) ||
+          !engine.overview
+        )
+          throw new BadRequestException(`${engine.label} has no overview.`);
         return engine.overview(pool, ctx);
       },
     );

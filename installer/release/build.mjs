@@ -1,4 +1,5 @@
-// Builds release tarballs and SHA256SUMS (and signs them when a key is set).
+// Builds release tarballs, the driver packs and SHA256SUMS (and signs them
+// when a key is set).
 //
 //   bun installer/release/build.mjs 0.1.0 [amd64|arm64 ...]
 //
@@ -31,7 +32,13 @@ for (const arch of arches) {
   );
 }
 
-const tarballs = readdirSync(out).filter((name) => name.endsWith(".tar.gz")).sort();
+// The driver packs (pure JavaScript, the same on every CPU) and their list,
+// signed in the same SHA256SUMS.
+execFileSync("bun", [join(root, "installer", "release", "build-driver-packs.mjs"), version, out], { cwd: root, stdio: "inherit" });
+
+const tarballs = readdirSync(out)
+  .filter((name) => name.endsWith(".tar.gz") || name === "driver-packs.json")
+  .sort();
 const sums = tarballs
   .map((name) => `${createHash("sha256").update(readFileSync(join(out, name))).digest("hex")}  ${name}`)
   .join("\n");
