@@ -219,11 +219,44 @@ function influxqlStatements(text: string): string[] {
   return statements.map((s) => s.trim()).filter(Boolean);
 }
 
+/**
+ * The statement with its quoted parts and -- comments blanked, in one
+ * pass. A regex over quoted strings backtracks badly on an unterminated
+ * quote full of backslashes (CodeQL: polynomial regex on user input).
+ */
+function blankQuotedAndComments(statement: string): string {
+  let out = '';
+  let quote: string | null = null;
+  let quoteStart = 0;
+  for (let i = 0; i < statement.length; i += 1) {
+    const c = statement[i] ?? '';
+    if (quote) {
+      if (c === '\\') i += 1;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      quoteStart = i;
+      out += ' ';
+      continue;
+    }
+    if (c === '-' && statement[i + 1] === '-') {
+      const end = statement.indexOf('\n', i);
+      if (end === -1) break;
+      i = end;
+      out += ' ';
+      continue;
+    }
+    out += c;
+  }
+  // A quote never closed hides nothing: its text is checked as words.
+  return quote ? out + statement.slice(quoteStart + 1) : out;
+}
+
 /** The words of an InfluxQL statement, quoted parts left out. */
 function influxqlWords(statement: string): string[] {
-  return statement
-    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, ' ')
-    .replace(/--[^\n]*/g, ' ')
+  return blankQuotedAndComments(statement)
     .toUpperCase()
     .split(/[^A-Z_]+/)
     .filter(Boolean);

@@ -308,6 +308,10 @@ describe('InfluxDB', () => {
     expect(influxqlWriteReason("SELECT * FROM cpu WHERE host = 'INTO'")).toBeNull();
     expect(influxqlWriteReason('SELECT * INTO copy FROM cpu')).toMatch(/INTO/);
     expect(influxqlWriteReason('SELECT 1; DROP MEASUREMENT cpu')).toMatch(/DROP/);
+    // An unterminated quote hides nothing, and a long one is read in one pass.
+    expect(influxqlWriteReason("SELECT * INTO copy FROM cpu WHERE host = 'web")).toMatch(/INTO/);
+    expect(influxqlWriteReason(`SELECT * FROM cpu WHERE a = '${'\\\''.repeat(50_000)}`)).toBeNull();
+    expect(influxqlWriteReason('SELECT * FROM cpu -- INTO copy')).toBeNull();
     expect(classifyInfluxql('DROP MEASUREMENT cpu').destructive).toBe(true);
     expect(classifyInfluxql('DELETE FROM cpu').destructive).toBe(true);
     expect(classifyInfluxql('SELECT 1').destructive).toBe(false);

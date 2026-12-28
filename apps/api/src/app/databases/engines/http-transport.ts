@@ -183,11 +183,20 @@ function abortError(timeout: AbortSignal): DatabaseError {
     : new DatabaseError('cancelled', 'The query was stopped.');
 }
 
+/** Header names that would reach Object.prototype if written as keys. */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * The server's headers as a plain map. The names come from the remote
+ * server, so the map has no prototype and the names that could reach one
+ * are dropped (CodeQL: remote property injection).
+ */
 function headersOf(res: IncomingMessage): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers = Object.create(null) as Record<string, string>;
   for (const [name, value] of Object.entries(res.headers)) {
-    if (value === undefined) continue;
-    headers[name.toLowerCase()] = Array.isArray(value)
+    const key = name.toLowerCase();
+    if (value === undefined || UNSAFE_KEYS.has(key)) continue;
+    headers[key] = Array.isArray(value)
       ? value.join(', ')
       : value;
   }
