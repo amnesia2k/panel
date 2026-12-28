@@ -5,8 +5,8 @@ export function DatabasesGuide() {
   return (
     <HelpGuide title="Need help? Databases">
       <p>
-        Browse and query PostgreSQL, MySQL, MariaDB and SQLite, plus Redis, Valkey, Memcached and MongoDB, on this server or
-        anywhere the server can reach. Every connection opens <strong>read-only</strong> unless you say otherwise.
+        Browse and query PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse, plus Redis, Valkey, Memcached, MongoDB, CouchDB,
+        Elasticsearch, OpenSearch and InfluxDB 2, on this server or anywhere the server can reach. Every connection opens <strong>read-only</strong> unless you say otherwise.
       </p>
       <GuideHeading>Two ways in</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
@@ -34,12 +34,15 @@ export function ConnectionGuide() {
       <Steps>
         <Step title="Pick the engine and where it is">
           A database on this server is usually <code>127.0.0.1</code> (PostgreSQL port 5432, MySQL/MariaDB 3306, Redis/Valkey
-          6379, MongoDB 27017, Memcached 11211), or a socket such as <code>/run/mysqld/mysqld.sock</code>.
+          6379, MongoDB 27017, Memcached 11211, ClickHouse 8123, Elasticsearch/OpenSearch 9200, CouchDB 5984, InfluxDB 8086), or
+          a socket such as <code>/run/mysqld/mysqld.sock</code>.
         </Step>
         <Step title="Or paste a connection string">
           Your app&apos;s <code>DATABASE_URL</code> (or <code>REDIS_URL</code>, <code>MONGODB_URI</code>) works as is. The
           password in it is stored encrypted; the string itself is not kept. A <code>mongodb+srv://</code> string needs the
           standard <code>mongodb://host1,host2/…</code> form instead; Atlas shows it under &quot;standard connection string&quot;.
+          ClickHouse, Elasticsearch, OpenSearch, CouchDB and InfluxDB take their <code>http://</code> or <code>https://</code>{" "}
+          address: pick the engine first, then paste it.
         </Step>
         <Step title="Test, then save">Test tries to log in and shows the server&apos;s version, or why it failed.</Step>
       </Steps>
@@ -102,9 +105,10 @@ export function AccessGuide() {
 }
 
 /** A connection's page: Browse and Query, plus reaching it from a desktop client. */
-export function DatabaseGuide() {
+export function DatabaseGuide({ engine }: { engine?: string }) {
   return (
     <HelpGuide title="Need help? Browsing and querying">
+      {engine === "clickhouse" ? <ClickhouseNotes /> : null}
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
           <strong>Browse</strong>: pick a table on the left to see its rows (500 per page) or its columns, indexes and the
@@ -295,6 +299,152 @@ export function DocumentDatabaseGuide({ port }: { port: number }) {
       <p>
         Run this on your computer and leave it open, then connect MongoDB Compass to{" "}
         <code>mongodb://127.0.0.1:{where}/?directConnection=true</code>:
+      </p>
+      <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** What is different about ClickHouse on the relational screens. */
+function ClickhouseNotes() {
+  return (
+    <>
+      <GuideHeading>ClickHouse</GuideHeading>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          A read-only connection sends <code>readonly=1</code> with every query, so ClickHouse itself refuses{" "}
+          <code>INSERT</code>, <code>ALTER</code> and <code>DROP</code>.
+        </li>
+        <li>
+          A ClickHouse primary key is a sort order, not a unique key, so rows can&apos;t be picked one by one in Browse. Change
+          data from the Query tab; <code>ALTER TABLE … DELETE</code> rewrites whole parts of the table in the background.
+        </li>
+        <li>
+          <em>Explain</em> shows which parts and granules the indexes skip. Cancel sends <code>KILL QUERY</code> for the running
+          query.
+        </li>
+      </ul>
+    </>
+  );
+}
+
+/** A search engine's page (Elasticsearch, OpenSearch): indices, the search box, the query DSL, changes. */
+export function SearchGuide({ engine, port }: { engine: string; port: number }) {
+  const where = port || 9200;
+  const name = engine === "opensearch" ? "OpenSearch" : "Elasticsearch";
+  return (
+    <HelpGuide title="Need help? Indices and searches">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Browse</strong>: pick an index to see its documents, 100 at a time. The coloured dot is its health: green
+          (all copies placed), yellow (a replica has nowhere to go, normal on one server) or red (some data can&apos;t be read).
+        </li>
+        <li>
+          <strong>Search</strong> looks for words in every field: <code>&quot;blue shoes&quot; +red -sale</code> means the
+          phrase, must have red, must not have sale. <em>Mapping</em> shows each field&apos;s type and the index settings. For a
+          search on one field, use the Query tab.
+        </li>
+        <li>
+          <strong>Query</strong> runs a query DSL body with <code>_search</code> on an index or a pattern such as{" "}
+          <code>logs-*</code>; aggregations are shown as JSON. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it.
+        </li>
+      </ul>
+      <GuideHeading>Why read-only</GuideHeading>
+      <p>
+        The panel only sends reads ({"_search"}, <code>_count</code>, <code>_mapping</code>), never a request you type, so
+        nothing on the Query tab can change data. Changes are made from Browse, by admins on a read-write connection.
+      </p>
+      <GuideHeading>Changing documents</GuideHeading>
+      <p>
+        <em>New document</em>, <em>Edit</em> and <em>Delete</em> show the exact request first, ask for your password, and go to
+        the audit log. An edit or delete carries the version you saw: if someone changed the document since, it is refused
+        rather than overwritten. Indices themselves are never created or deleted here.
+      </p>
+      <Warning>
+        Keep {name} bound to <code>127.0.0.1</code> with security on. An open search port is copied and wiped by bots within
+        hours.
+      </Warning>
+      <GuideHeading>Checking it from the server</GuideHeading>
+      <Command text={`curl -u elastic http://127.0.0.1:${where}/_cluster/health?pretty`} />
+      <GuideHeading>Using a desktop client (SSH tunnel)</GuideHeading>
+      <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** A CouchDB connection: the document screens with Mango and _rev. */
+export function CouchGuide({ port }: { port: number }) {
+  const where = port || 5984;
+  return (
+    <HelpGuide title="Need help? CouchDB databases and documents">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Browse</strong>: each CouchDB database is listed on the left. Filter takes a Mango selector such as{" "}
+          <code>{'{ "type": "order" }'}</code>; Sort takes <code>{'{ "_id": -1 }'}</code> (other fields need an index).
+        </li>
+        <li>
+          <strong>Query</strong> runs a Mango query with <code>_find</code>: a <code>selector</code>, the <code>fields</code>{" "}
+          to return and a <code>limit</code>. It only reads.
+        </li>
+      </ul>
+      <GuideHeading>Changing documents</GuideHeading>
+      <p>
+        Admins on a read-write connection get <em>New document</em>, <em>Edit</em> and <em>Delete</em>. Each shows the exact
+        request first, asks for your password, and goes to the audit log. An edit keeps the document&apos;s <code>_rev</code>:
+        if someone saved it since you opened it, CouchDB refuses the save instead of losing their change.
+      </p>
+      <Warning>
+        A deleted document stays as a small tombstone so other copies learn of the delete; there is no undo. Keep CouchDB bound
+        to <code>127.0.0.1</code> with an admin password.
+      </Warning>
+      <GuideHeading>Checking it from the server</GuideHeading>
+      <Command text={`curl -u admin http://127.0.0.1:${where}/_up`} />
+      <GuideHeading>Using Fauxton from your computer (SSH tunnel)</GuideHeading>
+      <p>
+        Run this and leave it open, then go to <code>http://127.0.0.1:{where}/_utils</code>:
+      </p>
+      <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** A time-series page (InfluxDB 2): buckets, measurements, Flux and InfluxQL, writes and deletes. */
+export function TimeSeriesGuide({ port }: { port: number }) {
+  const where = port || 8086;
+  return (
+    <HelpGuide title="Need help? Buckets, measurements and queries">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Browse</strong>: pick a bucket, then a measurement, to see its fields, tags and newest points as a chart and a
+          table. Measurements with no points in the last 30 days don&apos;t show.
+        </li>
+        <li>
+          <strong>Query</strong> runs Flux or InfluxQL. A result with a time column and numbers is also drawn as a chart (two
+          lines at most: filter to the series you want).
+        </li>
+        <li>InfluxQL reads the bucket picked above the editor; it uses the bucket&apos;s DBRP mapping, which InfluxDB 2.4 and later make for every bucket.</li>
+      </ul>
+      <GuideHeading>Why read-only</GuideHeading>
+      <p>
+        Flux that writes (<code>to()</code>, or a package that sends data out) and InfluxQL other than <code>SELECT</code>,{" "}
+        <code>SHOW</code> and <code>EXPLAIN</code> are refused unless the connection is read-write, you are an admin, you tick
+        the box and confirm your password. <code>DROP</code> and <code>DELETE</code> also ask you to type the bucket&apos;s name.
+      </p>
+      <GuideHeading>Writing and deleting points</GuideHeading>
+      <p>
+        <em>Write points</em> takes line protocol, one point per line, for example{" "}
+        <code>cpu,host=web1 usage=12.5 1767225600</code> (timestamp in the unit you pick; leave it out for &quot;now&quot;).{" "}
+        <em>Delete a time range</em> removes every matching point between two times, after you type the bucket&apos;s name.
+      </p>
+      <Warning>
+        Deleted points can&apos;t be brought back, and InfluxDB doesn&apos;t say how many went. Narrow the filter (
+        <code>_measurement=&quot;cpu&quot;</code>) before deleting.
+      </Warning>
+      <GuideHeading>Checking it from the server</GuideHeading>
+      <Command text={`curl -s http://127.0.0.1:${where}/health`} />
+      <GuideHeading>Using the InfluxDB UI from your computer (SSH tunnel)</GuideHeading>
+      <p>
+        Run this and leave it open, then go to <code>http://127.0.0.1:{where}</code>:
       </p>
       <TunnelCommand port={where} />
     </HelpGuide>

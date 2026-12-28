@@ -18,13 +18,17 @@ import { useConnection } from "../databases-hooks";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
 import { ActivityTab } from "./activity-tab";
-import { DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide } from "./databases-guides";
+import { CouchGuide, DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide, SearchGuide, TimeSeriesGuide } from "./databases-guides";
 import { DocumentBrowse } from "./document-browse";
 import { DocumentQuery } from "./document-query";
 import { KeyValueBrowse } from "./key-value-browse";
 import { KeyValueConsole } from "./key-value-console";
 import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
+import { SearchBrowse } from "./search-browse";
+import { SearchQuery } from "./search-query";
+import { TimeSeriesBrowse } from "./time-series-browse";
+import { TimeSeriesQuery } from "./time-series-query";
 import { UsersTab } from "./users-tab";
 
 /** Engines the helper can dump (Redis, Valkey and Memcached have no dump yet). */
@@ -38,7 +42,7 @@ export interface DatabaseSearch {
   view: TableView;
   /** Key-value Browse: the open key, in base64. */
   key?: string;
-  /** Document Browse: the open collection. */
+  /** Document Browse: the open collection; search: the index; time series: the measurement (the bucket is database). */
   collection?: string;
 }
 
@@ -169,6 +173,10 @@ function ModelTab({ connection, search }: { connection: Connection; search: Data
       ) : (
         <DocumentQuery connection={connection} database={search.database} collection={search.collection} />
       );
+    case "search":
+      return browse ? <SearchBrowse connection={connection} search={search} /> : <SearchQuery connection={connection} index={search.collection} />;
+    case "time-series":
+      return browse ? <TimeSeriesBrowse connection={connection} search={search} /> : <TimeSeriesQuery connection={connection} bucket={search.database} />;
     default:
       return browse ? <BrowseTab connection={connection} search={search} /> : <QueryTab connection={connection} database={search.database} />;
   }
@@ -176,6 +184,9 @@ function ModelTab({ connection, search }: { connection: Connection; search: Data
 
 function ModelGuide({ connection }: { connection: Connection }) {
   if (connection.model === "key-value") return <KeyValueGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "document" && connection.engine === "couchdb") return <CouchGuide port={connection.port} />;
   if (connection.model === "document") return <DocumentDatabaseGuide port={connection.port} />;
-  return <DatabaseGuide />;
+  if (connection.model === "search") return <SearchGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "time-series") return <TimeSeriesGuide port={connection.port} />;
+  return <DatabaseGuide engine={connection.engine} />;
 }

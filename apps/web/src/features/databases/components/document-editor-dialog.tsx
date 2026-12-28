@@ -13,12 +13,15 @@ export function DocumentEditorDialog({
   title,
   initial,
   description,
+  label = "Document (Extended JSON)",
   onNext,
   onCancel,
 }: {
   title: string;
   initial: string;
   description: string;
+  /** The editor's name: MongoDB's documents are Extended JSON, others plain JSON. */
+  label?: string;
   onNext: (json: string) => void;
   onCancel: () => void;
 }) {
@@ -46,7 +49,7 @@ export function DocumentEditorDialog({
       }
     >
       <div className="flex flex-col gap-2">
-        <SqlEditor value={text} onChange={setText} onRun={next} names={[]} language="json" label="Document (Extended JSON)" />
+        <SqlEditor value={text} onChange={setText} onRun={next} names={[]} language="json" label={label} />
         {problem ? <p className="text-xs text-danger">{problem}</p> : null}
       </div>
     </Dialog>

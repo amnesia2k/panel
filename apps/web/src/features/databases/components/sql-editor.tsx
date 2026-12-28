@@ -11,8 +11,8 @@ interface SqlEditorProps {
   onRun: () => void;
   /** Table and schema names offered as completions, from the Browse tree. */
   names: readonly string[];
-  /** Monaco's language: SQL, or JSON for a MongoDB filter or pipeline. */
-  language?: "sql" | "json";
+  /** Monaco's language: SQL, JSON for a MongoDB filter or pipeline, plain text for Flux (Monaco has no Flux). */
+  language?: "sql" | "json" | "plaintext";
   /** What the box holds, for screen readers. */
   label?: string;
 }

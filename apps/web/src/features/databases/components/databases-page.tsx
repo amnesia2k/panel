@@ -9,10 +9,10 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Connection, DatabasesOverview, Discovered } from "../databases-contracts";
-import { connectionWhere, discoveredWhere, engineLabel } from "../databases-format";
+import { connectionWhere, discoveredPrefill, discoveredWhere, engineLabel } from "../databases-format";
 import { useDatabases, useDeleteConnection, useOpenSqlite } from "../databases-hooks";
 import { AccessDialog } from "./access-dialog";
-import { ConnectionDialog } from "./connection-dialog";
+import { ConnectionDialog, type ConnectionPrefill } from "./connection-dialog";
 import { DatabasesGuide } from "./databases-guides";
 
 /** Databases: what runs on this server, then the saved connections. */
@@ -25,7 +25,7 @@ export function DatabasesPage() {
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader
         title="Databases"
-        description="Browse tables and run SQL on PostgreSQL, MySQL, MariaDB and SQLite. Read-only unless you choose otherwise."
+        description="Browse and query SQL, key-value, document, search and time-series databases. Read-only unless you choose otherwise."
         help={<DatabasesGuide />}
         actions={
           canManage ? (
@@ -121,6 +121,7 @@ export function AccessBadge({ readOnly }: { readOnly: boolean }) {
 
 function FoundHere({ overview }: { overview: DatabasesOverview }) {
   const [access, setAccess] = useState<Discovered>();
+  const [connecting, setConnecting] = useState<ConnectionPrefill>();
   if (overview.discovered.length === 0 && !overview.discoverError) {
     return (
       <p className="rounded-lg border border-dashed border-border px-5 py-6 text-center text-sm text-muted-foreground">
@@ -142,19 +143,29 @@ function FoundHere({ overview }: { overview: DatabasesOverview }) {
               </span>
               <span className="block truncate font-mono text-xs text-muted-foreground">{discoveredWhere(d)}</span>
             </div>
-            <DiscoveredAction found={d} onAccess={() => setAccess(d)} />
+            <DiscoveredAction found={d} onAccess={() => setAccess(d)} onConnect={setConnecting} />
           </li>
         ))}
       </ul>
       {access ? <AccessDialog found={access} onClose={() => setAccess(undefined)} /> : null}
+      {connecting ? <ConnectionDialog engines={overview.engines} prefill={connecting} onClose={() => setConnecting(undefined)} /> : null}
     </Panel>
   );
 }
 
-function DiscoveredAction({ found, onAccess }: { found: Discovered; onAccess: () => void }) {
+function DiscoveredAction({
+  found,
+  onAccess,
+  onConnect,
+}: {
+  found: Discovered;
+  onAccess: () => void;
+  onConnect: (prefill: ConnectionPrefill) => void;
+}) {
   const open = useOpenSqlite();
   const navigate = useNavigate();
   const existing = found.connectionIds[0];
+  const prefill = discoveredPrefill(found);
 
   if (!found.supported) return <StatusBadge tone="neutral">Coming later</StatusBadge>;
   if (found.source === "file") {
@@ -197,6 +208,11 @@ function DiscoveredAction({ found, onAccess }: { found: Discovered; onAccess: ()
       {found.canCreateAccess ? (
         <Button size="sm" variant={existing ? "ghost" : "outline"} onClick={onAccess}>
           {existing ? "Manage access" : "Let the panel log in"}
+        </Button>
+      ) : null}
+      {!found.canCreateAccess && !existing && prefill ? (
+        <Button size="sm" variant="outline" onClick={() => onConnect(prefill)}>
+          Connect
         </Button>
       ) : null}
     </div>

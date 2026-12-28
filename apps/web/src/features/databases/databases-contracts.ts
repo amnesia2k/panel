@@ -1,11 +1,25 @@
 import { z } from "zod";
 
-/** Engines the API can open (7.1 SQL, 7.2 key-value and document). */
-export const ENGINES = ["postgresql", "mysql", "mariadb", "sqlite", "redis", "valkey", "mongodb", "memcached"] as const;
+/** Engines the API can open (7.1 SQL, 7.2 key-value and document, 7.5 the HTTP engines). */
+export const ENGINES = [
+  "postgresql",
+  "mysql",
+  "mariadb",
+  "sqlite",
+  "redis",
+  "valkey",
+  "mongodb",
+  "memcached",
+  "clickhouse",
+  "elasticsearch",
+  "opensearch",
+  "couchdb",
+  "influxdb",
+] as const;
 export type Engine = (typeof ENGINES)[number];
 
 /** How an engine stores data: the connection page picks its screens by this, never by engine name. */
-export const DATA_MODELS = ["relational", "key-value", "document"] as const;
+export const DATA_MODELS = ["relational", "key-value", "document", "search", "time-series"] as const;
 export type DataModel = (typeof DATA_MODELS)[number];
 
 export const TLS_MODES = ["disable", "require", "verify"] as const;
@@ -17,6 +31,8 @@ const capabilitiesSchema = z.object({
   cancel: z.boolean(),
   explain: z.boolean(),
   listDatabases: z.boolean(),
+  /** The query languages an engine takes when it has more than one way in (CouchDB: mango; InfluxDB: flux, influxql). */
+  languages: z.array(z.string()).optional(),
 });
 
 export const connectionSchema = z.object({
