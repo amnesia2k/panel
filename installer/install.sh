@@ -560,10 +560,12 @@ socket = "/run/panel/helper.sock"
 data_dir = "$API_DATA_DIR"
 
 [auth]
-# Root may log in only in setup mode (a server with no other admin account),
-# to create one. panelctl allow-root on turns it on permanently (recorded in
-# the audit log).
-allow_root = false
+# Root may log in to the panel (behind the claim token, login rate limits and
+# optional two-step login). Settings › Access turns it off once another admin
+# can log in; sudo panelctl allow-root on|off does the same over SSH. Both
+# are recorded in the audit log. This is the panel only: SSH root login is
+# PermitRootLogin, in Server setup › Secure SSH.
+allow_root = true
 admin_groups = ["sudo", "admin", "wheel"]
 
 [access]

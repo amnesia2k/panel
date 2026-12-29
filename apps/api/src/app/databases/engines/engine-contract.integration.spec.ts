@@ -1,0 +1,894 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import * as ts from 'typescript';
+import type { RpcMethodName, RpcMethods } from '@panel/protocol';
+import { HelperRpcError } from '../../../common/helper/helper-rpc.errors';
+import type { HelperRpc } from '../../../common/helper/helper-rpc.interface';
+import { DOCUMENTS_PAGE, KEYS_PAGE, SCAN_COUNT } from '../databases.constants';
+import {
+  toDatabaseError,
+  type DatabaseErrorKind,
+} from '../domain/database-error';
+import { buildRowsQuery, nextCursor } from '../domain/rows-query';
+import type {
+  ConnectionTarget,
+  DatabaseEngine,
+  TableRef,
+} from './database-engine';
+import type { AnyEngine } from './engine-models';
+import type { DocumentEngine } from './document-engine';
+import type { KeyValueEngine } from './key-value-engine';
+import { MemcachedEngine } from './memcached.engine';
+import { MongodbEngine, type MongoPool } from './mongodb.engine';
+import { MariadbEngine } from './mysql.engine';
+import { PostgresqlEngine } from './postgresql.engine';
+import { RedisEngine, ValkeyEngine, type RedisPool } from './redis.engine';
+import { SqliteEngine } from './sqlite.engine';
+
+/**
+ * The shared adapter contract (Phase 7.1, PLAN.md 5.9.8): every adapter,
+ * whatever its data model, passes the same eight checks against a real
+ * engine, seeded with the same fixture (FIXTURE_ITEMS items numbered
+ * 1..N, whatever an "item" is in that model):
+ *
+ *   connect · browse · page · query · read-only refusal · timeout ·
+ *   cancel · error mapping
+ *
+ * An entry in CONTRACT_ENGINES says how each check is done in its model.
+ * An engine is skipped unless its environment variable is set (CI's
+ * database-engines job sets them all); SQLite needs no server, so it
+ * always runs, through the same path as on a server: the real worker
+ * script (src/workers/sqlite-worker.ts) started per statement, behind a
+ * stand-in for the helper's databases.sqliteQuery.
+ *
+ * To add an engine (7.5: ClickHouse, Elasticsearch, CouchDB…), add one
+ * entry to CONTRACT_ENGINES and its service to the CI job.
+ *
+ *   DB_TEST_PG_URL, DB_TEST_MYSQL_URL, DB_TEST_REDIS_URL,
+ *   DB_TEST_VALKEY_URL, DB_TEST_MONGO_URL, DB_TEST_MEMCACHED
+ */
+
+jest.setTimeout(90_000);
+
+const ctx = { ticket: '' };
+
+/** Items in every engine's fixture: more than one page in every model. */
+const FIXTURE_ITEMS = 250;
+/** The relational page size the contract reads with (the page uses 500). */
+const RELATIONAL_PAGE = 100;
+/** A runaway read gets this long before the adapter must stop it… */
+const SLOW_LIMIT_MS = 1_000;
+/** …and must have returned well before the statement would have ended. */
+const SLOW_BOUND_MS = 4_500;
+/** A cancelled operation that would run for 20 s must end within this. */
+const CANCEL_BOUND_MS = 15_000;
+/** Pages walked before the suite calls the paging broken. */
+const MAX_PAGES = 20;
+/** Redis logical database the fixture lives in (others hold other tests'). */
+const REDIS_DB = 5;
+/** A password the suite types, to check it never comes back in an error. */
+const WRONG_PASSWORD = 'contract-wrong-pw-9f3';
+
+interface Page {
+  items: string[];
+  next: string | null;
+  /** The engine can't list items here, and says why (Memcached without metadump). */
+  unsupported?: string;
+}
+
+interface ErrorCase {
+  what: string;
+  /** Changed from the entry's target. */
+  target: Partial<ConnectionTarget>;
+  kind: DatabaseErrorKind;
+}
+
+/** One adapter's way through the contract. */
+interface ContractEntry<E extends AnyEngine = AnyEngine> {
+  name: string;
+  /** null: no engine to test against here, so the entry is skipped. */
+  target: ConnectionTarget | null;
+  create(): E;
+  /** Puts the fixture in place (FIXTURE_ITEMS items, ids 1..N). */
+  seed(engine: E, pool: unknown, target: ConnectionTarget): Promise<void>;
+  /** The namespaces browse lists (tables, collections, logical databases). */
+  browse(engine: E, pool: unknown, target: ConnectionTarget): Promise<string[]>;
+  /** The namespace the fixture is in. */
+  fixture: string;
+  /** The most items one page may hold. */
+  pageCap: number;
+  /** SCAN may return an item twice across pages; nothing else may. */
+  mayRepeat?: boolean;
+  readPage(
+    engine: E,
+    pool: unknown,
+    target: ConnectionTarget,
+    cursor: string,
+  ): Promise<Page>;
+  /** A read whose answer is known from the fixture. */
+  query(engine: E, pool: unknown, target: ConnectionTarget): Promise<unknown>;
+  expected: unknown;
+  /** A change asked for on a read-only path: the engine must refuse it. */
+  writeReadOnly(
+    engine: E,
+    pool: unknown,
+    target: ConnectionTarget,
+  ): Promise<unknown>;
+  /** Something slower than SLOW_LIMIT_MS, run under it; a string says why there is none. */
+  slow:
+    | ((
+        engine: E,
+        pool: unknown,
+        target: ConnectionTarget,
+        timeoutMs: number,
+      ) => Promise<unknown>)
+    | string;
+  /**
+   * Starts a 20 s operation on its own pool and stops it from `pool` the
+   * way the page does (cancel(), or endQuery from the Activity tab);
+   * resolves once it is stopped. A string says why the engine has none.
+   */
+  cancel:
+    | ((
+        engine: E,
+        pool: unknown,
+        target: ConnectionTarget,
+        openPool: () => Promise<unknown>,
+      ) => Promise<void>)
+    | string;
+  errors: ErrorCase[];
+}
+
+function entry<E extends AnyEngine>(e: ContractEntry<E>): ContractEntry {
+  return e as unknown as ContractEntry;
+}
+
+function targetFrom(
+  url: string | undefined,
+  engine: ConnectionTarget['engine'],
+): ConnectionTarget | null {
+  if (!url) return null;
+  const parsed = new URL(url.includes('://') ? url : `tcp://${url}`);
+  return {
+    engine,
+    host: parsed.hostname,
+    port: Number(parsed.port),
+    socket: '',
+    database: parsed.pathname.slice(1),
+    username: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    tlsMode: 'disable',
+    caCert: '',
+    sqlitePath: '',
+    authSource: parsed.searchParams.get('authSource') ?? '',
+  };
+}
+
+const ids = () =>
+  Array.from({ length: FIXTURE_ITEMS }, (_, i) => String(i + 1));
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Polls until `find` says yes (an operation showed up in Activity). */
+async function waitFor<T>(find: () => Promise<T | undefined>): Promise<T> {
+  for (let i = 0; i < 40; i += 1) {
+    const found = await find();
+    if (found !== undefined) return found;
+    await sleep(250);
+  }
+  throw new Error('The operation never showed up in the activity list.');
+}
+
+// ─── Relational (PostgreSQL, MariaDB, SQLite) ───────────────
+
+function sql(
+  engine: DatabaseEngine,
+  pool: unknown,
+  database: string,
+  statement: string,
+  readOnly = true,
+  timeoutMs = 10_000,
+) {
+  return engine.query(pool, ctx, {
+    database,
+    sql: statement,
+    readOnly,
+    timeoutMs,
+    maxRows: 10,
+    adHoc: true,
+  });
+}
+
+function relationalRef(
+  target: ConnectionTarget,
+  schema: (t: ConnectionTarget) => string,
+): TableRef {
+  return {
+    database: target.database,
+    schema: schema(target),
+    table: 'contract_items',
+  };
+}
+
+/** Pages exactly as the Browse tab does (domain/rows-query.ts). */
+async function relationalPage(
+  engine: DatabaseEngine,
+  pool: unknown,
+  ref: TableRef,
+  cursor: string,
+): Promise<Page> {
+  const info = await engine.table(pool, ctx, ref);
+  const built = buildRowsQuery(engine.dialect, info, {
+    dir: 'asc',
+    filters: [],
+    cursor: cursor || undefined,
+    limit: RELATIONAL_PAGE,
+  });
+  const result = await engine.query(pool, ctx, {
+    database: ref.database,
+    sql: built.sql,
+    params: built.params,
+    readOnly: true,
+    timeoutMs: 10_000,
+    maxRows: RELATIONAL_PAGE,
+    adHoc: false,
+  });
+  const id = info.columns.findIndex((c) => c.name === 'id');
+  return {
+    items: result.rows.map((row) => String(row[id])),
+    next: nextCursor(
+      built.paging,
+      result.rows.at(-1),
+      RELATIONAL_PAGE,
+      result.hasMore,
+    ),
+  };
+}
+
+function relational(
+  name: string,
+  target: ConnectionTarget | null,
+  create: () => DatabaseEngine,
+  dialect: {
+    schema: (t: ConnectionTarget) => string;
+    seed: string[];
+    sleep: (seconds: number) => string;
+  },
+  overrides: Partial<ContractEntry<DatabaseEngine>> = {},
+): ContractEntry {
+  return entry<DatabaseEngine>({
+    name,
+    target,
+    create,
+    async seed(engine, pool, t) {
+      for (const statement of dialect.seed)
+        await sql(engine, pool, t.database, statement, false);
+    },
+    async browse(engine, pool, t) {
+      const tree = await engine.tree(pool, ctx, t.database);
+      return tree.schemas.flatMap((s) => s.tables.map((table) => table.name));
+    },
+    fixture: 'contract_items',
+    pageCap: RELATIONAL_PAGE,
+    readPage: (engine, pool, t, cursor) =>
+      relationalPage(engine, pool, relationalRef(t, dialect.schema), cursor),
+    async query(engine, pool, t) {
+      const r = await sql(
+        engine,
+        pool,
+        t.database,
+        'SELECT COUNT(*) FROM contract_items',
+      );
+      return Number(r.rows[0]?.[0]);
+    },
+    expected: FIXTURE_ITEMS,
+    writeReadOnly: (engine, pool, t) =>
+      sql(engine, pool, t.database, 'DELETE FROM contract_items'),
+    slow: (engine, pool, t, timeoutMs) =>
+      sql(engine, pool, t.database, dialect.sleep(5), true, timeoutMs),
+    async cancel(engine, pool, t) {
+      const queryId = `contract-${name}`;
+      const running = engine
+        .query(pool, ctx, {
+          database: t.database,
+          sql: dialect.sleep(20),
+          readOnly: true,
+          timeoutMs: 30_000,
+          maxRows: 1,
+          adHoc: true,
+          queryId,
+        })
+        // MySQL's SLEEP answers 1 when killed; PostgreSQL fails the query.
+        .catch(() => undefined);
+      await waitFor(async () =>
+        (await engine.cancel(pool, queryId)) ? true : undefined,
+      );
+      await running;
+    },
+    errors: [
+      {
+        what: 'a wrong password',
+        target: { password: WRONG_PASSWORD },
+        kind: 'wrong_password',
+      },
+      {
+        what: 'a port nothing listens on',
+        target: { host: '127.0.0.1', port: 1 },
+        kind: 'unreachable',
+      },
+    ],
+    ...overrides,
+  });
+}
+
+// ─── SQLite through the helper's path ───────────────
+
+/**
+ * What the helper's databases.sqliteQuery does (apps/helper
+ * internal/ops/databases/sqlite.go), minus switching to the file's owner:
+ * one worker process per statement, the request on stdin, the answer on
+ * stdout, stopped at the time limit.
+ */
+class SqliteWorkerHelper implements HelperRpc {
+  constructor(private readonly worker: string) {}
+
+  call<M extends RpcMethodName>(
+    method: M,
+    params: RpcMethods[M]['params'],
+  ): Promise<RpcMethods[M]['result']> {
+    if (method !== 'databases.sqliteQuery')
+      return Promise.reject(new HelperRpcError('unknown_method', method));
+    const p = params as RpcMethods['databases.sqliteQuery']['params'];
+    return new Promise((resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        ['--disable-warning=ExperimentalWarning', this.worker],
+        { stdio: ['pipe', 'pipe', 'ignore'] },
+      );
+      let out = '';
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill('SIGKILL');
+      }, p.timeoutMs);
+      child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+      child.on('close', () => {
+        clearTimeout(timer);
+        if (timedOut) {
+          reject(new HelperRpcError('timeout', 'The query was stopped.'));
+          return;
+        }
+        try {
+          const answer = JSON.parse(out) as
+            | ({ ok: true } & RpcMethods['databases.sqliteQuery']['result'])
+            | { ok: false; error: string };
+          if (!answer.ok)
+            reject(
+              new HelperRpcError('bad_request', `SQLite: ${answer.error}`),
+            );
+          else resolve(answer);
+        } catch {
+          reject(new HelperRpcError('internal', 'The answer was cut off.'));
+        }
+      });
+      child.stdin.end(
+        JSON.stringify({
+          path: p.path,
+          sql: p.sql,
+          params: p.params ?? [],
+          readOnly: p.readOnly,
+          maxRows: p.maxRows,
+          busyTimeoutMs: Math.min(p.timeoutMs, 5_000),
+        }),
+      );
+    });
+  }
+
+  close(): void {}
+}
+
+/** The worker is TypeScript; the release ships it compiled, so compile it the same way. */
+function compiledWorker(dir: string): string {
+  const source = readFileSync(
+    join(__dirname, '..', '..', '..', 'workers', 'sqlite-worker.ts'),
+    'utf8',
+  );
+  const js = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const file = join(dir, 'sqlite-worker.js');
+  writeFileSync(file, js);
+  return file;
+}
+
+const sqliteDir = mkdtempSync(join(tmpdir(), 'panel-contract-'));
+afterAll(() => rmSync(sqliteDir, { recursive: true, force: true }));
+
+const sqliteTarget: ConnectionTarget = {
+  engine: 'sqlite',
+  host: '',
+  port: 0,
+  socket: '',
+  database: '',
+  username: '',
+  password: '',
+  tlsMode: 'disable',
+  caCert: '',
+  sqlitePath: join(sqliteDir, 'app.db'),
+  authSource: '',
+};
+
+const sqliteEntry = relational(
+  'SQLite',
+  sqliteTarget,
+  () => new SqliteEngine(new SqliteWorkerHelper(compiledWorker(sqliteDir))),
+  { schema: () => 'main', seed: [], sleep: () => '' },
+  {
+    // The app made the file; the panel only reads it through the worker.
+    seed: () => {
+      const db = new DatabaseSync(sqliteTarget.sqlitePath);
+      db.exec(
+        'CREATE TABLE contract_items (id INTEGER PRIMARY KEY, label TEXT NOT NULL)',
+      );
+      const insert = db.prepare(
+        'INSERT INTO contract_items (id, label) VALUES (?, ?)',
+      );
+      for (const id of ids()) insert.run(Number(id), `item ${id}`);
+      db.close();
+      return Promise.resolve();
+    },
+    // A query that never ends on its own: the worker is stopped at the limit.
+    slow: (engine, pool, t, timeoutMs) =>
+      sql(
+        engine,
+        pool,
+        t.database,
+        'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT COUNT(*) FROM c',
+        true,
+        timeoutMs,
+      ),
+    cancel:
+      'Each SQLite statement is its own short-lived worker, stopped by its time limit; there is no session to cancel from another.',
+    errors: [
+      {
+        what: "a file that isn't a SQLite database",
+        target: { sqlitePath: join(sqliteDir, 'not-sqlite.db') },
+        kind: 'query_failed',
+      },
+    ],
+  },
+);
+writeFileSync(join(sqliteDir, 'not-sqlite.db'), 'just some text, not SQLite');
+
+// ─── Key-value (Redis, Valkey, Memcached) ───────────────
+
+function kvCommand(
+  engine: KeyValueEngine,
+  pool: unknown,
+  args: string[],
+  readOnly = false,
+  timeoutMs = 5_000,
+) {
+  return engine.command(pool, ctx, {
+    database: REDIS_DB,
+    args,
+    readOnly,
+    timeoutMs,
+  });
+}
+
+async function kvPage(
+  engine: KeyValueEngine,
+  pool: unknown,
+  cursor: string,
+): Promise<Page> {
+  const page = await engine.scan(pool, ctx, {
+    database: REDIS_DB,
+    pattern: 'contract:item:*',
+    type: '',
+    cursor,
+  });
+  return {
+    items: page.keys.map((k) => k.name.replace('contract:item:', '')),
+    next: page.cursor === '' ? null : page.cursor,
+    ...(page.unsupported && page.keys.length === 0
+      ? { unsupported: page.unsupported }
+      : {}),
+  };
+}
+
+function redisLike(
+  name: string,
+  target: ConnectionTarget | null,
+  create: () => RedisEngine,
+): ContractEntry {
+  return entry<KeyValueEngine>({
+    name,
+    target: target && { ...target, database: String(REDIS_DB) },
+    create,
+    async seed(engine, pool) {
+      for (const id of ids())
+        await kvCommand(engine, pool, [
+          'SET',
+          `contract:item:${id}`,
+          `value-${id}`,
+        ]);
+    },
+    async browse(engine, pool) {
+      const dbs = await engine.databases(pool, ctx);
+      return dbs.filter((d) => (d.keys ?? 0) > 0).map((d) => `db${d.index}`);
+    },
+    fixture: `db${REDIS_DB}`,
+    // SCAN stops past KEYS_PAGE, and one SCAN call returns about SCAN_COUNT.
+    pageCap: KEYS_PAGE + SCAN_COUNT,
+    mayRepeat: true,
+    readPage: (engine, pool, _t, cursor) => kvPage(engine, pool, cursor),
+    query: (engine, pool) =>
+      kvCommand(engine, pool, ['GET', 'contract:item:7'], true),
+    expected: 'value-7',
+    writeReadOnly: (engine, pool) =>
+      kvCommand(engine, pool, ['SET', 'contract:item:7', 'changed'], true),
+    // The console refuses blocking commands, so the slow read is a script
+    // that keeps Redis busy for 2 s; the adapter's own limit must answer
+    // first. (Redis answers nothing else meanwhile: keep it short.)
+    slow: (engine, pool, _t, timeoutMs) =>
+      kvCommand(
+        engine,
+        pool,
+        [
+          'EVAL',
+          "local s = tonumber(redis.call('TIME')[1]) while tonumber(redis.call('TIME')[1]) - s < 2 do end return 1",
+          '0',
+        ],
+        false,
+        timeoutMs,
+      ),
+    // Redis runs one command at a time, so what the Activity tab stops is
+    // another client: it is closed, and leaves the list.
+    async cancel(engine, pool, _t, openPool) {
+      const other = (await openPool()) as RedisPool;
+      await kvCommand(engine, other, ['CLIENT', 'SETNAME', 'contract-victim']);
+      const id = await waitFor(async () => {
+        const activity = await engine.activity?.(pool, ctx);
+        return activity?.running.find((c) =>
+          c.client.includes('contract-victim'),
+        )?.id;
+      });
+      await expect(engine.endQuery?.(pool, ctx, id, 'terminate')).resolves.toBe(
+        true,
+      );
+      const after = await engine.activity?.(pool, ctx);
+      expect(after?.running.map((c) => c.id)).not.toContain(id);
+      // ioredis would reconnect: drop it for good.
+      other.client?.disconnect();
+    },
+    errors: [
+      {
+        what: 'a login Redis refuses',
+        target: { username: 'contract_nobody', password: WRONG_PASSWORD },
+        kind: 'wrong_password',
+      },
+      {
+        what: 'a port nothing listens on',
+        target: { host: '127.0.0.1', port: 1 },
+        kind: 'unreachable',
+      },
+    ],
+  });
+}
+
+const memcachedEntry = entry<KeyValueEngine>({
+  name: 'Memcached',
+  target: targetFrom(process.env.DB_TEST_MEMCACHED, 'memcached'),
+  create: () => new MemcachedEngine(),
+  async seed(engine, pool) {
+    for (const id of ids())
+      await kvCommand(engine, pool, [
+        'set',
+        `contract:item:${id}`,
+        `value-${id}`,
+        '600',
+      ]);
+  },
+  async browse(engine, pool) {
+    const dbs = await engine.databases(pool, ctx);
+    return dbs.filter((d) => (d.keys ?? 0) > 0).map((d) => `db${d.index}`);
+  },
+  fixture: 'db0',
+  pageCap: KEYS_PAGE,
+  readPage: (engine, pool, _t, cursor) => kvPage(engine, pool, cursor),
+  async query(engine, pool) {
+    return kvCommand(engine, pool, ['get', 'contract:item:7'], true);
+  },
+  expected: [['contract:item:7', 'value-7']],
+  writeReadOnly: (engine, pool) =>
+    kvCommand(engine, pool, ['set', 'contract:item:7', 'changed', '0'], true),
+  slow: 'Memcached answers every command at once: there is no long-running read to stop.',
+  cancel: 'Memcached runs nothing long enough to cancel.',
+  errors: [
+    {
+      what: 'a port nothing listens on',
+      target: { host: '127.0.0.1', port: 1 },
+      kind: 'unreachable',
+    },
+  ],
+});
+
+// ─── Document (MongoDB) ───────────────
+
+const MONGO_COLLECTION = { collection: 'contract_items' };
+
+/** Every document sleeps this long in $where: 250 of them take far longer than any limit here. */
+const SLOW_WHERE = '{"filter": {"$where": "sleep(100) || true"}}';
+
+const mongoEntry = entry<DocumentEngine>({
+  name: 'MongoDB',
+  target: targetFrom(process.env.DB_TEST_MONGO_URL, 'mongodb'),
+  create: () => new MongodbEngine(),
+  async seed(_engine, pool, t) {
+    const items = (pool as MongoPool).client
+      .db(t.database)
+      .collection('contract_items');
+    await items.deleteMany({});
+    await items.insertMany(
+      ids().map((id) => ({ n: Number(id), label: `item ${id}` })),
+    );
+  },
+  async browse(engine, pool, t) {
+    const tree = await engine.tree(pool, ctx, t.database);
+    return tree.collections.map((c) => c.name);
+  },
+  fixture: 'contract_items',
+  pageCap: DOCUMENTS_PAGE,
+  async readPage(engine, pool, t, cursor) {
+    const page = await engine.find(pool, ctx, {
+      ref: { database: t.database, ...MONGO_COLLECTION },
+      filter: '',
+      sort: '',
+      projection: '',
+      cursor,
+      limit: DOCUMENTS_PAGE,
+      timeoutMs: 10_000,
+    });
+    return {
+      items: page.documents.map((d) =>
+        String((JSON.parse(d.json) as { n: number }).n),
+      ),
+      next: page.nextCursor,
+    };
+  },
+  async query(engine, pool, t) {
+    const result = await engine.query(pool, ctx, {
+      ref: { database: t.database, ...MONGO_COLLECTION },
+      operation: 'count',
+      body: '{}',
+      readOnly: true,
+      timeoutMs: 10_000,
+      maxDocuments: 10,
+    });
+    return result.count;
+  },
+  expected: FIXTURE_ITEMS,
+  writeReadOnly: (engine, pool, t) =>
+    engine.query(pool, ctx, {
+      ref: { database: t.database, ...MONGO_COLLECTION },
+      operation: 'aggregate',
+      body: '[{"$out": "contract_copy"}]',
+      readOnly: true,
+      timeoutMs: 10_000,
+      maxDocuments: 10,
+    }),
+  slow: (engine, pool, t, timeoutMs) =>
+    engine.query(pool, ctx, {
+      ref: { database: t.database, ...MONGO_COLLECTION },
+      operation: 'find',
+      body: SLOW_WHERE,
+      readOnly: true,
+      timeoutMs,
+      maxDocuments: 10,
+    }),
+  async cancel(engine, pool, t, openPool) {
+    const other = (await openPool()) as MongoPool;
+    const running = engine
+      .query(other, ctx, {
+        ref: { database: t.database, ...MONGO_COLLECTION },
+        operation: 'find',
+        body: SLOW_WHERE,
+        readOnly: true,
+        timeoutMs: 30_000,
+        maxDocuments: 10,
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    const id = await waitFor(async () => {
+      const activity = await engine.activity?.(pool, ctx);
+      return activity?.running.find((op) => op.query.includes('$where'))?.id;
+    });
+    await expect(
+      engine.endQuery?.(pool as MongoPool, ctx, id, 'cancel'),
+    ).resolves.toBe(true);
+    expect(toDatabaseError(await running, []).kind).toBe('cancelled');
+    await engine.close(other);
+  },
+  errors: [
+    {
+      what: 'a wrong password',
+      target: { password: WRONG_PASSWORD },
+      kind: 'wrong_password',
+    },
+    {
+      what: 'a port nothing listens on',
+      target: { host: '127.0.0.1', port: 1 },
+      kind: 'unreachable',
+    },
+  ],
+});
+
+// ─── The engines ───────────────
+
+/** Every adapter's way through the contract. Add an engine here. */
+const CONTRACT_ENGINES: ContractEntry[] = [
+  relational(
+    'PostgreSQL',
+    targetFrom(process.env.DB_TEST_PG_URL, 'postgresql'),
+    () => new PostgresqlEngine(),
+    {
+      schema: () => 'public',
+      seed: [
+        'DROP TABLE IF EXISTS contract_items',
+        'CREATE TABLE contract_items (id int PRIMARY KEY, label text NOT NULL)',
+        `INSERT INTO contract_items SELECT g, 'item ' || g FROM generate_series(1, ${FIXTURE_ITEMS}) g`,
+      ],
+      sleep: (s) => `SELECT pg_sleep(${s})`,
+    },
+  ),
+  relational(
+    'MariaDB',
+    targetFrom(process.env.DB_TEST_MYSQL_URL, 'mariadb'),
+    () => new MariadbEngine(),
+    {
+      schema: (t) => t.database,
+      seed: [
+        'DROP TABLE IF EXISTS contract_items',
+        'CREATE TABLE contract_items (id int PRIMARY KEY, label varchar(50) NOT NULL)',
+        `INSERT INTO contract_items SELECT seq, CONCAT('item ', seq) FROM seq_1_to_${FIXTURE_ITEMS}`,
+      ],
+      sleep: (s) => `SELECT SLEEP(${s})`,
+    },
+  ),
+  sqliteEntry,
+  redisLike(
+    'Redis',
+    targetFrom(process.env.DB_TEST_REDIS_URL, 'redis'),
+    () => new RedisEngine(),
+  ),
+  redisLike(
+    'Valkey',
+    targetFrom(process.env.DB_TEST_VALKEY_URL, 'valkey'),
+    () => new ValkeyEngine(),
+  ),
+  mongoEntry,
+  memcachedEntry,
+];
+
+for (const c of CONTRACT_ENGINES) {
+  const target = c.target;
+  (target ? describe : describe.skip)(`${c.name}: adapter contract`, () => {
+    const engine = c.create();
+    const t = target as ConnectionTarget;
+    const opened: unknown[] = [];
+    const openPool = async (over: Partial<ConnectionTarget> = {}) => {
+      const pool = await engine.open({ ...t, ...over });
+      opened.push(pool);
+      return pool;
+    };
+    let pool: unknown;
+
+    beforeAll(async () => {
+      pool = await openPool();
+      await c.seed(engine, pool, t);
+    });
+    afterAll(async () => {
+      for (const p of opened) await engine.close(p).catch(() => undefined);
+    });
+
+    it('connects and reports a version', async () => {
+      await expect(engine.version(pool, ctx)).resolves.toMatch(/\d/);
+    });
+
+    it('browses to the fixture', async () => {
+      expect(await c.browse(engine, pool, t)).toContain(c.fixture);
+    });
+
+    it('pages through every item, a capped page at a time', async () => {
+      const seen: string[] = [];
+      let cursor = '';
+      for (let i = 0; i < MAX_PAGES; i += 1) {
+        const page = await c.readPage(engine, pool, t, cursor);
+        if (page.unsupported) {
+          // An engine that can't list may say why instead: never a silent empty page.
+          expect(page.unsupported.length).toBeGreaterThan(0);
+          return;
+        }
+        expect(page.items.length).toBeLessThanOrEqual(c.pageCap);
+        seen.push(...page.items);
+        if (page.next === null) break;
+        cursor = page.next;
+      }
+      const unique = new Set(seen);
+      if (!c.mayRepeat) expect(seen).toHaveLength(unique.size);
+      expect([...unique].sort()).toEqual(ids().sort());
+    });
+
+    it('answers a read with what the fixture holds', async () => {
+      await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
+    });
+
+    it('refuses a change on a read-only path, and changes nothing', async () => {
+      const error = await c.writeReadOnly(engine, pool, t).then(
+        () => new Error('the change was allowed'),
+        (e: unknown) => e,
+      );
+      expect(toDatabaseError(error, []).kind).toBe('read_only');
+      await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
+    });
+
+    const slow = c.slow;
+    (typeof slow === 'function' ? it : it.skip)(
+      typeof slow === 'function'
+        ? 'stops a runaway read at its time limit'
+        : `has no runaway read to stop: ${slow}`,
+      async () => {
+        if (typeof slow !== 'function') return;
+        const own = await openPool();
+        const started = Date.now();
+        const outcome = await slow(engine, own, t, SLOW_LIMIT_MS).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(Date.now() - started).toBeLessThan(SLOW_BOUND_MS);
+        // MySQL's SLEEP answers 1 when it's interrupted instead of failing.
+        if (outcome !== null)
+          expect(['timeout', 'cancelled']).toContain(
+            toDatabaseError(outcome, []).kind,
+          );
+      },
+    );
+
+    const cancel = c.cancel;
+    (typeof cancel === 'function' ? it : it.skip)(
+      typeof cancel === 'function'
+        ? 'cancels a running operation from another session'
+        : `has nothing to cancel: ${cancel}`,
+      async () => {
+        if (typeof cancel !== 'function') return;
+        const started = Date.now();
+        await cancel(engine, pool, t, () => openPool());
+        expect(Date.now() - started).toBeLessThan(CANCEL_BOUND_MS);
+      },
+    );
+
+    it.each(c.errors.map((e) => [e.what, e] as const))(
+      'maps %s to a plain code, without the password',
+      async (_what, e) => {
+        const error = await openPool(e.target)
+          .then((p) => engine.version(p, ctx))
+          .then(
+            () => new Error('it connected'),
+            (err: unknown) => err,
+          );
+        const mapped = toDatabaseError(error, [WRONG_PASSWORD]);
+        expect(mapped.kind).toBe(e.kind);
+        expect(mapped.message).not.toContain(WRONG_PASSWORD);
+      },
+    );
+  });
+}

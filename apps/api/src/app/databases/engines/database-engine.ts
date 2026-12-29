@@ -199,8 +199,31 @@ export interface SqlDialect {
   page?(limit: number, offset: number, ordered: boolean): string;
 }
 
+/**
+ * Health and administration (Phase 7.4, engines/health.ts), on every
+ * model. Optional: a tab only shows when its engine fills it.
+ */
+export interface HealthMethods<Pool = unknown> {
+  /**
+   * How endQuery can stop someone else's work. Redis can only close a
+   * client (terminate); MongoDB can only kill an operation (cancel).
+   * Unset means both.
+   */
+  readonly endModes?: readonly EndQueryMode[];
+  overview?(pool: Pool, ctx: CallContext): Promise<EngineOverview>;
+  activity?(pool: Pool, ctx: CallContext): Promise<EngineActivity>;
+  /** Ends another session's query (or the session); false when it was gone. */
+  endQuery?(
+    pool: Pool,
+    ctx: CallContext,
+    id: string,
+    mode: EndQueryMode,
+  ): Promise<boolean>;
+  users?(pool: Pool, ctx: CallContext): Promise<EngineUsers>;
+}
+
 /** What every adapter has, whatever its model. */
-export interface EngineBase<Pool = unknown> {
+export interface EngineBase<Pool = unknown> extends HealthMethods<Pool> {
   readonly id: SupportedEngine;
   readonly label: string;
   readonly model: DataModel;
@@ -243,19 +266,6 @@ export interface DatabaseEngine<Pool = unknown> extends EngineBase<Pool> {
     info: TableInfo,
     request: EngineRowsRequest,
   ): Promise<QueryResult & { nextCursor: string | null }>;
-
-  // Health and administration (Phase 7.4, engines/health.ts). Optional:
-  // a tab only shows when its engine fills it.
-  overview?(pool: Pool, ctx: CallContext): Promise<EngineOverview>;
-  activity?(pool: Pool, ctx: CallContext): Promise<EngineActivity>;
-  /** Ends another session's query (or the session); false when it was gone. */
-  endQuery?(
-    pool: Pool,
-    ctx: CallContext,
-    id: string,
-    mode: EndQueryMode,
-  ): Promise<boolean>;
-  users?(pool: Pool, ctx: CallContext): Promise<EngineUsers>;
 }
 
 /** DI token for the list of adapters (every model). */

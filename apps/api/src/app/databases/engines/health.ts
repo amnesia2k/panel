@@ -1,17 +1,16 @@
 /**
  * Health and administration (Phase 7.4, PLAN.md 5.9.7): what an engine
  * reports about itself, as opposed to the data inside it. Every method on
- * the adapter is optional, so an engine without users (Memcached) or
- * without running queries to list (SQLite) simply doesn't offer that tab.
+ * the adapter is optional (database-engine.ts HealthMethods), so an engine
+ * without users (Memcached) or without running queries to list (SQLite)
+ * simply doesn't offer that tab.
  *
- * Shapes are engine-neutral: a Redis or MongoDB adapter (7.2) fills the
- * same ones. Redis: version, uptime_in_seconds, used_memory per keyspace
- * as "databases", connected_clients vs maxclients, the keyspace hit rate
- * and evicted_keys as health, role from INFO replication, CLIENT LIST as
- * activity (CLIENT KILL to end), SLOWLOG GET as slow queries, ACL LIST as
- * users. MongoDB: serverStatus (uptime, connections, opcounters),
- * listDatabases sizeOnDisk, replSetGetStatus, currentOp / killOp, the
- * profiler's system.profile when on, usersInfo.
+ * Shapes are engine-neutral and every data model fills the same ones:
+ * relational (postgresql.health.ts, mysql.health.ts, sqlite.health.ts),
+ * Redis and Valkey (redis.health.ts: INFO, CLIENT LIST, SLOWLOG GET,
+ * CLIENT KILL ID), MongoDB (mongodb.health.ts: serverStatus,
+ * listDatabases, hello / replSetGetStatus, currentOp, killOp, the
+ * profiler's system.profile) and Memcached (memcached.health.ts: stats).
  */
 
 export type HealthUnit = 'percent' | 'count' | 'bytes' | 'seconds' | 'text';
@@ -30,8 +29,10 @@ export interface HealthFigure {
 
 export interface DatabaseSize {
   name: string;
-  /** null when the login may not read it. */
+  /** null when the login may not read it (or the engine doesn't say, like Redis). */
   bytes: number | null;
+  /** Keys or documents in it, for engines that count those instead of bytes. */
+  items?: number | null;
 }
 
 export type ReplicationRole = 'primary' | 'replica' | 'standalone' | 'unknown';
@@ -59,6 +60,25 @@ export interface EngineOverview {
   replication: ReplicationInfo;
   /** Things the login couldn't read, and what to grant to see them. */
   notes: string[];
+}
+
+/**
+ * A newer package of the engine than the one installed, for engines a
+ * panel recipe installed on this server (the helper's databases.updates,
+ * from apt's own candidate). Filled by the service, not the adapter.
+ */
+export interface EngineUpdate {
+  package: string;
+  installed: string;
+  candidate: string;
+  /** The candidate stays on the installed major version (a minor or patch update). */
+  sameMajor: boolean;
+}
+
+/** The Overview tab: the engine's own figures plus the update check. */
+export interface OverviewResponse extends EngineOverview {
+  /** null when nothing newer is packaged, or the panel didn't install it. */
+  update: EngineUpdate | null;
 }
 
 export interface RunningQuery {

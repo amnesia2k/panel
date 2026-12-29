@@ -5,6 +5,8 @@ import {
   allowlistSchema,
   auditPageSchema,
   passwordResultSchema,
+  rootLoginChangeSchema,
+  rootLoginSchema,
   sessionItemSchema,
   totpConfirmSchema,
   totpDisabledSchema,
@@ -14,6 +16,8 @@ import {
   type AuditFilter,
   type AuditPage,
   type PasswordResult,
+  type RootLogin,
+  type RootLoginChange,
   type SessionItem,
   type TotpStart,
   type TotpStatus,
@@ -66,6 +70,14 @@ export function getAllowlist(signal?: AbortSignal): Promise<Allowlist> {
 
 export function saveAllowlist(entries: string[]): Promise<Allowlist> {
   return requestData(api.put<unknown>("/access/allowlist", { entries }), allowlistSchema);
+}
+
+export function getRootLogin(signal?: AbortSignal): Promise<RootLogin> {
+  return requestData(api.get<unknown>("/access/root-login", { signal }), rootLoginSchema);
+}
+
+export function saveRootLogin(allow: boolean): Promise<RootLoginChange> {
+  return requestData(api.put<unknown>("/access/root-login", { allow }), rootLoginChangeSchema);
 }
 
 export function getAuditPage(filter: AuditFilter, signal?: AbortSignal): Promise<AuditPage> {

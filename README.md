@@ -37,7 +37,7 @@ The installer ends by printing everything you need. To see the URL again: `sudo 
 - **URL:** `https://<server-ip>:8443/p-xxxxxx/`. The random path keeps port scanners off the login page.
 - **Certificate:** self-signed, so the browser warns. Compare the SHA-256 fingerprint the installer printed with the one the browser shows.
 - **First login:** paste the claim token the installer printed. Lost it? `sudo panelctl reset-token`.
-- **Who can log in:** a server account with a password (PAM, not SSH keys; set one with `sudo passwd <user>` if you only use keys). Members of `sudo` get the admin role. Root may log in only to claim a fresh install; `sudo panelctl allow-root on` changes that. Why: [SECURITY.md › Root login](SECURITY.md#root-login).
+- **Who can log in:** a server account with a password (PAM, not SSH keys; set one with `sudo passwd <user>` if you only use keys). Members of `sudo` get the admin role. Root may log in too (it claims a fresh install with the claim token); Settings › Access, or `sudo panelctl allow-root off`, turns that off once another admin can log in. Why: [SECURITY.md › Root login](SECURITY.md#root-login).
 - **Firewall:** the installer opens the port only when UFW is active. A cloud provider's firewall (Hetzner, DigitalOcean, AWS…) you open yourself, or skip it with an SSH tunnel, which exposes nothing:
 
   ```bash

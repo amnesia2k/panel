@@ -12,13 +12,22 @@ key = "/etc/panel/tls/key.pem"
 `;
 
 describe('validatePanelConfig', () => {
-  it('fills in safe defaults: port 8443, root denied, the usual admin groups', () => {
+  it('fills in the defaults: port 8443, root allowed, the usual admin groups', () => {
     const config = validatePanelConfig(MINIMAL, {});
 
     expect(config.server.port).toBe(8443);
-    expect(config.auth.allow_root).toBe(false);
+    expect(config.auth.allow_root).toBe(true);
     expect(config.auth.admin_groups).toEqual(['sudo', 'admin', 'wheel']);
     expect(config.helper.socket).toBe('/run/panel/helper.sock');
+  });
+
+  it('keeps allow_root = false where an older installer wrote it', () => {
+    const config = validatePanelConfig(
+      `${MINIMAL}\n[auth]\nallow_root = false\n`,
+      {},
+    );
+
+    expect(config.auth.allow_root).toBe(false);
   });
 
   it('refuses to run without a TLS certificate', () => {

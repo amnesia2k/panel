@@ -154,6 +154,17 @@ for (const c of redisCases) {
       });
     });
 
+    it('reports its health and lists clients and the slow log', async () => {
+      const overview = await engine.overview(pool);
+      expect(overview.version).toMatch(/^(Redis|Valkey) \d/);
+      expect(overview.connections?.used).toBeGreaterThan(0);
+      expect(overview.databases.map((d) => d.name)).toContain('db3');
+      expect(overview.health.map((f) => f.label)).toContain('Evicted keys');
+      const activity = await engine.activity(pool);
+      expect(activity.slow.available).toBe(true);
+      expect(Array.isArray(activity.running)).toBe(true);
+    });
+
     it('applies structured changes and never renames over a key', async () => {
       const ref = (k: string) => Buffer.from(k).toString('base64');
       const apply = (change: Parameters<RedisEngine['applyChange']>[2]) =>
@@ -354,6 +365,24 @@ for (const c of redisCases) {
       ).rejects.toMatchObject({ kind: 'read_only' });
     });
 
+    it('reports its health and lists running operations', async () => {
+      const overview = await engine.overview(pool);
+      expect(overview.version).toMatch(/^MongoDB \d/);
+      expect(overview.uptimeSeconds).toBeGreaterThan(0);
+      expect(overview.connections?.used).toBeGreaterThan(0);
+      expect(overview.databases.map((d) => d.name)).toContain('panel_test');
+      expect(overview.health.map((f) => f.label)).toContain('Queries');
+      const activity = await engine.activity(pool);
+      expect(Array.isArray(activity.running)).toBe(true);
+      // The profiler is off by default: the page says how to turn it on.
+      expect(activity.slow.available || activity.slow.howToEnable !== '').toBe(
+        true,
+      );
+      await expect(
+        engine.endQuery(pool, ctx, '999999999', 'cancel'),
+      ).resolves.toBe(false);
+    });
+
     it('inserts, replaces by _id and deletes documents', async () => {
       const target = { database: 'panel_test', collection: 'edits' };
       await pool.client.db('panel_test').collection('edits').deleteMany({});
@@ -413,6 +442,13 @@ for (const c of redisCases) {
         targetFrom(process.env.DB_TEST_MEMCACHED ?? '', 'memcached'),
       );
       expect(await engine.version(pool)).toMatch(/^Memcached \d/);
+      const overview = await engine.overview(pool);
+      expect(overview.connections?.max).toBeGreaterThan(0);
+      expect(overview.health.map((f) => f.label)).toEqual([
+        'Memory used',
+        'Hit rate',
+        'Evictions',
+      ]);
       expect(
         await engine.command(pool, ctx, {
           database: 0,

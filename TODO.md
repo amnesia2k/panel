@@ -35,7 +35,7 @@ Legend: `[ ]` todo · **(H)** = code in the root helper (gets extra review) · *
 ### Authentication (H)(S)
 - [x] `auth.login(username, password, remoteIp)` runs PAM with the `panel` service file at `/etc/pam.d/panel` (`@include common-auth`, `common-account`)
 - [x] Role resolution: admin if the user is in any configured group (`sudo`, `admin`, `wheel`), otherwise viewer
-- [x] Root policy: deny unless `allow_root = true` (default changes to allowed in Phase 8 › 8.2)
+- [x] Root policy: deny unless `allow_root = true` (allowed by default since Phase 8 › 8.2; installs from before keep their `false`)
 - [x] Ticket store: random 256-bit ticket mapped to {user, role, issuedAt, lastAuthAt}, 30 min idle / 12 h absolute, kept in memory by hash, bounded
 - [x] Claim token checked **in the helper** (`/var/lib/panel/claim-token`, deleted on first successful login; `/var/lib/panel/claimed` marker), so a compromised API can't skip it. Root may claim a fresh server; after that the root policy applies
 - [x] Helper-side backstop limiter: 10 failures per user per 15 min, shared budget for claim-token guesses
@@ -440,8 +440,8 @@ This covers this server's databases and any reached by a connection string. It c
 #### Module and adapters (S)
 - [x] `apps/api/src/app/databases/` module: controller, services, DTOs. `DatabaseEngine` interface (test, list namespaces, browse, page, query, cancel, preview change, apply change, stats, close) with a declared data model and capabilities; adapters registered by id in `engines/`
   - Changed from the plan: the interface has test, tree, table, rows, query, explain, cancel and close; previewing and applying changes and stats arrive with 7.3 and 7.4, which need them
-- [ ] Shared adapter contract test suite (connect, browse, page, query, cancel, read-only refusal, timeout, error mapping) that every adapter must pass against a real engine in CI
-  - In progress: `engines.integration.spec.ts` runs connect, browse, page, query, read-only refusal, timeout and error mapping against PostgreSQL 17 and MariaDB 11, and `nosql.integration.spec.ts` against Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 (CI job `database-engines`). Still missing: SQLite, which runs through the helper and has no CI test of that path yet
+- [x] Shared adapter contract test suite (connect, browse, page, query, cancel, read-only refusal, timeout, error mapping) that every adapter must pass against a real engine in CI
+  - `engines/engine-contract.integration.spec.ts`: one entry per engine in `CONTRACT_ENGINES` (PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8, Memcached 1.6), run in the CI `database-engines` job. SQLite goes through its path: the adapter calls a stand-in for the helper that runs the real `sqlite-worker.ts` in a child process per statement and kills it at the time limit (the `systemd-run` sandbox around it is the helper's and has its own Go tests). Memcached has no query, timeout or cancel to test and says why in its entry. A 7.5 engine joins by adding one entry
 - [x] Driver errors mapped to plain-English codes: wrong password, host unreachable, TLS required, database missing, refused by the network guard, timed out
 - [x] Pools: opened on first use, closed after 5 idle minutes, at most 3 per connection and 30 in total; drivers loaded lazily inside each adapter
   - 10 pools open at once × 3 connections = 30. `pg` and `mysql2` are imported by their adapters (pure JS, no native add-ons)
@@ -521,13 +521,13 @@ This covers this server's databases and any reached by a connection string. It c
   - SQL is checked in the query editor and on the server; Redis console writes (`FLUSHDB`/`FLUSHALL`) and MongoDB `$out` are confirmed through `domain/destructive.ts`, and console writes go to the audit log. Deleting by time range is not done yet
 - [x] Helper `audit.record`: who (from the ticket), which connection, the statement with its literal values replaced by `?`, rows changed; shown under Settings › Audit log
 - [x] Query history (per account, values left out) and saved queries
-- [ ] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
+- [x] Helper `databases.dump`: one-off `.gz` download, after a fresh password:
   - `pg_dump`
   - `mysqldump`/`mariadb-dump`
   - `mongodump --archive`
   - `redis-cli --rdb`
   - `sqlite3 .backup` as the file's owner
-  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB, SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner) and MongoDB (`mongodump --archive`, only when the server needs no login: the panel never reads password files). Redis is not done: `redis-cli --rdb` writes to a file, not a stream. Not yet tried on a real server
+  - In progress: `databases.dumpStart`/`dumpRead`/`dumpDelete` do PostgreSQL, MySQL/MariaDB, SQLite (`sqlite3 -readonly .dump`, a text dump, as the owner) and MongoDB (`mongodump --archive`, only when the server needs no login: the panel never reads password files) and Redis/Valkey (`redis-cli --rdb` into a private 0700 temp folder under the dump folder, gzipped into the dump, the folder removed whatever happens; only when the server lets local clients in without a password, otherwise refused with the `--askpass` command to run over SSH). Not yet tried on a real server
 - [x] Guides: what a change can't undo, taking a dump before a big change, transactions
 
 ### 7.4 Health and admin (v0.11.0)
@@ -537,12 +537,15 @@ This covers this server's databases and any reached by a connection string. It c
   - connections in use against the limit
   - the key health number per engine (cache or buffer hit rate; SQLite free space)
   - replication state
-- [ ] Overview for Redis (memory and evictions) and MongoDB (opcounters): with their 7.2 adapters, which implement the optional `overview` method (`engines/health.ts` lists what each returns)
-- [ ] A newer minor version available, for engines the panel installed: not built yet, it needs a cheap source of release versions
+- [x] Overview for Redis (memory and evictions) and MongoDB (opcounters): with their 7.2 adapters, which implement the optional `overview` method (`engines/health.ts` lists what each returns)
+  - Redis/Valkey (`INFO`): version, uptime, memory used against `maxmemory`, evicted keys, keyspace hit rate, last save, clients against `maxclients`, keys per database, replication role and replicas. MongoDB (`serverStatus`, `hello`, `replSetGetStatus`, `dbStats`): version, uptime, opcounters, WiredTiger cache, connections, size per database, replica set members. Memcached (`stats`): memory used against the limit, hit rate, evictions, connections, items. A figure the panel's account may not read (Redis `@dangerous` commands, MongoDB `clusterMonitor`) becomes a note instead of an error
+- [x] A newer minor version available, for engines the panel installed
+  - Helper `databases.updates` reads `apt-cache policy` for the packages of engines the panel installed (from the change journal) and reports installed vs candidate, compared like dpkg does; the API caches it for 10 minutes and the Overview shows the upgrade command, with a note when the candidate is a new major. Only for this server's apt packages: engines in a container (`database-container`) are a follow-up, since their versions need the registry's tag list
 - [x] Activity tab: running queries with their age, end one (confirmed, re-auth, recorded in the audit log as `databases.queryEnd`); slow queries from `pg_stat_statements` if installed, or `performance_schema`; refreshes every 5 s
-- [ ] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
+- [x] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
+  - Redis/Valkey: connected clients (command name only, never arguments) and `SLOWLOG GET`; "End client" is `CLIENT KILL ID` (never the panel's own). MongoDB: `currentOp` (falling back to the account's own operations), `killOp`, and slow operations from `system.profile` when the profiler is on. Same confirmation, re-auth and `databases.queryEnd` audit entry as SQL. Not yet tried on a real server
 - [x] Users tab: users and roles listed, read-only; creating a user or changing grants links to the `<engine>-database` recipes
-- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL or MariaDB connection (engines with health support; Redis, Valkey, MongoDB and Memcached join with theirs) (this server's databases once saved), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
+- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB or Memcached connection (this server's databases once saved; SQLite is a file, not a server, and is left out), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
 - [x] Recipe `database-container`, for any engine and version from an official image:
   - the image is pinned by digest
   - a named volume
@@ -579,9 +582,9 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, Redis 7, Valkey 8, MongoDB 8, Memcached 1.6, SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the `database-engines` CI job, the last four with drivers loaded from packs built in the job (`pack-engines.integration.spec.ts`). ScyllaDB isn't there: its image needs command-line flags a service container can't pass. SQLite (through the helper) and the HTTP engines don't yet, and there is no shared contract suite
-- [ ] No saved password in any response, log line, error, audit entry or query history
-  - In progress: tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), and literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`). Still missing: a test over log lines
+  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture). SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the same job with drivers loaded from packs built there (`pack-engines.integration.spec.ts`), CONTRACT_PLACEHOLDER. ScyllaDB isn't there: its image needs command-line flags a service container can't pass. The HTTP engines don't yet
+- [x] No saved password in any response, log line, error, audit entry or query history
+  - Tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`), and every Nest logger and console line written during connect, test, query, export, audit and close failures is captured and checked (`databases.service.spec.ts`)
 - [x] The network guard refuses metadata, private and rebinding addresses
   - `network-guard.spec.ts`: metadata is never allowed, private addresses only when allowed for that connection, IPv4-mapped IPv6 is unwrapped, a name is refused if any of its addresses is, and the driver connects to the checked address with the name kept only for TLS (no second lookup to rebind)
 - [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
@@ -621,12 +624,12 @@ The terminal session for setting up an SSH key, turned into screens, ending with
 ### 8.2 Root login to the panel: allowed by default, with a switch to turn it off (S)(H)
 See PLAN.md section 8, "Root login".
 
-- [ ] Installer writes `allow_root = true`; the API's zod default and the helper's default become `true`; existing installs keep the value they have (updates never rewrite it)
-- [ ] Settings › Access: "Allow root to log in to the panel" switch (`access.rootLogin`, re-auth, audited); the helper rewrites only `allow_root` in `/etc/panel/config.toml`, like `access.allowlistSet`, and the API swaps it live
-- [ ] Turning it off is refused unless another admin account can log in to the panel (in an admin group, usable password); it ends root's open panel sessions (`auth.revoke`) and says so first
-- [ ] After the wizard creates an admin user, a dismissible suggestion to turn root login off (never done automatically)
-- [ ] Guide: what it changes (panel only, not SSH's `PermitRootLogin`), the protections root has meanwhile (claim token, rate limits, 2FA), and `sudo panelctl allow-root on` over SSH as the way back
-- [ ] Update ENDPOINTS.md (1007 message), docs/commands.md (`[auth] allow_root`), and the helper and API tests that assume `false`
+- [x] Installer writes `allow_root = true`; the API's zod default and the helper's default become `true`; existing installs keep the value they have (updates never rewrite it)
+- [x] Settings › Access: "Allow root to log in to the panel" switch (`access.rootLogin`, re-auth, audited); the helper rewrites only `allow_root` in `/etc/panel/config.toml`, like `access.allowlistSet`, and the API swaps it live
+- [x] Turning it off is refused unless another admin account can log in to the panel (in an admin group, usable password); it ends root's open panel sessions (`auth.revoke`) and says so first
+- [x] After the wizard creates an admin user, a dismissible suggestion to turn root login off (never done automatically)
+- [x] Guide: what it changes (panel only, not SSH's `PermitRootLogin`), the protections root has meanwhile (claim token, rate limits, 2FA), and `sudo panelctl allow-root on` over SSH as the way back
+- [x] Update ENDPOINTS.md (1007 message), docs/commands.md (`[auth] allow_root`), and the helper and API tests that assume `false`
 
 ### 8.3 File explorer: the whole server, the way `cd` and `ls` see it
 Grows today's read-only app-folder browser (`/files`) into an explorer for the whole server, as the logged-in account by default. Replaces the post-v1 "file manager" item. See PLAN.md 5.11.

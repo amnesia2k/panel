@@ -1582,6 +1582,24 @@ export interface AccountPasswordResult {
   loggedOut: number;
 }
 
+export interface AccessRootLoginParams {
+  /**
+   * true lets root log in to the panel; false refuses it unless another admin account can log in, and ends root's panel sessions.
+   */
+  allow: boolean;
+}
+
+export interface AccessRootLoginResult {
+  /**
+   * auth.allow_root as now written in the config file and in force.
+   */
+  allowRoot: boolean;
+  /**
+   * How many of root's panel sessions were ended (0 when turning it on).
+   */
+  endedSessions: number;
+}
+
 export interface AccessAllowlistSetParams {
   /**
    * IPs or CIDRs. Empty lets every address in.
@@ -2028,9 +2046,38 @@ export interface AuditRecordParams {
 export interface AuditRecordResult {}
 
 /**
- * Engines the helper can dump on this server. MongoDB only when it lets a local client in without a login: the panel never hands mongodump a password. Redis isn't offered yet.
+ * Engines the helper can dump on this server. MongoDB, Redis and Valkey only when they let a local client in without a login: the panel never hands mongodump or redis-cli a password.
  */
-export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite" | "mongodb";
+export type DatabaseDumpEngine = "postgresql" | "mysql" | "mariadb" | "sqlite" | "mongodb" | "redis" | "valkey";
+
+export interface DatabasesUpdatesParams {}
+
+export interface DatabaseEngineUpdate {
+  engine: DatabaseEngine;
+  /**
+   * The server package, such as postgresql-16 or redis-server.
+   */
+  package: string;
+  /**
+   * Its installed version, as dpkg records it.
+   */
+  installed: string;
+  /**
+   * The newer version apt would install now (apt-cache policy), from the package lists as of the last apt update.
+   */
+  candidate: string;
+  /**
+   * The candidate keeps the installed major version: a minor or patch update.
+   */
+  sameMajor: boolean;
+}
+
+export interface DatabasesUpdatesResult {
+  /**
+   * Only engines a panel recipe installed, and only where apt has something newer.
+   */
+  updates: DatabaseEngineUpdate[];
+}
 
 export interface DatabasesDumpStartParams {
   engine: DatabaseDumpEngine;
@@ -2233,6 +2280,7 @@ export interface RpcMethods {
   "account.passwordChange": { params: AccountPasswordChangeParams; result: AccountPasswordResult };
   "account.passwordSet": { params: AccountPasswordSetParams; result: AccountPasswordResult };
   "access.allowlistSet": { params: AccessAllowlistSetParams; result: AccessAllowlistSetResult };
+  "access.rootLogin": { params: AccessRootLoginParams; result: AccessRootLoginResult };
   "totp.status": { params: TotpStatusParams; result: TotpStatusResult };
   "totp.enrollStart": { params: TotpEnrollStartParams; result: TotpEnrollStartResult };
   "totp.enrollConfirm": { params: TotpEnrollConfirmParams; result: TotpEnrollConfirmResult };
@@ -2250,6 +2298,7 @@ export interface RpcMethods {
   "lsp.receive": { params: LspReceiveParams; result: LspReceiveResult };
   "lsp.stop": { params: LspStopParams; result: LspStopResult };
   "databases.discover": { params: DatabasesDiscoverParams; result: DatabasesDiscoverResult };
+  "databases.updates": { params: DatabasesUpdatesParams; result: DatabasesUpdatesResult };
   "databases.accessPreview": { params: DatabasesAccessPreviewParams; result: DatabasesAccessPreviewResult };
   "databases.accessCreate": { params: DatabasesAccessCreateParams; result: DatabasesAccessCreateResult };
   "databases.accessDrop": { params: DatabasesAccessDropParams; result: DatabasesAccessDropResult };
@@ -2321,6 +2370,7 @@ export const METHODS = {
   "account.passwordChange": { role: "viewer", destructive: false, setup: false },
   "account.passwordSet": { role: "admin", destructive: true, setup: false },
   "access.allowlistSet": { role: "admin", destructive: true, setup: false },
+  "access.rootLogin": { role: "admin", destructive: true, setup: false },
   "totp.status": { role: "viewer", destructive: false, setup: false },
   "totp.enrollStart": { role: "viewer", destructive: true, setup: false },
   "totp.enrollConfirm": { role: "viewer", destructive: false, setup: false },
@@ -2338,6 +2388,7 @@ export const METHODS = {
   "lsp.receive": { role: "viewer", destructive: false, setup: false },
   "lsp.stop": { role: "viewer", destructive: false, setup: false },
   "databases.discover": { role: "admin", destructive: false, setup: false },
+  "databases.updates": { role: "viewer", destructive: false, setup: false },
   "databases.accessPreview": { role: "admin", destructive: false, setup: false },
   "databases.accessCreate": { role: "admin", destructive: true, setup: false },
   "databases.accessDrop": { role: "admin", destructive: true, setup: false },

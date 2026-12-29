@@ -31,8 +31,8 @@ import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
 import { UsersTab } from "./users-tab";
 
-/** Engines the helper can dump (Redis, Valkey and Memcached have no dump yet). */
-const DUMP_ENGINES = new Set(["postgresql", "mysql", "mariadb", "sqlite", "mongodb"]);
+/** Engines the helper can dump (Memcached is a cache: nothing to keep). */
+const DUMP_ENGINES = new Set(["postgresql", "mysql", "mariadb", "sqlite", "mongodb", "redis", "valkey"]);
 
 export interface DatabaseSearch {
   tab: DatabaseTab;
@@ -159,7 +159,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
       {!needsPack && (tab === "browse" || tab === "query") ? <ModelTab connection={c} search={{ ...search, tab }} /> : null}
       {!needsPack && tab === "overview" && tabs.includes("overview") ? <OverviewTab connection={c} isAdmin={isAdmin} /> : null}
       {!needsPack && tab === "activity" && tabs.includes("activity") ? (
-        <ActivityTab connection={c} canEnd={healthTabs.data?.endQuery === true} />
+        <ActivityTab connection={c} endModes={healthTabs.data?.endModes ?? []} />
       ) : null}
       {!needsPack && tab === "users" && tabs.includes("users") ? <UsersTab connection={c} /> : null}
       <ReauthDialog open={password.asking} action="download a copy of this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
