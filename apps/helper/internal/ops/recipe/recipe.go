@@ -152,6 +152,13 @@ func stateOf(ctx context.Context, r *recipes.Recipe, applied map[string]any, pro
 		}
 	}
 	plan, err := recipes.MakePlan(ctx, r, nil, probe)
+	var missing recipes.InputErrors
+	if errors.As(err, &missing) {
+		// A password left empty is allowed by its type, but some recipes
+		// need one before they can be judged (the vendor engines' admin
+		// password, until the panel has installed the engine).
+		return protocol.RecipeStateNeedsInput, nil
+	}
 	if err != nil {
 		return "", err
 	}

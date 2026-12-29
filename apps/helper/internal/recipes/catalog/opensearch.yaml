@@ -1,0 +1,37 @@
+id: opensearch
+title: OpenSearch
+description: OpenSearch 3 from the OpenSearch project's own repository, signed with its key (built into the panel and checked). Needs 4 GB of RAM or more. It only listens on this server, uses a quarter of the RAM for its heap, and asks for a login (with TLS), as the admin account with the password you set here.
+group: software
+# An OpenSearch already here is kept as it is: its accounts are its
+# owner's.
+set_up_when:
+  packages: [opensearch]
+inputs:
+  - name: admin_password
+    label: Password for the admin account
+    help: Needs upper and lower case letters, a digit and a symbol; the generator makes one. Save it in a password manager; the panel doesn't keep it.
+    type: password
+steps:
+  - kind: engine.prepare
+    target: opensearch
+  - kind: apt.repo
+    repo: opensearch
+  # network.host on the command line keeps OpenSearch on 127.0.0.1 (its
+  # opensearch.yml stays the package's). The first start sets up the
+  # security index, which can take longer than the unit's 75 seconds on a
+  # small server.
+  - kind: file.write
+    parents: true
+    path: /etc/systemd/system/opensearch.service.d/panel.conf
+    content: |
+      [Service]
+      TimeoutStartSec=300
+      ExecStart=
+      ExecStart=/usr/share/opensearch/bin/systemd-entrypoint -p ${PID_DIR}/opensearch.pid --quiet -E network.host=127.0.0.1
+  # The install itself: OpenSearch's package needs the admin password
+  # while it installs (engine.admin passes it on stdin, not argv).
+  - kind: engine.admin
+    target: opensearch
+    password: "{{ admin_password }}"
+  - kind: service.enable
+    unit: opensearch.service

@@ -264,6 +264,25 @@ Shared data rules:
 > official image (pinned by digest in `recipes/database_images.go`) under
 > `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
 > `databases.discover` marks those containers `installedByPanel`.
+> Elasticsearch and OpenSearch containers raise `vm.max_map_count` through
+> a panel-owned `/etc/sysctl.d/60-panel-db-<name>.conf` (only when the
+> current value is lower; undo and `database-container-remove` take it
+> away), and every Java engine gets a heap sized from its memory cap.
+>
+> The vendor-repository recipes (7.5: `clickhouse`, `elasticsearch`,
+> `opensearch`, `couchdb`, `influxdb`, `neo4j`, in
+> `recipes/vendor_engines.go`) add the vendor's apt repository with its
+> signing key built in (`recipes/keys/`), bind the engine to 127.0.0.1
+> before it first starts, and set the admin password with two step kinds:
+> `engine.prepare` (RAM check, refusal when the package was installed some
+> other way, CouchDB's debconf answers) and `engine.admin`. The password
+> never reaches argv: it is hashed by the helper (ClickHouse, CouchDB),
+> sent on stdin (Elasticsearch, OpenSearch) or posted to the engine on
+> 127.0.0.1 (`SystemExecutor.PostJSON`: InfluxDB, Neo4j). Since the panel
+> can't read the engine's accounts to compare, a successful job writes a
+> record to `/var/lib/panel/engines/<id>` (no secret in it), and the plan
+> is `done` while it exists. Undo removes the record and the panel's admin
+> file and keeps the package's data.
 >
 > Compatible engines (7.5, Tier C) have no adapter of their own: an
 > adapter's optional `flavour()` reads the version string once per pool

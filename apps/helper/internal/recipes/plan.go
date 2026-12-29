@@ -262,6 +262,9 @@ func (pl *planner) step(s Step) error {
 	if ok, err := pl.stepDatabaseEngine(s); ok {
 		return err
 	}
+	if ok, err := pl.stepVendorEngine(s); ok {
+		return err
+	}
 	if ok, err := pl.stepSSHAccess(s); ok {
 		return err
 	}

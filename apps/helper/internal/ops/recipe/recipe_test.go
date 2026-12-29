@@ -52,6 +52,10 @@ func TestListDerivesStatesReadingPackagesOnce(t *testing.T) {
 		states["unattended-upgrades"] != protocol.RecipeStateTodo {
 		t.Fatalf("states %v", states)
 	}
+	// The vendor engines need their admin password before they can be judged.
+	if states["couchdb"] != protocol.RecipeStateNeedsInput {
+		t.Fatalf("couchdb is %q, want needs-input", states["couchdb"])
+	}
 	if p.packageReads != 1 {
 		t.Fatalf("dpkg read %d times", p.packageReads)
 	}
