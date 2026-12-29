@@ -70,6 +70,8 @@ jest.mock('pg', () => ({
 }));
 
 const mysqlCalls: string[] = [];
+/** An error the fake connection answers SET @@tidb_snapshot with, when set. */
+let snapshotError: Error | null = null;
 let mysqlRows: unknown[][] = [];
 let mysqlVersion = '8.0.36';
 
@@ -78,7 +80,7 @@ class FakeMysqlConnection {
   query(
     sqlOrOptions: string | { sql: string; values?: unknown[] },
     values?: unknown,
-    callback?: (error: null, result: unknown) => void,
+    callback?: (error: Error | null, result: unknown) => void,
   ) {
     const sql =
       typeof sqlOrOptions === 'string' ? sqlOrOptions : sqlOrOptions.sql;
@@ -88,6 +90,10 @@ class FakeMysqlConnection {
         : sql,
     );
     if (typeof callback === 'function') {
+      if (snapshotError && sql.startsWith('SET @@tidb_snapshot = ?')) {
+        callback(snapshotError, []);
+        return undefined;
+      }
       callback(
         null,
         sql.includes('DATE_FORMAT')
@@ -356,5 +362,29 @@ describe('MySQL family engines', () => {
       id: 'tidb',
       compatible: true,
     });
+  });
+
+  it('says a fresh TiDB has no GC safe point yet, and never reads without the snapshot', async () => {
+    mysqlVersion = '8.0.11-TiDB-v8.5.1';
+    const engine = new MysqlEngine();
+    const pool = await engine.open(target({ engine: 'mysql' }));
+    snapshotError = new Error("can not get 'tikv_gc_safe_point'");
+    try {
+      const error: unknown = await engine
+        .query(pool, ctx, {
+          database: 'shop',
+          sql: 'SELECT * FROM orders',
+          readOnly: true,
+          timeoutMs: 5_000,
+          maxRows: 1,
+          adHoc: true,
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ kind: 'read_only' });
+      expect((error as Error).message).toMatch(/GC safe point/);
+      expect(mysqlCalls).not.toContain('SELECT * FROM orders');
+    } finally {
+      snapshotError = null;
+    }
   });
 });

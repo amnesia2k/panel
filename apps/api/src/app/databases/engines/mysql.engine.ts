@@ -447,7 +447,19 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
         'query_failed',
         "TiDB didn't give a time to read at, so the read-only statement was not run.",
       );
-    await rows(conn, 'SET @@tidb_snapshot = ?', [at]);
+    try {
+      await rows(conn, 'SET @@tidb_snapshot = ?', [at]);
+    } catch (error) {
+      // A fresh TiDB has no GC safe point until its first GC run (about 10
+      // minutes), and refuses any snapshot until then. Read-only never runs
+      // without one, so say why and when it will work.
+      if (/tikv_gc_safe_point/.test((error as Error)?.message ?? ''))
+        throw new DatabaseError(
+          'read_only',
+          "TiDB hasn't recorded a GC safe point yet, so the panel can't read a snapshot safely. This connection is read-only, so nothing ran: try again in a few minutes.",
+        );
+      throw error;
+    }
     return true;
   }
 

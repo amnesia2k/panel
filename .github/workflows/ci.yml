@@ -187,6 +187,19 @@ jobs:
             docker exec yugabyte bin/ysqlsh -h "$(docker exec yugabyte hostname)" -c 'select 1' >/dev/null 2>&1 && break
             sleep 2
           done
+      # A fresh TiDB has no GC safe point until its GC worker first runs
+      # (about 10 minutes), and refuses tidb_snapshot, which read-only uses,
+      # until then. Seed one far in the past, in the row and time format
+      # TiDB's gcutil reads (mysql.tidb, "20060102-15:04:05 -0700"); an
+      # existing one is kept. The adapter's own answer to a missing safe
+      # point is unit-tested.
+      - name: Give TiDB a GC safe point
+        run: |
+          for _ in $(seq 1 30); do
+            mysql -h 127.0.0.1 -P 4000 -u root -e "INSERT INTO mysql.tidb (VARIABLE_NAME, VARIABLE_VALUE, COMMENT) VALUES ('tikv_gc_safe_point', '20000101-00:00:00 +0000', 'seeded by CI') ON DUPLICATE KEY UPDATE VARIABLE_NAME = VARIABLE_NAME" && break
+            sleep 2
+          done
+          mysql -h 127.0.0.1 -P 4000 -u root -N -e "SELECT VARIABLE_VALUE FROM mysql.tidb WHERE VARIABLE_NAME = 'tikv_gc_safe_point'" | grep -q .
       - name: Adapters against CockroachDB, TimescaleDB, YugabyteDB, TiDB, Dragonfly, KeyDB and FerretDB
         working-directory: apps/api
         env:
