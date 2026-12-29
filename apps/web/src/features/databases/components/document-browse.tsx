@@ -106,6 +106,7 @@ function DocumentsView({ connection, database, collection }: { connection: Conne
   const items = documents.data?.pages.flatMap((p) => p.documents) ?? [];
   const session = useSession();
   const queryClient = useQueryClient();
+  const couch = connection.engine === "couchdb";
   // Views and time-series collections aren't changed document by document.
   const canEdit = session.data?.role === "admin" && !connection.readOnly && info.data?.kind === "collection";
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
@@ -247,10 +248,15 @@ function DocumentsView({ connection, database, collection }: { connection: Conne
         <DocumentEditorDialog
           title={editing.doc ? "Edit the document" : `New document in ${collection}`}
           description={
-            editing.doc
-              ? "The whole document is replaced by what you save; its _id stays the same. Plain whole numbers are saved as 32-bit integers: write {\"$numberLong\": \"…\"} for one that must stay 64-bit."
-              : "Leave out _id and MongoDB makes one. Dates and ids are written as {\"$date\": \"…\"} and {\"$oid\": \"…\"}."
+            couch
+              ? editing.doc
+                ? "The whole document is replaced by what you save. Keep its _id and _rev: CouchDB refuses the save if someone changed the document since you opened it."
+                : "Leave out _id and CouchDB makes one. Leave out _rev: CouchDB gives the new document its first one."
+              : editing.doc
+                ? "The whole document is replaced by what you save; its _id stays the same. Plain whole numbers are saved as 32-bit integers: write {\"$numberLong\": \"…\"} for one that must stay 64-bit."
+                : "Leave out _id and MongoDB makes one. Dates and ids are written as {\"$date\": \"…\"} and {\"$oid\": \"…\"}."
           }
+          {...(couch ? { label: "Document (JSON)" } : {})}
           initial={editing.doc ? prettyDocument(editing.doc) : "{\n  \n}"}
           onNext={onEdited}
           onCancel={() => setEditing(undefined)}

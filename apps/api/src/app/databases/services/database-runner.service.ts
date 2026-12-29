@@ -32,8 +32,11 @@ import {
   resolveDatabaseHost,
   type Lookup,
 } from '../domain/network-guard';
+import { CouchQueryError } from '../domain/couch-query';
+import { InfluxQueryError } from '../domain/influx';
 import { MongoQueryError } from '../domain/mongo-query';
 import { RowsQueryError } from '../domain/rows-query';
+import { SearchRequestError } from '../domain/search-request';
 import {
   checkTunnelTargetName,
   DEFAULT_SSH_PORT,
@@ -53,9 +56,13 @@ import {
   isGraph,
   isKeyValue,
   isRelational,
+  isSearch,
+  isTimeSeries,
   type AnyEngine,
 } from '../engines/engine-models';
 import type { KeyValueEngine } from '../engines/key-value-engine';
+import type { SearchEngine } from '../engines/search-engine';
+import type { TimeSeriesEngine } from '../engines/time-series-engine';
 import { DatabasePoolsService } from './database-pools.service';
 import {
   DatabaseSecretsService,
@@ -141,6 +148,18 @@ export class DatabaseRunnerService {
     return engine;
   }
 
+  searchEngine(id: string): SearchEngine {
+    const engine = this.anyEngine(id);
+    if (!isSearch(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
+  timeSeriesEngine(id: string): TimeSeriesEngine {
+    const engine = this.anyEngine(id);
+    if (!isTimeSeries(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
   graphEngine(id: string): GraphEngine {
     const engine = this.anyEngine(id);
     if (!isGraph(engine)) throw this.wrongModel(engine);
@@ -152,6 +171,8 @@ export class DatabaseRunnerService {
       relational: 'a SQL database',
       'key-value': 'a key-value store',
       document: 'a document database',
+      search: 'a search engine',
+      'time-series': 'a time-series database',
       graph: 'a graph database',
     };
     return new BadRequestException(
@@ -354,6 +375,34 @@ export class DatabaseRunnerService {
     );
   }
 
+  runSearch<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    work: (scope: ModelScope<SearchEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.searchEngine(connection.engine),
+      session,
+      connection,
+      undefined,
+      work,
+    );
+  }
+
+  runTimeSeries<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    work: (scope: ModelScope<TimeSeriesEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.timeSeriesEngine(connection.engine),
+      session,
+      connection,
+      undefined,
+      work,
+    );
+  }
+
   runGraph<T>(
     session: RequestSession,
     connection: SavedConnection,
@@ -505,7 +554,13 @@ export class DatabaseRunnerService {
         new DatabaseError('network_refused', error.message),
       );
     }
-    if (error instanceof RowsQueryError || error instanceof MongoQueryError)
+    if (
+      error instanceof RowsQueryError ||
+      error instanceof MongoQueryError ||
+      error instanceof CouchQueryError ||
+      error instanceof SearchRequestError ||
+      error instanceof InfluxQueryError
+    )
       return new BadRequestException(error.message);
     if (error instanceof ChangeRefusedError) {
       return new HttpException(

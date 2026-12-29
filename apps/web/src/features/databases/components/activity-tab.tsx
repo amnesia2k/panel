@@ -37,6 +37,9 @@ const END_EFFECT: Record<Connection["model"], Record<EndQueryMode, string>> = {
       "The operation stops with an error at its next safe point (killOp); the app keeps its connection. A multi-document write may be left half done unless it ran in a transaction.",
     terminate: "",
   },
+  // Search and time-series engines have no Activity tab yet.
+  search: { cancel: "", terminate: "" },
+  "time-series": { cancel: "", terminate: "" },
   // Neo4j has no Activity tab (no endQuery); listed so every model has its words.
   graph: {
     cancel: "The transaction stops with an error and is rolled back; the app keeps its connection.",

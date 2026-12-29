@@ -545,7 +545,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] Activity for Redis (`CLIENT LIST`, `SLOWLOG`) and MongoDB (`currentOp`, the profiler if on): with their 7.2 adapters
   - Redis/Valkey: connected clients (command name only, never arguments) and `SLOWLOG GET`; "End client" is `CLIENT KILL ID` (never the panel's own). MongoDB: `currentOp` (falling back to the account's own operations), `killOp`, and slow operations from `system.profile` when the profiler is on. Same confirmation, re-auth and `databases.queryEnd` audit entry as SQL. Not yet tried on a real server
 - [x] Users tab: users and roles listed, read-only; creating a user or changing grants links to the `<engine>-database` recipes
-- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB or Memcached connection (this server's databases once saved; SQLite is a file, not a server, and is left out), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
+- [x] Alert rule "database unreachable": every saved PostgreSQL, MySQL, MariaDB, Redis, Valkey, MongoDB, Memcached, ClickHouse, Elasticsearch, OpenSearch, CouchDB or InfluxDB connection (this server's databases once saved; SQLite is a file, not a server, and is left out), tried every 5 minutes with a 10 s limit, firing after two failures in a row; "Alert me" on a connection's Overview
 - [x] Recipe `database-container`, for any engine and version from an official image:
   - the image is pinned by digest
   - a named volume
@@ -563,11 +563,13 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] PostgreSQL recipe: choose a major version (14–18) from PostgreSQL's apt repository (PGDG), key built in; the distribution's package stays the default
 
 ### 7.5 More engines (v0.12.0)
-- [ ] HTTP adapters through `fetch` (no dependency):
-  - ClickHouse (relational, read-mostly)
-  - Elasticsearch and OpenSearch (search model: indices, mapping, query DSL, document edits)
-  - CouchDB (document model, Mango queries)
-  - InfluxDB (time-series model: buckets, measurements, Flux/InfluxQL/SQL, a chart, writing a point)
+- [x] HTTP adapters with no dependency (on `node:http`/`node:https`, not `fetch`: see PLAN.md 5.9 decisions):
+  - ClickHouse (relational, read-mostly): `readonly=2`, cancel by `query_id` with `KILL QUERY`, Explain, Overview, Activity and Users
+  - Elasticsearch and OpenSearch (search model: indices with health, documents and size, mapping, query DSL, view/edit/delete a document checked by `seq_no`)
+  - CouchDB (document model on the document screens: databases, docs, Mango `_find`, edits carrying `_rev`)
+  - InfluxDB 2 (time-series model: buckets, measurements, Flux and InfluxQL, a chart of a result, writing points with line protocol, deleting a time range)
+  - Each: http(s):// connection strings, the network guard, TLS, errors in the database-error shape, timeouts, Overview, the "database unreachable" alert, "Connect" from a database found on this server
+  - Not yet: InfluxDB 3's SQL; not yet tried against a real server outside CI
 - [x] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
   - each binds to 127.0.0.1 before its first start, turns logins on and sets the admin password typed or generated in the form (the panel doesn't keep it); undo leaves the data
   - amd64 and arm64 on Debian 12/13 and Ubuntu 22.04/24.04, except Neo4j on Debian 12 (its packages need Java 21), refused with the container route offered
@@ -597,7 +599,7 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture). SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the same job with drivers loaded from packs built there (`pack-engines.integration.spec.ts`) and the shared contract suite too (no runaway-read check for Cassandra, no cancel check for Cassandra or Neo4j: their drivers can't stop a request). ScyllaDB isn't there: its image needs command-line flags a service container can't pass. The seven Tier C flavours run against their real engines in `database-flavours` (`flavours.integration.spec.ts`, not yet moved onto the contract suite). The HTTP engines don't yet
+  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8, Memcached 1.6, ClickHouse 25.8, Elasticsearch 8, CouchDB 3 and InfluxDB 2 run the shared contract suite in the `database-engines` CI job (same 250-item fixture; the HTTP engines also run `http-engines.integration.spec.ts` for their edits and models). OpenSearch has an entry but no CI container yet. SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the same job with drivers loaded from packs built there (`pack-engines.integration.spec.ts`) and the shared contract suite too (no runaway-read check for Cassandra, no cancel check for Cassandra or Neo4j: their drivers can't stop a request). ScyllaDB isn't there: its image needs command-line flags a service container can't pass. The seven Tier C flavours run against their real engines in `database-flavours` (`flavours.integration.spec.ts`, not yet moved onto the contract suite)
 - [x] No saved password in any response, log line, error, audit entry or query history
   - Tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`), and every Nest logger and console line written during connect, test, query, export, audit and close failures is captured and checked (`databases.service.spec.ts`)
 - [x] The network guard refuses metadata, private and rebinding addresses

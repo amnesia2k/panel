@@ -236,7 +236,8 @@ Shared data rules:
 > work, and is recorded in the audit log (`databases.queryEnd`). Health
 > methods sit on every model (`HealthMethods` in `engines/database-engine.ts`):
 > Redis/Valkey and MongoDB have Overview and Activity, Memcached and SQLite
-> Overview only. Each adapter declares `endModes` (Redis ends a client,
+> Overview only; the HTTP engines (below) have Overview, ClickHouse also
+> Activity and Users. Each adapter declares `endModes` (Redis ends a client,
 > MongoDB kills an operation), and the service refuses any other mode. The
 > Overview also carries `update`: the helper's `databases.updates` reads
 > `apt-cache policy` for engines the panel installed and the API caches it
@@ -257,8 +258,28 @@ Shared data rules:
 > something slow and cancel it, and which errors to provoke. An engine
 > that can't do a step says why in its entry instead of passing it
 > silently. SQLite runs through a stand-in for the helper that spawns the
-> real worker per statement and kills it at the limit. A new engine (7.5)
-> joins by adding an entry and a service container to the CI job.
+> real worker per statement and kills it at the limit. The 7.5 HTTP
+> engines have entries too; a new engine joins by adding an entry and a
+> service container to the CI job.
+>
+> The HTTP engines (7.5) need no driver: `engines/http-transport.ts` is a
+> small pooled client on `node:http`/`node:https`, not global `fetch`,
+> because `fetch` can't dial the network guard's checked IP while checking
+> TLS against the host name without undici's own `Agent`. It dials the IP
+> with the name as `servername` and `Host`, caps a response at 32 MiB,
+> streams line by line, and maps statuses into `DatabaseError`. ClickHouse
+> is relational (HTTP interface, `JSONCompactEachRowWithNamesAndTypes`,
+> `readonly=2` on read-only queries, cancel by `query_id` and `KILL QUERY`).
+> Elasticsearch and OpenSearch are a `search` model (`SearchEngine`) and
+> InfluxDB 2 a `time-series` model (`TimeSeriesEngine`), each with its own
+> service, controller and change type; CouchDB is a `DocumentEngine`, so it
+> reuses the document screens with Mango `_find`. Read-only there has no
+> server switch, so it is the shape of the request: search sends only
+> URLs the API builds (`_search`, `_count`, `_mapping`), CouchDB only
+> `_find`, and InfluxDB checks Flux against a list of reading packages and
+> refuses `to()`, and InfluxQL to `SELECT`/`SHOW`/`EXPLAIN`. Edits carry the
+> engine's own concurrency check (`if_seq_no`/`if_primary_term`, `_rev`),
+> so a document changed since it was read is refused, not overwritten.
 >
 > Driver packs (7.5): SQL Server (`tedious`), Oracle (`oracledb` thin),
 > Cassandra/ScyllaDB (`cassandra-driver`) and Neo4j (`neo4j-driver`) are not

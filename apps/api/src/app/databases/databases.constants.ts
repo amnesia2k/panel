@@ -1,6 +1,6 @@
 /**
  * Engines the API has an adapter for. The protocol knows more
- * (DatabaseEngine): the rest arrive in Phase 7.5.
+ * (DatabaseEngine): the rest arrive with the driver packs (Phase 7.5).
  */
 export const SUPPORTED_ENGINES = [
   'postgresql',
@@ -11,6 +11,11 @@ export const SUPPORTED_ENGINES = [
   'valkey',
   'mongodb',
   'memcached',
+  'clickhouse',
+  'elasticsearch',
+  'opensearch',
+  'couchdb',
+  'influxdb',
   // 7.5, on driver packs (domain/driver-packs.ts):
   'mssql',
   'oracle',
@@ -69,3 +74,7 @@ export const MAX_SCAN_CALLS = 50;
 export const VALUE_ITEMS_PAGE = 200;
 /** Documents per page in the document browser and per query. */
 export const DOCUMENTS_PAGE = 100;
+/** Search hits per page in the search browser and per query. */
+export const SEARCH_HITS_PAGE = 100;
+/** Points (rows) a time-series query returns at most. */
+export const TIME_SERIES_ROWS = 5_000;

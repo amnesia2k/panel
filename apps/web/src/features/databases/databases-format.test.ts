@@ -5,6 +5,7 @@ import {
   confirmFromError,
   connectionWhere,
   cutColumnsByRow,
+  discoveredPrefill,
   engineFromConnectionString,
   formatEstimate,
   maskConnectionString,
@@ -29,6 +30,11 @@ describe("connection strings", () => {
     expect(engineFromConnectionString("rediss://h")).toBe("redis");
     expect(engineFromConnectionString("mongodb+srv://h/d")).toBe("mongodb");
     expect(engineFromConnectionString("memcached://h")).toBeUndefined();
+    // http(s):// fits whichever HTTP engine is picked, and no other.
+    expect(engineFromConnectionString("https://elastic:pw@search.example.com", "elasticsearch")).toBe("elasticsearch");
+    expect(engineFromConnectionString("http://127.0.0.1:8086/panel", "influxdb")).toBe("influxdb");
+    expect(engineFromConnectionString("http://127.0.0.1:8123", "postgresql")).toBeUndefined();
+    expect(engineFromConnectionString("http://127.0.0.1:8123")).toBeUndefined();
     expect(engineFromConnectionString("sqlserver://h:1433;databaseName=app")).toBe("mssql");
     expect(engineFromConnectionString("oracle://u:p@h:1521/FREEPDB1")).toBe("oracle");
     expect(engineFromConnectionString("scylla://h/ks")).toBe("cassandra");
@@ -109,5 +115,22 @@ describe("editing helpers", () => {
   it("counts changed rows", () => {
     expect(rowsChangedText(1)).toBe("1 row changed");
     expect(rowsChangedText(3)).toBe("3 rows changed");
+  });
+});
+
+describe("discoveredPrefill", () => {
+  const found = { engine: "influxdb", host: "0.0.0.0", port: 8086, installedByPanel: true, source: "docker" as const };
+  it("fills the recipe's login for a container the panel installed", () => {
+    expect(discoveredPrefill(found)).toEqual({ engine: "influxdb", host: "127.0.0.1", port: 8086, username: "admin", database: "panel" });
+  });
+  it("leaves the login to type for one installed some other way", () => {
+    expect(discoveredPrefill({ ...found, engine: "elasticsearch", host: "127.0.0.1", port: 9200, installedByPanel: false })).toEqual({
+      engine: "elasticsearch",
+      host: "127.0.0.1",
+      port: 9200,
+    });
+  });
+  it("is only for the HTTP engines", () => {
+    expect(discoveredPrefill({ ...found, engine: "postgresql", port: 5432 })).toBeUndefined();
   });
 });

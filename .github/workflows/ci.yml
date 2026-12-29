@@ -86,6 +86,47 @@ jobs:
       memcached:
         image: memcached:1.6
         ports: ['11211:11211']
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.8
+        env:
+          CLICKHOUSE_USER: panel
+          CLICKHOUSE_PASSWORD: panel-test
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+        ports: ['8123:8123']
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping" --health-interval 5s --health-timeout 5s --health-retries 30
+      # Security stays on (the login is what the adapter must send), but
+      # HTTP TLS is off so the job needs no generated certificate.
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+        env:
+          discovery.type: single-node
+          ELASTIC_PASSWORD: panel-test
+          xpack.security.http.ssl.enabled: 'false'
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ['9200:9200']
+        options: >-
+          --health-cmd "curl -sf -u elastic:panel-test http://127.0.0.1:9200/_cluster/health" --health-interval 5s --health-timeout 5s --health-retries 40
+      couchdb:
+        image: couchdb:3
+        env:
+          COUCHDB_USER: panel
+          COUCHDB_PASSWORD: panel-test
+        ports: ['5984:5984']
+        options: >-
+          --health-cmd "curl -sf http://127.0.0.1:5984/_up" --health-interval 5s --health-timeout 5s --health-retries 30
+      influxdb:
+        image: influxdb:2
+        env:
+          DOCKER_INFLUXDB_INIT_MODE: setup
+          DOCKER_INFLUXDB_INIT_USERNAME: admin
+          DOCKER_INFLUXDB_INIT_PASSWORD: panel-test-pw
+          DOCKER_INFLUXDB_INIT_ORG: panel
+          DOCKER_INFLUXDB_INIT_BUCKET: default
+          DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: panel-test-token
+        ports: ['8086:8086']
+        options: >-
+          --health-cmd "influx ping" --health-interval 5s --health-timeout 5s --health-retries 30
       # The driver-pack engines (Phase 7.5). SQL Server's image is amd64 only,
       # like this runner. The health checks wait for each to take logins.
       mssql:
@@ -147,6 +188,15 @@ jobs:
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
         run: bunx jest src/app/databases/engines/nosql.integration.spec.ts --forceExit
+      - name: Adapters against ClickHouse 25.8, Elasticsearch 8, CouchDB 3 and InfluxDB 2
+        working-directory: apps/api
+        env:
+          DB_TEST_CLICKHOUSE_URL: http://panel:panel-test@127.0.0.1:8123/default
+          DB_TEST_ELASTIC_URL: http://elastic:panel-test@127.0.0.1:9200
+          DB_TEST_COUCHDB_URL: http://panel:panel-test@127.0.0.1:5984
+          DB_TEST_INFLUX_URL: http://admin:panel-test-pw@127.0.0.1:8086/panel
+          DB_TEST_INFLUX_TOKEN: panel-test-token
+        run: bunx jest src/app/databases/engines/http-engines.integration.spec.ts --forceExit
       # Loads each driver the way a server does: from a pack built by the
       # release script, signed (with a key made for the run), checked and
       # unpacked by DriverPacksService.
@@ -164,6 +214,10 @@ jobs:
           DB_TEST_VALKEY_URL: redis://127.0.0.1:6380
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
+          DB_TEST_CLICKHOUSE_URL: http://panel:panel-test@127.0.0.1:8123/default
+          DB_TEST_ELASTIC_URL: http://elastic:panel-test@127.0.0.1:9200
+          DB_TEST_COUCHDB_URL: http://panel:panel-test@127.0.0.1:5984
+          DB_TEST_INFLUX_URL: http://admin:panel-test-pw@127.0.0.1:8086/panel
           DB_TEST_DRIVER_PACKS: ${{ github.workspace }}/dist/packs
           DB_TEST_MSSQL_URL: sqlserver://sa:Panel-test-2022@127.0.0.1:1433/master
           DB_TEST_ORACLE_URL: oracle://panel:panel-test@127.0.0.1:1521/FREEPDB1

@@ -31,11 +31,19 @@ export const DEFAULT_PORT: Record<Engine, number> = {
   valkey: 6379,
   mongodb: 27017,
   memcached: 11211,
+  clickhouse: 8123,
+  elasticsearch: 9200,
+  opensearch: 9200,
+  couchdb: 5984,
+  influxdb: 8086,
   mssql: 1433,
   oracle: 1521,
   cassandra: 9042,
   neo4j: 7687,
 };
+
+/** Engines spoken to over HTTP: an http(s):// string fits any of them, so the one picked is kept. */
+export const HTTP_ENGINES: readonly Engine[] = ["clickhouse", "elasticsearch", "opensearch", "couchdb", "influxdb"];
 
 /** Engines whose rows Browse can change one by one (the API builds the statement); the rest change from Query. */
 export const ROW_CHANGE_ENGINES: ReadonlySet<string> = new Set(["postgresql", "mysql", "mariadb", "sqlite"]);
@@ -60,6 +68,28 @@ export function discoveredWhere(d: Discovered): string {
 }
 
 /**
+ * The connection form, filled in for an HTTP engine found on this server.
+ * A container the panel installed has the admin login its recipe made
+ * (and InfluxDB the "panel" organisation); only the password is left to
+ * type. undefined for engines the panel makes its own account on, or opens
+ * another way.
+ */
+export function discoveredPrefill(
+  d: Pick<Discovered, "engine" | "host" | "port" | "installedByPanel" | "source">,
+): { engine: Engine; host: string; port: number; username?: string; database?: string } | undefined {
+  const engine = HTTP_ENGINES.find((e) => e === d.engine);
+  if (!engine || d.source === "file" || d.port === 0) return undefined;
+  // Listening on every address still means this server: dial loopback.
+  const host = d.host === "" || d.host === "0.0.0.0" || d.host === "::" ? "127.0.0.1" : d.host;
+  const base = { engine, host, port: d.port };
+  if (!d.installedByPanel || !PANEL_RECIPE_ADMIN.has(engine)) return base;
+  return { ...base, username: "admin", ...(engine === "influxdb" ? { database: "panel" } : {}) };
+}
+
+/** The HTTP engines Tools › Databases installs, each with an "admin" login (database_images.go). */
+const PANEL_RECIPE_ADMIN: ReadonlySet<Engine> = new Set(["clickhouse", "couchdb", "influxdb"]);
+
+/**
  * A pasted connection string with its password hidden, to show back
  * what the panel read: postgres://app:••••••@host/db.
  */
@@ -69,9 +99,14 @@ export function maskConnectionString(text: string): string {
   );
 }
 
-/** The engine a connection string names, if the panel can open it here. */
-export function engineFromConnectionString(text: string): Engine | undefined {
+/**
+ * The engine a connection string names, if the panel can open it here.
+ * http(s):// names no engine of its own: it fits the HTTP engine picked
+ * (`picked`), and nothing else.
+ */
+export function engineFromConnectionString(text: string, picked?: Engine): Engine | undefined {
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(text.trim())?.[1]?.toLowerCase();
+  if (scheme === "http" || scheme === "https") return picked && HTTP_ENGINES.includes(picked) ? picked : undefined;
   if (scheme === "postgres" || scheme === "postgresql") return "postgresql";
   if (scheme === "mysql") return "mysql";
   if (scheme === "mariadb") return "mariadb";

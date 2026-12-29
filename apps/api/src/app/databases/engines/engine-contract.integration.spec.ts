@@ -7,7 +7,12 @@ import * as ts from 'typescript';
 import type { RpcMethodName, RpcMethods } from '@panel/protocol';
 import { HelperRpcError } from '../../../common/helper/helper-rpc.errors';
 import type { HelperRpc } from '../../../common/helper/helper-rpc.interface';
-import { DOCUMENTS_PAGE, KEYS_PAGE, SCAN_COUNT } from '../databases.constants';
+import {
+  DOCUMENTS_PAGE,
+  KEYS_PAGE,
+  SCAN_COUNT,
+  SEARCH_HITS_PAGE,
+} from '../databases.constants';
 import {
   toDatabaseError,
   type DatabaseErrorKind,
@@ -18,7 +23,14 @@ import type {
   DatabaseEngine,
   TableRef,
 } from './database-engine';
+import { ClickhouseEngine } from './clickhouse.engine';
+import { CouchdbEngine, type CouchPool } from './couchdb.engine';
+import { ElasticsearchEngine, OpensearchEngine } from './elasticsearch.engine';
 import type { AnyEngine } from './engine-models';
+import type { HttpPool } from './http-transport';
+import { InfluxdbEngine } from './influxdb.engine';
+import type { SearchEngine } from './search-engine';
+import type { TimeSeriesEngine } from './time-series-engine';
 import type { DocumentEngine } from './document-engine';
 import type { KeyValueEngine } from './key-value-engine';
 import { MemcachedEngine } from './memcached.engine';
@@ -55,11 +67,13 @@ import { OracleEngine } from './oracle.engine';
  * script (src/workers/sqlite-worker.ts) started per statement, behind a
  * stand-in for the helper's databases.sqliteQuery.
  *
- * To add an engine (7.5: ClickHouse, Elasticsearch, CouchDB…), add one
- * entry to CONTRACT_ENGINES and its service to the CI job.
+ * To add an engine, add one entry to CONTRACT_ENGINES and its service to
+ * the CI job.
  *
  *   DB_TEST_PG_URL, DB_TEST_MYSQL_URL, DB_TEST_REDIS_URL,
- *   DB_TEST_VALKEY_URL, DB_TEST_MONGO_URL, DB_TEST_MEMCACHED
+ *   DB_TEST_VALKEY_URL, DB_TEST_MONGO_URL, DB_TEST_MEMCACHED,
+ *   DB_TEST_CLICKHOUSE_URL, DB_TEST_ELASTIC_URL, DB_TEST_OPENSEARCH_URL,
+ *   DB_TEST_COUCHDB_URL, DB_TEST_INFLUX_URL (the path is the organisation)
  *
  * The driver-pack engines (SQL Server, Oracle, Cassandra, Neo4j) also need
  * DB_TEST_DRIVER_PACKS, the packs CI built: their drivers load from those
@@ -128,12 +142,14 @@ interface ContractEntry<E extends AnyEngine = AnyEngine> {
   /** A read whose answer is known from the fixture. */
   query(engine: E, pool: unknown, target: ConnectionTarget): Promise<unknown>;
   expected: unknown;
-  /** A change asked for on a read-only path: the engine must refuse it. */
-  writeReadOnly(
-    engine: E,
-    pool: unknown,
-    target: ConnectionTarget,
-  ): Promise<unknown>;
+  /**
+   * A change asked for on a read-only path: the engine must refuse it. A
+   * string says why the engine has no write on its read path at all
+   * (search and CouchDB only ever send reads the API built).
+   */
+  writeReadOnly:
+    | ((engine: E, pool: unknown, target: ConnectionTarget) => Promise<unknown>)
+    | string;
   /** Something slower than SLOW_LIMIT_MS, run under it; a string says why there is none. */
   slow:
     | ((
@@ -303,7 +319,10 @@ function relational(
     },
     expected: FIXTURE_ITEMS,
     writeReadOnly: (engine, pool, t) =>
-      sql(engine, pool, t.database, 'DELETE FROM contract_items'),
+      // WHERE 1 = 1: ClickHouse's DELETE needs a WHERE, and every SQL engine
+      // here accepts it. Without it ClickHouse answered a syntax error, not
+      // its read-only refusal.
+      sql(engine, pool, t.database, 'DELETE FROM contract_items WHERE 1 = 1'),
     slow: (engine, pool, t, timeoutMs) =>
       sql(engine, pool, t.database, dialect.sleep(5), true, timeoutMs),
     async cancel(engine, pool, t) {
@@ -749,6 +768,274 @@ const mongoEntry = entry<DocumentEngine>({
   ],
 });
 
+// ─── HTTP engines (7.5: ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB) ───────────────
+
+/** Errors every HTTP engine maps the same way. */
+const HTTP_ERRORS: ErrorCase[] = [
+  {
+    what: 'a wrong password',
+    target: { password: WRONG_PASSWORD },
+    kind: 'wrong_password',
+  },
+  {
+    what: 'a port nothing listens on',
+    target: { host: '127.0.0.1', port: 1 },
+    kind: 'unreachable',
+  },
+];
+
+/**
+ * A read ClickHouse can't finish for many minutes (hashing a trillion
+ * numbers), so the limit or Cancel is what ends it. sleep() is capped at
+ * 3 s, so it can't stand in for a long read.
+ */
+const CLICKHOUSE_RUNAWAY =
+  'SELECT sum(sipHash64(number)) FROM numbers_mt(1000000000000)';
+
+const clickhouseEntry = relational(
+  'ClickHouse',
+  targetFrom(process.env.DB_TEST_CLICKHOUSE_URL, 'clickhouse'),
+  () => new ClickhouseEngine(),
+  {
+    schema: (t) => t.database,
+    seed: [
+      'DROP TABLE IF EXISTS contract_items',
+      'CREATE TABLE contract_items (id Int32, label String) ENGINE = MergeTree ORDER BY id',
+      `INSERT INTO contract_items SELECT number + 1, concat('item ', toString(number + 1)) FROM numbers(${FIXTURE_ITEMS})`,
+    ],
+    sleep: () => CLICKHOUSE_RUNAWAY,
+  },
+  {
+    // A ClickHouse primary key isn't unique, so the page has none to keyset
+    // on: it pages by OFFSET, and only a sort makes that order stable.
+    async readPage(engine, pool, t, cursor) {
+      const ref = relationalRef(t, (target) => target.database);
+      const info = await engine.table(pool, ctx, ref);
+      const built = buildRowsQuery(engine.dialect, info, {
+        sort: 'id',
+        dir: 'asc',
+        filters: [],
+        cursor: cursor || undefined,
+        limit: RELATIONAL_PAGE,
+      });
+      const result = await engine.query(pool, ctx, {
+        database: ref.database,
+        sql: built.sql,
+        params: built.params,
+        readOnly: true,
+        timeoutMs: 10_000,
+        maxRows: RELATIONAL_PAGE,
+        adHoc: false,
+      });
+      return {
+        items: result.rows.map((row) => String(row[0])),
+        next: nextCursor(
+          built.paging,
+          result.rows.at(-1),
+          RELATIONAL_PAGE,
+          result.hasMore,
+        ),
+      };
+    },
+    errors: HTTP_ERRORS,
+  },
+);
+
+/** The fixture as Elasticsearch's _bulk body: one action line and one document line per item. */
+function bulkBody(index: string): string {
+  return (
+    ids()
+      .map((id) =>
+        [
+          JSON.stringify({ index: { _index: index, _id: id } }),
+          JSON.stringify({ n: Number(id), label: `item ${id}` }),
+        ].join('\n'),
+      )
+      .join('\n') + '\n'
+  );
+}
+
+function searchEntry(
+  name: string,
+  target: ConnectionTarget | null,
+  create: () => SearchEngine<HttpPool>,
+): ContractEntry {
+  return entry<SearchEngine<HttpPool>>({
+    name,
+    target,
+    create,
+    // Setup only: the adapter never creates or deletes an index.
+    async seed(_engine, pool) {
+      const http = pool as HttpPool;
+      await http.send({ method: 'DELETE', path: '/contract_items', timeoutMs: 30_000 });
+      const response = await http.send({
+        method: 'POST',
+        path: '/_bulk?refresh=true',
+        headers: { 'content-type': 'application/x-ndjson' },
+        body: bulkBody('contract_items'),
+        timeoutMs: 60_000,
+      });
+      if (response.status >= 300) throw new Error(`_bulk: ${response.body}`);
+    },
+    async browse(engine, pool) {
+      const tree = await engine.indices(pool as HttpPool, ctx);
+      return tree.indices.map((i) => i.name);
+    },
+    fixture: 'contract_items',
+    pageCap: SEARCH_HITS_PAGE,
+    async readPage(engine, pool, _t, cursor) {
+      const page = await engine.page(pool as HttpPool, ctx, {
+        index: 'contract_items',
+        text: '',
+        cursor,
+        limit: SEARCH_HITS_PAGE,
+        timeoutMs: 10_000,
+      });
+      return { items: page.hits.map((h) => h.id), next: page.nextCursor };
+    },
+    async query(engine, pool) {
+      const result = await engine.query(pool as HttpPool, ctx, {
+        index: 'contract_items',
+        body: '{"size": 0, "query": {"match_all": {}}}',
+        timeoutMs: 10_000,
+        maxHits: 10,
+      });
+      return result.total;
+    },
+    expected: FIXTURE_ITEMS,
+    writeReadOnly:
+      'the Query tab only sends _search to an index URL the API builds; changes go through their own route, refused for read-only connections before any request.',
+    slow: 'a search over the fixture ends in milliseconds; the request limit itself is covered by http-engines.spec.ts.',
+    cancel: 'the panel offers no Cancel for a search; it ends at its time limit.',
+    errors: HTTP_ERRORS,
+  });
+}
+
+const couchEntry = entry<DocumentEngine>({
+  name: 'CouchDB',
+  target: targetFrom(process.env.DB_TEST_COUCHDB_URL, 'couchdb'),
+  create: () => new CouchdbEngine(),
+  // Setup only: the adapter never creates or drops a database.
+  async seed(_engine, pool) {
+    const { http } = pool as CouchPool;
+    await http.send({ method: 'DELETE', path: '/contract_items', timeoutMs: 30_000 });
+    await http.send({ method: 'PUT', path: '/contract_items', timeoutMs: 30_000 });
+    const response = await http.send({
+      method: 'POST',
+      path: '/contract_items/_bulk_docs',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        docs: ids().map((id) => ({ _id: `item-${id}`, n: Number(id) })),
+      }),
+      timeoutMs: 60_000,
+    });
+    if (response.status >= 300) throw new Error(`_bulk_docs: ${response.body}`);
+  },
+  async browse(engine, pool) {
+    const tree = await engine.tree(pool, ctx, '');
+    return tree.collections.map((c) => c.name);
+  },
+  fixture: 'contract_items',
+  pageCap: DOCUMENTS_PAGE,
+  async readPage(engine, pool, _t, cursor) {
+    const page = await engine.find(pool, ctx, {
+      ref: { database: '', collection: 'contract_items' },
+      filter: '',
+      sort: '',
+      projection: '',
+      cursor,
+      limit: DOCUMENTS_PAGE,
+      timeoutMs: 10_000,
+    });
+    return {
+      items: page.documents.map((d) =>
+        String((JSON.parse(d.json) as { n: number }).n),
+      ),
+      next: page.nextCursor,
+    };
+  },
+  async query(engine, pool) {
+    const result = await engine.query(pool, ctx, {
+      ref: { database: '', collection: 'contract_items' },
+      operation: 'find',
+      body: '{"selector": {"n": 7}}',
+      readOnly: true,
+      timeoutMs: 10_000,
+      maxDocuments: 10,
+    });
+    return result.documents.map((d) => (JSON.parse(d.json) as { n: number }).n);
+  },
+  expected: [7],
+  writeReadOnly:
+    'the Query tab only runs Mango _find, which can only read; changes go through their own route, refused for read-only connections.',
+  slow: 'a Mango query over the fixture ends in milliseconds; the request limit itself is covered by http-engines.spec.ts.',
+  cancel: 'the panel offers no Cancel for CouchDB; a request ends at its time limit.',
+  errors: HTTP_ERRORS,
+});
+
+/** The bucket InfluxDB's setup made (DOCKER_INFLUXDB_INIT_BUCKET in CI). */
+const INFLUX_BUCKET = 'default';
+const INFLUX_RANGE = `from(bucket: "${INFLUX_BUCKET}") |> range(start: -1d) |> filter(fn: (r) => r._measurement == "contract_items")`;
+
+function flux(engine: TimeSeriesEngine, pool: unknown, text: string, readOnly = true) {
+  return engine.query(pool, ctx, {
+    language: 'flux',
+    text,
+    bucket: '',
+    readOnly,
+    timeoutMs: 10_000,
+    maxRows: 1_000,
+  });
+}
+
+const influxEntry = entry<TimeSeriesEngine>({
+  name: 'InfluxDB',
+  target: targetFrom(process.env.DB_TEST_INFLUX_URL, 'influxdb'),
+  create: () => new InfluxdbEngine(),
+  async seed(engine, pool) {
+    // One point a second, ending a minute ago, so every one is inside -1d.
+    const first = Math.floor(Date.now() / 1000) - 60 - FIXTURE_ITEMS;
+    const lines = ids()
+      .map((id) => `contract_items,source=contract n=${id}i ${first + Number(id)}`)
+      .join('\n');
+    await engine.applyChange(
+      pool,
+      ctx,
+      { kind: 'points.write', bucket: INFLUX_BUCKET, lines, precision: 's' },
+      30_000,
+    );
+  },
+  async browse(engine, pool) {
+    return engine.measurements(pool, ctx, INFLUX_BUCKET);
+  },
+  fixture: 'contract_items',
+  pageCap: 100,
+  // A time series pages by time: sorted, then limit/offset, as a user's Flux would.
+  async readPage(engine, pool, _t, cursor) {
+    const offset = Number(cursor || '0');
+    const table = await flux(
+      engine,
+      pool,
+      `${INFLUX_RANGE} |> sort(columns: ["_time"]) |> limit(n: 100, offset: ${offset})`,
+    );
+    const value = table.columns.indexOf('_value');
+    return {
+      items: table.rows.map((row) => String(row[value])),
+      next: table.rows.length === 100 ? String(offset + 100) : null,
+    };
+  },
+  async query(engine, pool) {
+    const table = await flux(engine, pool, `${INFLUX_RANGE} |> count()`);
+    return Number(table.rows[0]?.[table.columns.indexOf('_value')]);
+  },
+  expected: FIXTURE_ITEMS,
+  writeReadOnly: (engine, pool) =>
+    flux(engine, pool, `${INFLUX_RANGE} |> to(bucket: "${INFLUX_BUCKET}")`),
+  slow: 'a Flux query over the fixture ends in milliseconds; the request limit itself is covered by http-engines.spec.ts.',
+  cancel: 'a Flux query over the fixture ends before Cancel could reach it; aborting the request is covered by http-engines.spec.ts.',
+  errors: HTTP_ERRORS,
+});
+
 // ─── The driver-pack engines (7.5) ───────────────
 
 /** A driver-pack engine's target, only when its packs were built too. */
@@ -1067,6 +1354,19 @@ const CONTRACT_ENGINES: ContractEntry[] = [
   ),
   mongoEntry,
   memcachedEntry,
+  clickhouseEntry,
+  searchEntry(
+    'Elasticsearch',
+    targetFrom(process.env.DB_TEST_ELASTIC_URL, 'elasticsearch'),
+    () => new ElasticsearchEngine(),
+  ),
+  searchEntry(
+    'OpenSearch',
+    targetFrom(process.env.DB_TEST_OPENSEARCH_URL, 'opensearch'),
+    () => new OpensearchEngine(),
+  ),
+  couchEntry,
+  influxEntry,
   ...PACK_ENTRIES,
 ];
 
@@ -1123,14 +1423,24 @@ for (const c of CONTRACT_ENGINES) {
       await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
     });
 
-    it('refuses a change on a read-only path, and changes nothing', async () => {
-      const error = await c.writeReadOnly(engine, pool, t).then(
-        () => new Error('the change was allowed'),
-        (e: unknown) => e,
-      );
-      expect(toDatabaseError(error, []).kind).toBe('read_only');
-      await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
-    });
+    const writeReadOnly = c.writeReadOnly;
+    (typeof writeReadOnly === 'function' ? it : it.skip)(
+      typeof writeReadOnly === 'function'
+        ? 'refuses a change on a read-only path, and changes nothing'
+        : `has no write on its read path: ${writeReadOnly}`,
+      async () => {
+        if (typeof writeReadOnly !== 'function') return;
+        const error = await writeReadOnly(engine, pool, t).then(
+          () => new Error('the change was allowed'),
+          (e: unknown) => e,
+        );
+        const mapped = toDatabaseError(error, []);
+        // Kind and message as one string, so a failure prints what happened:
+        // the engine's own refusal text, or "the change was allowed".
+        expect(`${mapped.kind}: ${mapped.message}`).toMatch(/^read_only: /);
+        await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
+      },
+    );
 
     const slow = c.slow;
     (typeof slow === 'function' ? it : it.skip)(

@@ -1,6 +1,7 @@
 import { Command, GuideHeading, HelpGuide, Note, Warning } from "@/components/help/help-guide";
+import type { DataModel } from "../databases-contracts";
 
-type Model = "relational" | "key-value" | "document" | "graph";
+type Model = DataModel;
 
 /** Overview: reading the numbers, per data model. */
 export function OverviewGuide({ model }: { model: Model }) {
@@ -36,6 +37,19 @@ export function OverviewGuide({ model }: { model: Model }) {
           <li>
             <strong>Operation counts</strong>: reads, writes and commands since MongoDB started. Look twice a minute apart to see
             the rate. A WiredTiger cache near 100% means the data the app uses doesn&apos;t fit in RAM.
+          </li>
+        ) : null}
+        {model === "search" ? (
+          <li>
+            <strong>Cluster health and heap</strong>: yellow on one server is normal (a replica has no second node to live on);
+            red means some data can&apos;t be read. A JVM heap that stays above 85% leads to slow searches and, at the limit,
+            refused requests.
+          </li>
+        ) : null}
+        {model === "time-series" ? (
+          <li>
+            <strong>Health check and heap</strong>: <code>pass</code> means InfluxDB is ready to read and write. Bucket sizes
+            aren&apos;t reported by InfluxDB 2, so the list shows names only.
           </li>
         ) : null}
         <li>

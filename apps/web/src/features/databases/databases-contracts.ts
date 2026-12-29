@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Engines the API can open (7.1 SQL, 7.2 key-value and document, 7.5 the driver-pack engines). */
+/** Engines the API can open (7.1 SQL, 7.2 key-value and document, 7.5 the HTTP and driver-pack engines). */
 export const ENGINES = [
   "postgresql",
   "mysql",
@@ -10,6 +10,11 @@ export const ENGINES = [
   "valkey",
   "mongodb",
   "memcached",
+  "clickhouse",
+  "elasticsearch",
+  "opensearch",
+  "couchdb",
+  "influxdb",
   "mssql",
   "oracle",
   "cassandra",
@@ -18,7 +23,7 @@ export const ENGINES = [
 export type Engine = (typeof ENGINES)[number];
 
 /** How an engine stores data: the connection page picks its screens by this, never by engine name. */
-export const DATA_MODELS = ["relational", "key-value", "document", "graph"] as const;
+export const DATA_MODELS = ["relational", "key-value", "document", "search", "time-series", "graph"] as const;
 export type DataModel = (typeof DATA_MODELS)[number];
 
 export const TLS_MODES = ["disable", "require", "verify"] as const;
@@ -30,6 +35,8 @@ const capabilitiesSchema = z.object({
   cancel: z.boolean(),
   explain: z.boolean(),
   listDatabases: z.boolean(),
+  /** The query languages an engine takes when it has more than one way in (CouchDB: mango; InfluxDB: flux, influxql). */
+  languages: z.array(z.string()).optional(),
   /** Wide-column stores (Cassandra): Browse filters must name the whole partition key. */
   partitionKeyFilters: z.boolean().optional(),
 });

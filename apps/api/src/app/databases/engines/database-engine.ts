@@ -15,7 +15,13 @@ import type {
  * Each model has its own interface (relational here, key-value and
  * document in their own files) on a shared EngineBase.
  */
-export type DataModel = 'relational' | 'key-value' | 'document' | 'graph';
+export type DataModel =
+  | 'relational'
+  | 'key-value'
+  | 'document'
+  | 'search'
+  | 'time-series'
+  | 'graph';
 
 export interface EngineCapabilities {
   /** Has schemas inside a database (PostgreSQL); MySQL's "schema" is its database. */
@@ -27,6 +33,13 @@ export interface EngineCapabilities {
   explain: boolean;
   /** Can list other databases on the same server. */
   listDatabases: boolean;
+  /**
+   * The query languages the Query tab offers, first is the default, for
+   * models with more than one: CouchDB's Mango in the document screens,
+   * Flux and InfluxQL in the time-series ones. Absent means the model's
+   * usual one.
+   */
+  languages?: readonly string[];
   /**
    * Wide-column (Cassandra, ScyllaDB): rows are found by their partition
    * key, so Browse filters only on the key (TableInfo.wideColumn) and

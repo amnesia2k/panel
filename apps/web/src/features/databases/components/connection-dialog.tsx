@@ -9,7 +9,7 @@ import { API_ERROR_CODES } from "@/lib/api/error-codes";
 import { cn } from "@/lib/cn";
 import { testConnection } from "../databases-api";
 import { TLS_MODES, type Connection, type ConnectionInput, type DatabasesOverview, type Engine, type TestResult, type TlsMode } from "../databases-contracts";
-import { DEFAULT_PORT, engineFromConnectionString, maskConnectionString } from "../databases-format";
+import { DEFAULT_PORT, engineFromConnectionString, HTTP_ENGINES, maskConnectionString } from "../databases-format";
 import { useSaveConnection } from "../databases-hooks";
 import { packForEngine } from "../driver-packs-format";
 import { ConnectionGuide, TunnelGuide } from "./databases-guides";
@@ -30,6 +30,37 @@ const SOCKET_PLACEHOLDER: Partial<Record<Engine, string>> = {
   memcached: "/run/memcached/memcached.sock",
 };
 
+/** A pasted connection string for each HTTP engine, as the placeholder. */
+const HTTP_PLACEHOLDER: Partial<Record<Engine, string>> = {
+  clickhouse: "http://default:password@127.0.0.1:8123/default",
+  elasticsearch: "https://elastic:password@search.example.com:9200",
+  opensearch: "https://admin:password@search.example.com:9200",
+  couchdb: "http://admin:password@127.0.0.1:5984/shop",
+  influxdb: "http://admin:password@127.0.0.1:8086/my-org",
+};
+
+/** What the Database field means for engines where it isn't a database. */
+const DATABASE_LABEL: Partial<Record<Engine, string>> = {
+  influxdb: "Organisation",
+  couchdb: "Database (optional)",
+};
+
+/** Engines that take a token or API key as the password, with no user. */
+const TOKEN_HINT: Partial<Record<Engine, string>> = {
+  elasticsearch: "Leave empty to log in with an API key typed as the password.",
+  opensearch: "Leave empty to log in with an API key typed as the password.",
+  influxdb: "Leave empty to log in with an API token typed as the password.",
+};
+
+/** A database found on this server, to start the form from. */
+export interface ConnectionPrefill {
+  engine: Engine;
+  host: string;
+  port: number;
+  username?: string;
+  database?: string;
+}
+
 /** A connection string for each driver-pack engine, as its own tools write it. */
 const STRING_PLACEHOLDER: Partial<Record<Engine, string>> = {
   mssql: "sqlserver://app:password@db.example.com:1433/shop?encrypt=true",
@@ -42,23 +73,25 @@ interface ConnectionDialogProps {
   engines: DatabasesOverview["engines"];
   /** Given when editing; the password is never sent back, so it stays unless replaced. */
   connection?: Connection;
+  prefill?: ConnectionPrefill;
   onClose: () => void;
 }
 
 /** Add or edit a saved connection: fields or a pasted connection string, with a Test button. */
-export function ConnectionDialog({ engines, connection, onClose }: ConnectionDialogProps) {
+export function ConnectionDialog({ engines, connection, prefill, onClose }: ConnectionDialogProps) {
   const choices = engines.filter((e) => e.id !== "sqlite");
   const [way, setWay] = useState<Way>("fields");
   const [name, setName] = useState(connection?.name ?? "");
-  const [engine, setEngine] = useState<Engine>(connection?.engine ?? choices[0]?.id ?? "postgresql");
+  const [engine, setEngine] = useState<Engine>(connection?.engine ?? prefill?.engine ?? choices[0]?.id ?? "postgresql");
   const [connectionString, setConnectionString] = useState("");
-  const [host, setHost] = useState(connection?.host ?? "127.0.0.1");
-  const [port, setPort] = useState(String(connection?.port || DEFAULT_PORT[engine] || ""));
+  const [host, setHost] = useState(connection?.host ?? prefill?.host ?? "127.0.0.1");
+  const [port, setPort] = useState(String(connection?.port || prefill?.port || DEFAULT_PORT[engine] || ""));
   const [socket, setSocket] = useState(connection?.socket ?? "");
-  const [database, setDatabase] = useState(connection?.database ?? "");
-  const [username, setUsername] = useState(connection?.username ?? "");
+  const [database, setDatabase] = useState(connection?.database ?? prefill?.database ?? "");
+  const [username, setUsername] = useState(connection?.username ?? prefill?.username ?? "");
   const [password, setPassword] = useState("");
-  const [tlsMode, setTlsMode] = useState<TlsMode>(connection?.tlsMode ?? "verify");
+  // A database found on this server is reached over loopback: no TLS to check.
+  const [tlsMode, setTlsMode] = useState<TlsMode>(connection?.tlsMode ?? (prefill ? "disable" : "verify"));
   const [caCert, setCaCert] = useState("");
   const [readOnly, setReadOnly] = useState(connection?.readOnly ?? true);
   const [allowPrivate, setAllowPrivate] = useState(connection?.allowPrivate ?? false);
@@ -79,6 +112,9 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
   // Memcached's text protocol has no login and no connection string.
   const isMemcached = engine === "memcached";
   const keyValue = engines.find((e) => e.id === engine)?.model === "key-value";
+  // HTTP engines have no socket; Elasticsearch has no database to pick.
+  const http = HTTP_ENGINES.includes(engine);
+  const noDatabase = engine === "elasticsearch" || engine === "opensearch";
 
   // A different jump host is a different key: confirm it again.
   const changeJump = (nextHost: string, nextPort: string) => {
@@ -125,9 +161,13 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
     };
     if (isSqlite) return { ...common, engine: "sqlite" };
     if (way === "string" && !isMemcached) {
-      const fromString = engineFromConnectionString(connectionString);
+      const fromString = engineFromConnectionString(connectionString, engine);
       if (!fromString) {
-        setFormError("Paste a postgres://, mysql://, mariadb://, redis://, mongodb://, sqlserver://, oracle://, cassandra:// or neo4j:// connection string.");
+        setFormError(
+          http
+            ? "Paste the http:// or https:// address, with the login in it if there is one."
+            : "Paste a postgres://, mysql://, mariadb://, redis://, mongodb://, sqlserver://, oracle://, cassandra:// or neo4j:// connection string (or pick an HTTP engine for an http:// one).",
+        );
         return undefined;
       }
       // mysql:// fits MariaDB and redis:// fits Valkey: keep the one picked.
@@ -139,10 +179,10 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
       ...common,
       ...tunnel(),
       engine,
-      host: socket ? "" : host.trim(),
-      port: socket ? 0 : Number(port) || DEFAULT_PORT[engine],
-      socket: socket.trim(),
-      database: isMemcached ? "" : database.trim(),
+      host: socket && !http ? "" : host.trim(),
+      port: socket && !http ? 0 : Number(port) || DEFAULT_PORT[engine],
+      socket: http ? "" : socket.trim(),
+      database: isMemcached || noDatabase ? "" : database.trim(),
       username: isMemcached ? "" : username.trim(),
       ...(password && !isMemcached ? { password } : {}),
       ...(engine === "mongodb" ? { authSource: authSource.trim() } : {}),
@@ -222,11 +262,12 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
                 value={connectionString}
                 onChange={(e) => setConnectionString(e.target.value)}
                 placeholder={
-                  engine === "mongodb"
+                  HTTP_PLACEHOLDER[engine] ??
+                  (engine === "mongodb"
                     ? "mongodb://app:password@127.0.0.1:27017/shop?authSource=admin"
                     : (STRING_PLACEHOLDER[engine] ?? (keyValue
                       ? "redis://default:password@127.0.0.1:6379/0"
-                      : "postgres://app:password@db.example.com:5432/shop"))
+                      : "postgres://app:password@db.example.com:5432/shop")))
                 }
                 autoComplete="off"
                 spellCheck={false}
@@ -235,31 +276,36 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
               />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
-                <TextField label="Host" value={host} onChange={(e) => setHost(e.target.value)} disabled={socket !== ""} autoComplete="off" />
-                <TextField label="Port" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" disabled={socket !== ""} />
-                <TextField
-                  label="Socket (optional)"
-                  value={socket}
-                  onChange={(e) => setSocket(e.target.value)}
-                  placeholder={SOCKET_PLACEHOLDER[engine] ?? "/run/mysqld/mysqld.sock"}
-                  hint="Used instead of host and port when set."
-                />
+                <TextField label="Host" value={host} onChange={(e) => setHost(e.target.value)} disabled={socket !== "" && !http} autoComplete="off" />
+                <TextField label="Port" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" disabled={socket !== "" && !http} />
+                {!http ? (
+                  <TextField
+                    label="Socket (optional)"
+                    value={socket}
+                    onChange={(e) => setSocket(e.target.value)}
+                    placeholder={SOCKET_PLACEHOLDER[engine] ?? "/run/mysqld/mysqld.sock"}
+                    hint="Used instead of host and port when set."
+                  />
+                ) : null}
                 {!isMemcached ? (
                   <>
-                    <TextField
-                      label={keyValue ? "Database number" : "Database"}
-                      value={database}
-                      onChange={(e) => setDatabase(e.target.value)}
-                      autoComplete="off"
-                      placeholder={keyValue ? "0" : undefined}
-                      inputMode={keyValue ? "numeric" : undefined}
-                    />
+                    {!noDatabase ? (
+                      <TextField
+                        label={keyValue ? "Database number" : (DATABASE_LABEL[engine] ?? "Database")}
+                        value={database}
+                        onChange={(e) => setDatabase(e.target.value)}
+                        autoComplete="off"
+                        placeholder={keyValue ? "0" : undefined}
+                        inputMode={keyValue ? "numeric" : undefined}
+                        hint={engine === "influxdb" ? "Empty means the login's first organisation." : undefined}
+                      />
+                    ) : null}
                     <TextField
                       label="User"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       autoComplete="off"
-                      hint={keyValue ? "Leave empty for a password-only server (requirepass)." : undefined}
+                      hint={keyValue ? "Leave empty for a password-only server (requirepass)." : TOKEN_HINT[engine]}
                     />
                     <TextField
                       label="Password"

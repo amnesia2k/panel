@@ -19,7 +19,7 @@ import { packForEngine } from "../driver-packs-format";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
 import { ActivityTab } from "./activity-tab";
-import { DatabaseGuide, DocumentDatabaseGuide, GraphGuide, KeyValueGuide, WideColumnGuide } from "./databases-guides";
+import { CouchGuide, DatabaseGuide, DocumentDatabaseGuide, GraphGuide, KeyValueGuide, SearchGuide, TimeSeriesGuide, WideColumnGuide } from "./databases-guides";
 import { DriverPackPrompt } from "./driver-pack-prompt";
 import { GraphBrowse } from "./graph-browse";
 import { GraphQuery } from "./graph-query";
@@ -30,6 +30,10 @@ import { KeyValueBrowse } from "./key-value-browse";
 import { KeyValueConsole } from "./key-value-console";
 import { OverviewTab } from "./overview-tab";
 import { QueryTab } from "./query-tab";
+import { SearchBrowse } from "./search-browse";
+import { SearchQuery } from "./search-query";
+import { TimeSeriesBrowse } from "./time-series-browse";
+import { TimeSeriesQuery } from "./time-series-query";
 import { UsersTab } from "./users-tab";
 
 /** Engines the helper can dump (Memcached is a cache: nothing to keep). */
@@ -45,7 +49,7 @@ export interface DatabaseSearch {
   view: TableView;
   /** Key-value Browse: the open key, in base64. */
   key?: string;
-  /** Document Browse: the open collection. */
+  /** Document Browse: the open collection; search: the index; time series: the measurement (the bucket is database). */
   collection?: string;
 }
 
@@ -183,6 +187,10 @@ function ModelTab({ connection, search }: { connection: Connection; search: Data
       ) : (
         <DocumentQuery connection={connection} database={search.database} collection={search.collection} />
       );
+    case "search":
+      return browse ? <SearchBrowse connection={connection} search={search} /> : <SearchQuery connection={connection} index={search.collection} />;
+    case "time-series":
+      return browse ? <TimeSeriesBrowse connection={connection} search={search} /> : <TimeSeriesQuery connection={connection} bucket={search.database} />;
     case "graph":
       return browse ? <GraphBrowse connection={connection} search={search} /> : <GraphQuery connection={connection} database={search.database} />;
     default:
@@ -192,8 +200,11 @@ function ModelTab({ connection, search }: { connection: Connection; search: Data
 
 function ModelGuide({ connection }: { connection: Connection }) {
   if (connection.model === "key-value") return <KeyValueGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "document" && connection.engine === "couchdb") return <CouchGuide port={connection.port} />;
   if (connection.model === "document") return <DocumentDatabaseGuide port={connection.port} />;
+  if (connection.model === "search") return <SearchGuide engine={connection.engine} port={connection.port} />;
+  if (connection.model === "time-series") return <TimeSeriesGuide port={connection.port} />;
   if (connection.model === "graph") return <GraphGuide />;
   if (connection.capabilities.partitionKeyFilters) return <WideColumnGuide />;
-  return <DatabaseGuide />;
+  return <DatabaseGuide engine={connection.engine} />;
 }

@@ -151,6 +151,18 @@ export interface TestResult {
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
+/** Engines reached over HTTP, which take a plain http(s):// URL as their connection string. */
+const HTTP_ENGINES: ReadonlySet<string> = new Set([
+  'clickhouse',
+  'elasticsearch',
+  'opensearch',
+  'couchdb',
+  'influxdb',
+]);
+/** A URL without a port uses its scheme's. */
+const HTTPS_PORT = 443;
+const HTTP_PORT = 80;
+
 /** The database a new access-account connection opens first. */
 const ACCESS_DEFAULT_DATABASE: Partial<Record<SupportedEngine, string>> = {
   postgresql: 'postgres',
@@ -291,7 +303,10 @@ export class DatabaseConnectionsService {
             : "The connection string couldn't be read.",
         );
       }
+      // http(s):// names no engine: it fits any engine that speaks HTTP.
+      const web = parsed.engine === 'http' && HTTP_ENGINES.has(dto.engine);
       const sameFamily =
+        web ||
         parsed.engine === dto.engine ||
         (parsed.engine === 'mysql' && dto.engine === 'mariadb') ||
         (parsed.engine === 'mariadb' && dto.engine === 'mysql') ||
@@ -303,14 +318,20 @@ export class DatabaseConnectionsService {
           "mongodb+srv:// strings name a DNS record the panel would have to follow to hosts it hasn't checked. Paste the standard mongodb:// string instead (Atlas shows it under Connect › Drivers, older driver versions).",
         );
       }
-      if (!sameFamily || !isSupportedEngine(parsed.engine)) {
+      if (!sameFamily || (!web && !isSupportedEngine(parsed.engine))) {
         throw new BadRequestException(
           `That is a ${parsed.engine} connection string, not ${dto.engine}.`,
         );
       }
       fields.host = parsed.host;
       fields.port = parsed.port ?? undefined;
-      fields.database = parsed.database;
+      fields.database = parsed.database || parsed.options.database || '';
+      if (web) {
+        // A URL's scheme says whether it is encrypted, and its default port.
+        const https = /^https:/i.test(dto.connectionString.trim());
+        parsed.tls ??= https ? 'verify' : 'disable';
+        fields.port = parsed.port ?? (https ? HTTPS_PORT : HTTP_PORT);
+      }
       fields.username = parsed.username;
       if (parsed.password !== '') fields.password = parsed.password;
       if (parsed.tls) fields.tlsMode = parsed.tls;
