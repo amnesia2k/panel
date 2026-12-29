@@ -10,6 +10,7 @@ import { UpdateBadge } from "@/features/settings/components/update-badge";
 import { SITE } from "@/lib/site";
 import { AppSidebar } from "./app-sidebar";
 import { MobileNav } from "./mobile-nav";
+import { NavigationGuard } from "./navigation-guard";
 import { ThemeToggle } from "./theme-toggle";
 
 /** Signed-in layout: sidebar (a drawer on phones), top bar, page content. */
@@ -54,6 +55,7 @@ export function AppShell() {
         <main id="main" className="flex-1 px-4 py-6 md:px-8 md:py-8">
           <Outlet />
         </main>
+        <NavigationGuard />
       </div>
     </div>
   );

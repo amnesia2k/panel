@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { useEffect, useRef, useState } from "react";
 import { ApiRequestError } from "@/lib/api/request";
 import { useLiveStream } from "@/lib/live/use-live-stream";
+import { useNavigationLock } from "@/lib/navigation-lock";
 import { applyRecipe, getJobOutput, getRecipe, listJobs, listRecipes, planRecipe, undoJob } from "./setup-api";
 import { jobOutputSchema, type Job, type JobLine, type JobOutput, type RecipeInputs } from "./setup-contracts";
 import { setupKeys } from "./setup-keys";
@@ -148,6 +149,9 @@ export function useJobOutput(id: string): JobOutputState {
       window.clearTimeout(timer);
     };
   }, [id]);
+
+  // This page is the only place the job's progress shows: stay until it ends.
+  useNavigationLock(running, `"${state.job?.title ?? "This job"}" is still running on the server.`);
 
   return state;
 }
