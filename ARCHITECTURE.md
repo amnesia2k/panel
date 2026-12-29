@@ -395,6 +395,25 @@ consumers listen, nobody imports anybody. No `forwardRef`.
 Every batch job: cap the batch (`.limit(100)`), try/catch per item ("one bad
 record must not block the rest"), idempotent on re-run.
 
+> **Panel's pending updates** (Phase 8.5). The helper counts what
+> `apt-get -s upgrade` would update (phased updates left out) and which of
+> those come from a `-security` pocket, cached until apt's state file
+> changes (`recipes/apt_cache.go`). A goroutine in the helper
+> (`ops/recipe/updates.go`, `KeepListsFresh`) looks hourly: when apt's lists
+> are over a day old, the last try was 6 hours ago or more, and no job is
+> running, it runs `apt-get update`, so the count stays true on servers
+> without apt's own daily timer. The API asks through `system.updates` and
+> keeps the answer 30 s; the web polls every 15 minutes for the navbar badge.
+>
+> **Setup steps done per account.** A recipe with `per_person` in its YAML
+> (`node`, `pm2`, `docker-access`) is checked for every human account the
+> helper lists (`recipes/per_person.go`: nvm's Node.js in the home folder,
+> PM2 under nvm, membership of `docker`) and is done when any of them has
+> it; the recipe still applies to one account at a time. Recipes that
+> aren't one-time steps carry a `group` that puts them on another page
+> (`ssh` → SSH access, `databases` → Databases, `updates` → Settings ›
+> Server updates); the setup page only lists the rest.
+
 ## 5. Auth model (shared by web, mobile and API)
 
 - **Access token**: short-lived JWT (≈15 min), sent as `Authorization: Bearer`.
