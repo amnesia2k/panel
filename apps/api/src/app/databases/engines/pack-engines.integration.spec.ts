@@ -1,25 +1,17 @@
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { PanelConfig } from '../../../config/panel-config.validation';
+import type { DriverPackName } from '../domain/driver-packs';
 import { toDatabaseError } from '../domain/database-error';
-import type { DriverPackName, PacksManifest } from '../domain/driver-packs';
-import { DirectoryDriverPackSource } from '../providers/driver-pack-source.provider';
-import { DriverPacksService } from '../services/driver-packs.service';
+import type { DriverPacksService } from '../services/driver-packs.service';
 import { CassandraEngine } from './cassandra.engine';
 import type {
   ConnectionTarget,
   DatabaseEngine,
   QueryRequest,
 } from './database-engine';
+import {
+  installTestPacks,
+  removeTestPacks,
+  TEST_PACKS_DIR,
+} from './driver-packs.test-support';
 import { MssqlEngine } from './mssql.engine';
 import { Neo4jEngine } from './neo4j.engine';
 import { OracleEngine } from './oracle.engine';
@@ -37,7 +29,7 @@ import { OracleEngine } from './oracle.engine';
  *   DB_TEST_NEO4J_URL=bolt://neo4j:pw@127.0.0.1:7687/neo4j
  */
 
-const PACKS_DIR = process.env.DB_TEST_DRIVER_PACKS;
+const PACKS_DIR = TEST_PACKS_DIR;
 const ctx = { ticket: '' };
 
 // Containers on a busy CI runner can be slow to answer the first connection.
@@ -63,57 +55,9 @@ function targetFrom(
   };
 }
 
-let work: string | undefined;
-let packs: Promise<DriverPacksService> | undefined;
+const installedPacks = installTestPacks;
 
-/** Publishes the built packs as a release signed with a fresh key, then installs them. */
-function installedPacks(): Promise<DriverPacksService> {
-  packs ??= (async () => {
-    if (!PACKS_DIR) throw new Error('DB_TEST_DRIVER_PACKS is not set');
-    work = mkdtempSync(join(tmpdir(), 'panel-pack-engines-'));
-    const release = join(work, 'release');
-    mkdirSync(release);
-    const manifest = JSON.parse(
-      readFileSync(join(PACKS_DIR, 'driver-packs.json'), 'utf8'),
-    ) as PacksManifest;
-    const files = ['driver-packs.json', ...manifest.packs.map((p) => p.file)];
-    const lines = files.map((file) => {
-      copyFileSync(join(PACKS_DIR, file), join(release, file));
-      const sha = createHash('sha256')
-        .update(readFileSync(join(release, file)))
-        .digest('hex');
-      return `${sha}  ${file}`;
-    });
-    const sums = Buffer.from(`${lines.join('\n')}\n`);
-    const keys = generateKeyPairSync('ed25519');
-    writeFileSync(join(release, 'SHA256SUMS'), sums);
-    writeFileSync(
-      join(release, 'SHA256SUMS.sig'),
-      sign(null, sums, keys.privateKey),
-    );
-    const config = {
-      storage: { data_dir: work, driver_packs_dir: join(work, 'packs') },
-      updates: { check: false },
-    } as unknown as PanelConfig;
-    const service = new DriverPacksService(
-      config,
-      new DirectoryDriverPackSource(release),
-      {
-        version: manifest.panelVersion,
-        publicKeyPem: keys.publicKey
-          .export({ type: 'spki', format: 'pem' })
-          .toString(),
-      },
-    );
-    for (const pack of manifest.packs) await service.install(pack.name);
-    return service;
-  })();
-  return packs;
-}
-
-afterAll(() => {
-  if (work) rmSync(work, { recursive: true, force: true });
-});
+afterAll(removeTestPacks);
 
 const read = (
   sql: string,

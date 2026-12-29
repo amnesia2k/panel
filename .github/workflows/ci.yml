@@ -147,6 +147,11 @@ jobs:
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
         run: bunx jest src/app/databases/engines/nosql.integration.spec.ts --forceExit
+      # Loads each driver the way a server does: from a pack built by the
+      # release script, signed (with a key made for the run), checked and
+      # unpacked by DriverPacksService.
+      - name: Build the driver packs
+        run: bun installer/release/build-driver-packs.mjs 0.0.0-ci dist/packs
       # The same eight checks for every adapter (PLAN.md 5.9.8), SQLite
       # included through its worker. A 7.5 engine joins with one entry in
       # the spec's CONTRACT_ENGINES and its service container above.
@@ -159,12 +164,12 @@ jobs:
           DB_TEST_VALKEY_URL: redis://127.0.0.1:6380
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
+          DB_TEST_DRIVER_PACKS: ${{ github.workspace }}/dist/packs
+          DB_TEST_MSSQL_URL: sqlserver://sa:Panel-test-2022@127.0.0.1:1433/master
+          DB_TEST_ORACLE_URL: oracle://panel:panel-test@127.0.0.1:1521/FREEPDB1
+          DB_TEST_CASSANDRA_URL: cassandra://127.0.0.1:9042
+          DB_TEST_NEO4J_URL: bolt://neo4j:panel-test-pw@127.0.0.1:7687/neo4j
         run: bunx jest src/app/databases/engines/engine-contract.integration.spec.ts --forceExit
-      # Loads each driver the way a server does: from a pack built by the
-      # release script, signed (with a key made for the run), checked and
-      # unpacked by DriverPacksService.
-      - name: Build the driver packs
-        run: bun installer/release/build-driver-packs.mjs 0.0.0-ci dist/packs
       - name: Adapters on driver packs against SQL Server 2022, Oracle Free 23, Cassandra 5 and Neo4j 5
         working-directory: apps/api
         env:

@@ -37,6 +37,11 @@ const END_EFFECT: Record<Connection["model"], Record<EndQueryMode, string>> = {
       "The operation stops with an error at its next safe point (killOp); the app keeps its connection. A multi-document write may be left half done unless it ran in a transaction.",
     terminate: "",
   },
+  // Neo4j has no Activity tab (no endQuery); listed so every model has its words.
+  graph: {
+    cancel: "The transaction stops with an error and is rolled back; the app keeps its connection.",
+    terminate: "",
+  },
 };
 
 /** Statements running now (refreshed every 5 s), stop one, and the slowest overall. */
