@@ -91,7 +91,8 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 	for _, r := range c.All() {
 		if r.ID == "app" || r.ID == "app-remove" || r.ID == "site-renew" || r.ID == "dotfiles" || r.ID == "htop-config" || r.ID == "panel-domain" ||
 			r.ID == "mongodb" || r.ID == "mysql" || r.ID == "mysql-database" || r.ID == "valkey" ||
-			r.ID == "database-container" || r.ID == "database-container-remove" || r.ID == "ssh-key-remove" {
+			r.ID == "database-container" || r.ID == "database-container-remove" || r.ID == "ssh-key-remove" ||
+			vendorEngines[r.ID].Title != "" {
 			// They need an app or a site first (app_test.go, site_test.go),
 			// a repository to read (terminal_test.go), an htoprc htop wrote
 			// (htop_test.go), or a domain pointing here (panel_domain_test.go).
@@ -99,7 +100,9 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 			// database_engines_test.go (this machine is Debian 12, with
 			// MariaDB, which MySQL can't sit next to). The database
 			// containers need Docker (database_container_test.go). Removing
-			// a key needs one to remove (ssh_access_test.go).
+			// a key needs one to remove (ssh_access_test.go). The vendors'
+			// engines are planned per distribution, memory and processor in
+			// vendor_engines_test.go.
 			continue
 		}
 		plan, err := MakePlan(context.Background(), r, given[r.ID], &catalogMachine{m})
