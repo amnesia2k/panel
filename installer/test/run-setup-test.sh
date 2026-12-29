@@ -212,6 +212,18 @@ except urllib.error.HTTPError as e: print(e.code)
 except Exception: print(0)
 ' "$@"
 }
+# The status once the engine has settled. Elasticsearch and OpenSearch
+# listen before their security layer is ready and answer 503 ("security
+# not initialized") or drop the connection meanwhile, so retry those for up
+# to two minutes. Prints what it got, so a failing check shows the code.
+settled_status() {
+  for _ in $(seq 1 60); do
+    code=$(status "$@")
+    case "$code" in 0|503) sleep 2 ;; *) break ;; esac
+  done
+  echo "  $1${2:+ as $2}: HTTP $code" >&2
+  echo "$code"
+}
 # Listens on PORT, and only on loopback. Java engines (Elasticsearch,
 # OpenSearch, Neo4j) open dual-stack sockets, which ss shows as
 # [::ffff:127.0.0.1]; "localhost" can also bring [::1]. A port that isn't
@@ -259,14 +271,14 @@ case "$DISTRO" in
   debian:12)
     applied admin elasticsearch '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
     check "Elasticsearch only listens here" local_only 9200
-    check "Elasticsearch asks for a login" [ "$(status https://127.0.0.1:9200/)" = 401 ]
-    check "Elasticsearch's elastic account logs in" [ "$(status https://127.0.0.1:9200/ elastic Vendor-test-pw-7)" = 200 ]
+    check "Elasticsearch asks for a login" [ "$(settled_status https://127.0.0.1:9200/)" = 401 ]
+    check "Elasticsearch's elastic account logs in" [ "$(settled_status https://127.0.0.1:9200/ elastic Vendor-test-pw-7)" = 200 ]
     VENDOR="$VENDOR elasticsearch" ;;
   ubuntu:24.04)
     applied admin opensearch '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
     check "OpenSearch only listens here" local_only 9200
-    check "OpenSearch asks for a login" [ "$(status https://127.0.0.1:9200/)" = 401 ]
-    check "OpenSearch's admin logs in" [ "$(status https://127.0.0.1:9200/ admin Vendor-test-pw-7)" = 200 ]
+    check "OpenSearch asks for a login" [ "$(settled_status https://127.0.0.1:9200/)" = 401 ]
+    check "OpenSearch's admin logs in" [ "$(settled_status https://127.0.0.1:9200/ admin Vendor-test-pw-7)" = 200 ]
     VENDOR="$VENDOR opensearch" ;;
   debian:13)
     applied admin clickhouse '{"admin_password":"Vendor-test-pw-7"}' >/dev/null
