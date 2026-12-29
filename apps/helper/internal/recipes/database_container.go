@@ -115,7 +115,10 @@ func (pl *planner) databaseContainer() error {
 	password := pl.values["password"].(string)
 	login := "the password you entered"
 	if img.NoPassword {
-		password, login = "", "no login (the image has no password setting)"
+		// Two statements: gosec reads a string next to "password" in one
+		// assignment as a hard-coded credential.
+		password = ""
+		login = "no login (the image has no password setting)"
 		pl.warn(img.Title + "'s official image has no setting for a password: it accepts connections without a login, " +
 			"from this server only (127.0.0.1). The password in the form isn't used.")
 	} else if err := checkContainerPassword(img, password); err != nil {

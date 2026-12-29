@@ -212,10 +212,21 @@ except urllib.error.HTTPError as e: print(e.code)
 except Exception: print(0)
 ' "$@"
 }
-# Listens on PORT, and only on 127.0.0.1.
+# Listens on PORT, and only on loopback. Java engines (Elasticsearch,
+# OpenSearch, Neo4j) open dual-stack sockets, which ss shows as
+# [::ffff:127.0.0.1]; "localhost" can also bring [::1]. A port that isn't
+# open yet gets 30 s (Neo4j opens Bolt after its HTTP port).
 local_only() {
-  out=$(docker exec "$NAME" ss -ltnH "sport = :$1")
-  [ -n "$out" ] && ! echo "$out" | awk '{print $4}' | grep -qv '^127\.0\.0\.1:'
+  for _ in $(seq 1 30); do
+    out=$(docker exec "$NAME" ss -ltnH "sport = :$1")
+    [ -n "$out" ] && break
+    sleep 1
+  done
+  if [ -n "$out" ] && ! echo "$out" | awk '{print $4}' | grep -qvE '^(127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]|\[::1\]):'; then
+    return 0
+  fi
+  echo "port $1: ${out:-nothing listening}" >&2
+  return 1
 }
 planned() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" "{\"admin_password\":\"Vendor-test-pw-7\"}" | python3 -c 'import json,sys; p=json.load(sys.stdin); sys.exit(bool(p.get("blocked") or p.get("inputErrors")))'; }
 refused_with() { docker exec "$NAME" python3 /root/setup-api.py plan admin "$1" "{\"admin_password\":\"Vendor-test-pw-7\"}" | python3 -c 'import json,sys; sys.exit(sys.argv[1] not in (json.load(sys.stdin).get("blocked") or ""))' "$2"; }

@@ -57,7 +57,7 @@ var vendorRecipes = map[string]struct {
 	repo  string
 	kinds []StepKind
 }{
-	"clickhouse": {"clickhouse", []StepKind{StepFileWrite, StepFileWrite, StepFileWrite, StepAptInstall, StepEngineAdmin, StepServiceEnable}},
+	"clickhouse": {"clickhouse", []StepKind{StepFileWrite, StepFileWrite, StepAptInstall, StepFileWrite, StepEngineAdmin, StepServiceEnable}},
 	"elasticsearch": {"elasticsearch", []StepKind{StepFileWrite, StepFileWrite, StepFileWrite, StepAptInstall, StepFileWrite, StepEngineAdmin,
 		StepServiceEnable}},
 	"opensearch": {"opensearch", []StepKind{StepFileWrite, StepFileWrite, StepFileWrite, StepEngineAdmin, StepFileWrite, StepServiceEnable}},
@@ -227,10 +227,16 @@ func TestVendorRecipesKeepTheEngineOnThisServer(t *testing.T) {
 		if !found {
 			t.Errorf("%s: no file with %q", id, want)
 		}
-		// Before the package, so its first start already listens there.
+		// Before the engine first starts, so it never listens elsewhere.
+		// ClickHouse's package doesn't start it (engine.admin does), and its
+		// config directory only exists once the package is in.
+		startsAt := func(c Change) bool { return c.Kind == StepAptInstall || c.Kind == StepEngineAdmin }
+		if id == "clickhouse" {
+			startsAt = func(c Change) bool { return c.Kind == StepEngineAdmin }
+		}
 		if i, j := slices.IndexFunc(p.Changes, func(c Change) bool { return strings.Contains(c.Content, want) }),
-			slices.IndexFunc(p.Changes, func(c Change) bool { return c.Kind == StepAptInstall || c.Kind == StepEngineAdmin }); i > j {
-			t.Errorf("%s: the address is set after the install", id)
+			slices.IndexFunc(p.Changes, startsAt); i > j {
+			t.Errorf("%s: the address is set after the engine starts", id)
 		}
 	}
 	p, _ := plan(t, "clickhouse", vendorInputs(), newVendorMachine("ubuntu", "noble", 8<<10))
