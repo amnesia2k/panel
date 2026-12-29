@@ -1,19 +1,18 @@
-import { Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
-import { primaryLink } from "@/components/ui/link-styles";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { useSession } from "@/features/auth/auth-hooks";
 import { ServerUpdatesGuide } from "@/features/setup/guides/system-guides";
 import { listsAge, orderedPackages, waitingSummary } from "../server-updates-format";
 import { useServerUpdates } from "../server-updates-hooks";
+import { InstallUpdates } from "./install-updates";
 
 /** Packages listed before the rest fold away. */
 const SHOWN_PACKAGES = 12;
 
 /**
  * Settings › Server updates: the package updates waiting on this server, and
- * the way to install them. Installing updates is recurring, not a one-time
+ * installing them right here. Installing updates is recurring, not a one-time
  * setup step, so it lives here rather than in Server setup.
  */
 export function ServerUpdatesPanel() {
@@ -34,12 +33,7 @@ export function ServerUpdatesPanel() {
             </div>
             {updates.data.packages.length > 0 ? <PackageList packages={orderedPackages(updates.data)} /> : null}
             {isAdmin ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <Link to="/setup/recipes/$recipeId" params={{ recipeId: "system-upgrade" }} className={primaryLink}>
-                  Install updates
-                </Link>
-                <p className="text-xs text-muted-foreground">You see exactly what will change before anything runs.</p>
-              </div>
+              <InstallUpdates />
             ) : (
               <p className="text-muted-foreground">An admin installs updates.</p>
             )}
