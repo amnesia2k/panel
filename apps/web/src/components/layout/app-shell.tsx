@@ -5,6 +5,7 @@ import { SetupBanner } from "@/features/auth/components/setup-banner";
 import { UserMenu } from "@/features/auth/components/user-menu";
 import { StalePageBar } from "@/features/health/components/stale-page-bar";
 import { useSystemInfo } from "@/features/monitoring/monitoring-hooks";
+import { ServerUpdatesBadge } from "@/features/server-updates/components/server-updates-badge";
 import { UpdateBadge } from "@/features/settings/components/update-badge";
 import { SITE } from "@/lib/site";
 import { AppSidebar } from "./app-sidebar";
@@ -42,6 +43,7 @@ export function AppShell() {
             </span>
           ) : null}
           <div className="ml-auto flex items-center gap-1.5">
+            <ServerUpdatesBadge />
             <UpdateBadge />
             <ThemeToggle />
             <UserMenu onLoggedOut={() => void navigate({ to: "/login", replace: true })} />

@@ -2,6 +2,13 @@ id: go
 title: Go
 description: The official Go toolchain from go.dev, in /usr/local/go and on every user's PATH. The download is checked against a checksum built into the panel.
 group: software
+# Go installed another way counts: the distribution's golang-go, or a
+# release unpacked into /usr/local/go by hand (whatever its version).
+# Planning against those only offered to replace a working toolchain.
+set_up_when:
+  packages: [golang-go, golang]
+  files: [/usr/local/go/VERSION]
+  note: Go apps the panel deploys build with /usr/local/go/bin/go.
 inputs:
   - name: version
     label: Version

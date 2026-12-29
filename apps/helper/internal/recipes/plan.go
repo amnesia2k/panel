@@ -50,7 +50,6 @@ type Change struct {
 
 	Version     string // go.install, node.install, pm2.install
 	FromVersion string // go.install: the release replaced; node.install: the previous default
-	Port        int    // ssh.port
 	Database    string // *.database
 	// NewUser, NewDatabase (*.database): which of the two to create.
 	NewUser     bool
@@ -250,8 +249,6 @@ func (pl *planner) step(s Step) error {
 		return pl.pm2Install(s)
 	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		return pl.database(s)
-	case StepSSHPort:
-		return pl.sshPort(s)
 	}
 	if ok, err := pl.stepMore(s); ok {
 		return err

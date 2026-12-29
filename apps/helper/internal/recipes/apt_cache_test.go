@@ -21,8 +21,8 @@ func TestAptStampChangesWithApt(t *testing.T) {
 	if first == "" || first != p.aptStamp() {
 		t.Fatalf("stamp not stable: %q", first)
 	}
-	storeUpgradable(first, []string{"openssl"})
-	if got, ok := cachedUpgradable(first); !ok || len(got) != 1 {
+	storeUpgradable(first, Upgrades{Packages: []string{"openssl"}, Security: []string{"openssl"}})
+	if got, ok := cachedUpgradable(first); !ok || len(got.Packages) != 1 || len(got.Security) != 1 {
 		t.Fatalf("cache miss: %v %v", got, ok)
 	}
 
@@ -36,5 +36,19 @@ func TestAptStampChangesWithApt(t *testing.T) {
 	}
 	if _, ok := cachedUpgradable(""); ok {
 		t.Fatal("an unreadable state must never hit the cache")
+	}
+}
+
+func TestParseSecurityUpgrades(t *testing.T) {
+	out := []byte("Inst openssl [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\n" +
+		"Inst libssl3 [3.0.15-1~deb12u1] (3.0.16-1~deb12u1 Debian-Security:12/stable-security [amd64])\n" +
+		"Inst htop [3.3.0-4] (3.3.0-4build1 Ubuntu:24.04/noble-updates [amd64])\n" +
+		"Conf openssl (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-security [amd64])\n")
+	got := ParseSecurityUpgrades(out)
+	if len(got) != 2 || got[0] != "openssl" || got[1] != "libssl3" {
+		t.Fatalf("security: %v", got)
+	}
+	if all := parseAptSim(out, "Inst"); len(all) != 3 {
+		t.Fatalf("all: %v", all)
 	}
 }

@@ -58,6 +58,9 @@ type Recipe struct {
 	// Ubuntu's docker.io, or Docker's own packages set up by hand, showed as
 	// blocked with a warning, though nothing was wrong and nothing was needed.
 	SetUpWhen *SetUpWhen `yaml:"set_up_when"`
+	// PerPerson marks a recipe applied for one account at a time: the
+	// catalog shows it done for the accounts that already have it.
+	PerPerson *PerPerson `yaml:"per_person"`
 	// ListedWhen hides the recipe from the catalog unless one of these
 	// packages is installed. The switch from docker.io only means something
 	// on a server that has docker.io; elsewhere it would sit there blocked.
@@ -67,10 +70,19 @@ type Recipe struct {
 }
 
 // SetUpWhen lists what counts as the software being there already: any one
-// installed package or any one systemd unit is enough.
+// installed package, systemd unit or file is enough.
 type SetUpWhen struct {
 	Packages []string `yaml:"packages"`
 	Units    []string `yaml:"units"`
+	// Files are absolute paths, for software that isn't a package: Go
+	// unpacked into /usr/local/go by hand, PM2 installed with npm -g.
+	Files []string `yaml:"files"`
+	// Extras are packages the recipe adds on top of the software (pip and
+	// venv next to Python); the note names the missing ones.
+	Extras []string `yaml:"extras"`
+	// Note is added to the "already set up" message: what to know before
+	// relying on the copy that is there.
+	Note string `yaml:"note"`
 }
 
 // Input is one field of the recipe's form.
@@ -128,10 +140,6 @@ type Step struct {
 
 	// Version (go.install, node.install): a choice input of versions.
 	Version string `yaml:"version"`
-	// Port (ssh.port): a port input.
-	Port string `yaml:"port"`
-	// Exclusive (ssh.port): a bool input; true makes the port the only one.
-	Exclusive string `yaml:"exclusive"`
 	// Database (postgres.database, mariadb.database): an identifier input;
 	// user is then an identifier input too, the database account.
 	Database string `yaml:"database"`
@@ -200,12 +208,6 @@ const (
 	// account that owns it, only reachable from this server.
 	StepPostgresDatabase StepKind = "postgres.database"
 	StepMariaDBDatabase  StepKind = "mariadb.database"
-	// StepSSHPort makes sshd listen on a port: next to the current ones, or
-	// (exclusive) instead of them once a login through it is on record.
-	StepSSHPort StepKind = "ssh.port"
-	// StepSSHSocketRestart applies sshd's port on Ubuntu's socket-activated
-	// SSH (22.10+), where ssh.socket, not sshd, listens.
-	StepSSHSocketRestart StepKind = "ssh.socket-restart"
 
 	StepFileSymlink StepKind = "file.symlink"
 	// StepFileRemove deletes a file the panel wrote (it has the marker).
@@ -398,6 +400,16 @@ func (r *Recipe) Validate() error {
 				return fmt.Errorf("set_up_when: %q isn't a unit name", u)
 			}
 		}
+		for _, f := range r.SetUpWhen.Files {
+			if !path.IsAbs(f) || path.Clean(f) != f || strings.Contains(f, "{{") {
+				return fmt.Errorf("set_up_when: file %q must be an absolute, clean path", f)
+			}
+		}
+		for _, p := range r.SetUpWhen.Extras {
+			if !packagePattern.MatchString(p) {
+				return fmt.Errorf("set_up_when: %q isn't a package name", p)
+			}
+		}
 	}
 	inputs := map[string]*Input{}
 	for i := range r.Inputs {
@@ -409,6 +421,11 @@ func (r *Recipe) Validate() error {
 			return fmt.Errorf("input %q declared twice", in.Name)
 		}
 		inputs[in.Name] = in
+	}
+	if r.PerPerson != nil {
+		if err := r.PerPerson.validate(inputs); err != nil {
+			return err
+		}
 	}
 	if len(r.Steps) == 0 {
 		return errors.New("a recipe needs at least one step")
@@ -446,7 +463,7 @@ func (s Step) validate(inputs map[string]*Input) error {
 		"optional": s.Optional, "parents": s.Parents, "unit": s.Unit != "",
 		"user": s.User != "", "password": s.Password != "", "key": s.Key != "", "hostname": s.Hostname != "",
 		"size": s.Size != "", "groups": len(s.Groups) > 0, "ports": len(s.Ports) > 0, "repo": s.Repo != "",
-		"version": s.Version != "", "port": s.Port != "", "exclusive": s.Exclusive != "", "database": s.Database != "",
+		"version": s.Version != "", "database": s.Database != "",
 		"target": s.Target != "", "settings": len(s.Settings) > 0, "domain": s.Domain != "", "webroot": s.Webroot != "",
 		"staging": s.Staging != "", "url": s.URL != "", "expect": s.Expect != 0,
 	}
@@ -559,11 +576,6 @@ func (s Step) validate(inputs map[string]*Input) error {
 			return err
 		}
 		return requireRef("password", s.Password, inputs, InputPassword)
-	case StepSSHPort:
-		if err := requireRef("port", s.Port, inputs, InputPort); err != nil {
-			return err
-		}
-		return requireRef("exclusive", s.Exclusive, inputs, InputBool)
 	default:
 		return s.validateMore(inputs)
 	}
@@ -605,7 +617,6 @@ var allowedFields = map[StepKind][]string{
 	StepPM2Install:              {"user"},
 	StepPostgresDatabase:        {"database", "user", "password"},
 	StepMariaDBDatabase:         {"database", "user", "password"},
-	StepSSHPort:                 {"port", "exclusive"},
 	StepFileSymlink:             {"path", "target"},
 	StepFileRemove:              {"path"},
 	StepDirEnsure:               {"path", "mode", "user"},

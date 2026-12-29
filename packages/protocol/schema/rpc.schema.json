@@ -371,6 +371,39 @@
         }
       }
     },
+    "SystemUpdatesParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "SystemUpdatesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packages",
+        "security"
+      ],
+      "properties": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Packages `apt-get upgrade` would upgrade now, from the package lists already on the server (Ubuntu's phased updates left out, as the upgrade does)."
+        },
+        "security": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The ones among packages whose new version comes from a security pocket (noble-security, bookworm-security)."
+        },
+        "listsAgeSeconds": {
+          "type": "integer",
+          "description": "How long ago the package lists were last refreshed (by apt's daily timer, unattended-upgrades, a person, or the panel). Absent when there are no lists at all."
+        }
+      }
+    },
     "SystemInfoParams": {
       "type": "object",
       "additionalProperties": false,
@@ -743,7 +776,13 @@
         },
         "setUp": {
           "type": "string",
-          "description": "How the software is already on the server, when it was set up outside the panel (state is then done)."
+          "description": "How the software is already on the server, when it was set up outside the panel (state is then done)."        },
+        "doneFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts it is already set up for, however it got there. The state is then done and setUp says what was found."
         }
       }
     },
@@ -814,6 +853,10 @@
           "items": {
             "$ref": "#/$defs/RecipeInput"
           }
+        },
+        "accountInput": {
+          "type": "string",
+          "description": "Per-account recipes: the input that names the account, which the form fills with the logged-in person or an account it is already done for."
         }
       }
     },
@@ -924,7 +967,13 @@
         },
         "setUp": {
           "type": "string",
-          "description": "How the software is already on the server, when it was set up outside the panel."
+          "description": "How the software is already on the server, when it was set up outside the panel."        },
+        "doneFor": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts it is already set up for, however it got there. The state is then done and setUp says what was found."
         }
       }
     },

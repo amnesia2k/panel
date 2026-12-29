@@ -56,18 +56,18 @@ export interface SetupSection {
 
 /**
  * Server setup, grouped by what you are trying to do. The order inside a
- * section is the order a new server is best set up in: updates first, your
- * own account before SSH is locked down, the firewall before software that
- * opens ports. Recommended is what nearly every server wants; optional
- * depends on what you run on it.
+ * section is the order a new server is best set up in: your own account
+ * before SSH is locked down, the firewall before software that opens ports.
+ * Recommended is what nearly every server wants; optional depends on what
+ * you run on it. Only one-time steps belong here: installing updates
+ * recurs, so it lives on Settings › Server updates.
  */
 export const SETUP_SECTIONS: readonly SetupSection[] = [
   {
     id: "start",
     title: "Get started",
-    description: "Updates, your own admin account and the basics every server needs.",
+    description: "Your own admin account and the basics every server needs.",
     recipes: [
-      { id: "system-upgrade", need: "recommended" },
       { id: "admin-user", need: "recommended" },
       { id: "essentials", need: "recommended" },
       { id: "unattended-upgrades", need: "recommended" },
@@ -84,7 +84,6 @@ export const SETUP_SECTIONS: readonly SetupSection[] = [
       { id: "firewall", need: "recommended" },
       { id: "fail2ban", need: "recommended" },
       { id: "ssh-hardening", need: "recommended" },
-      { id: "ssh-port", need: "optional" },
     ],
   },
   {
@@ -103,33 +102,27 @@ export const SETUP_SECTIONS: readonly SetupSection[] = [
       { id: "build-tools", need: "optional" },
     ],
   },
-  {
-    id: "databases",
-    title: "Databases",
-    description: "Install only the ones your apps use. Each one listens on this server only.",
-    recipes: [
-      { id: "postgresql", need: "optional" },
-      { id: "postgres-database", need: "optional" },
-      { id: "mariadb", need: "optional" },
-      { id: "mariadb-database", need: "optional" },
-      { id: "mysql", need: "optional" },
-      { id: "mysql-database", need: "optional" },
-      { id: "mongodb", need: "optional" },
-      { id: "mongodb-database", need: "optional" },
-      { id: "redis", need: "optional" },
-      { id: "valkey", need: "optional" },
-      { id: "redis-user", need: "optional" },
-      { id: "memcached", need: "optional" },
-      { id: "sqlite", need: "optional" },
-      { id: "clickhouse", need: "optional" },
-      { id: "elasticsearch", need: "optional" },
-      { id: "opensearch", need: "optional" },
-      { id: "couchdb", need: "optional" },
-      { id: "influxdb", need: "optional" },
-      { id: "neo4j", need: "optional" },
-      { id: "database-container", need: "optional" },
-    ],
-  },
+];
+
+export interface DatabaseKind {
+  id: string;
+  title: string;
+  /** Engine recipes, most used first. */
+  recipes: readonly string[];
+}
+
+/**
+ * The database engines, by what kind of data they hold. All optional, so
+ * none of them counts towards the setup progress; the per-app "database and
+ * account" recipes are actions on an engine and live in Databases.
+ */
+export const DATABASE_KINDS: readonly DatabaseKind[] = [
+  { id: "relational", title: "Relational (SQL)", recipes: ["postgresql", "mysql", "mariadb", "sqlite"] },
+  { id: "key-value", title: "Key-value and cache", recipes: ["redis", "valkey", "memcached"] },
+  { id: "document", title: "Document", recipes: ["mongodb", "couchdb"] },
+  { id: "search", title: "Search", recipes: ["elasticsearch", "opensearch"] },
+  { id: "time-series", title: "Time-series and analytics", recipes: ["influxdb", "clickhouse"] },
+  { id: "graph", title: "Graph", recipes: ["neo4j"] },
 ];
 
 /** The recipe root may run in setup mode: creating the admin account. */

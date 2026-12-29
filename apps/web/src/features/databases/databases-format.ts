@@ -22,6 +22,31 @@ export const ENGINE_LABEL: Record<string, string> = {
   oracle: "Oracle",
 };
 
+export interface AccountRecipe {
+  recipeId: string;
+  /** The button: a database and its account, or (key-value) an account alone. */
+  label: string;
+}
+
+/**
+ * The recipe that gives one app its own database and account on an engine
+ * of this server. These were steps of Server setup; they are actions on an
+ * engine that is already there, so they live here now.
+ */
+const ACCOUNT_RECIPES: Readonly<Record<string, AccountRecipe>> = {
+  postgresql: { recipeId: "postgres-database", label: "New database" },
+  mysql: { recipeId: "mysql-database", label: "New database" },
+  mariadb: { recipeId: "mariadb-database", label: "New database" },
+  mongodb: { recipeId: "mongodb-database", label: "New database" },
+  redis: { recipeId: "redis-user", label: "New account" },
+  valkey: { recipeId: "redis-user", label: "New account" },
+};
+
+/** The account recipe for an engine running on this server, outside a container. */
+export function accountRecipeFor(engine: string, local: boolean): AccountRecipe | undefined {
+  return local ? ACCOUNT_RECIPES[engine] : undefined;
+}
+
 export const DEFAULT_PORT: Record<Engine, number> = {
   postgresql: 5432,
   mysql: 3306,

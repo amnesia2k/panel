@@ -2,10 +2,20 @@ id: node
 title: Node.js
 description: Node.js and npm through nvm, for one user rather than system-wide, so the apps that user runs can each pick a version.
 group: software
+# Done for every account that already has Node.js through nvm, however nvm
+# got there: the form needs an account, so without this check the catalog
+# asked for input even where everything was in place.
+per_person:
+  input: user
+  check: node
+# Node.js from the distribution or NodeSource is there for everyone.
+set_up_when:
+  packages: [nodejs]
+  note: Apps the panel deploys with PM2 use Node.js through nvm, so apply this for the account that runs them before deploying one.
 inputs:
   - name: user
-    label: For the user
-    help: Usually your admin user, or the user your apps run as. Not root.
+    label: Account
+    help: nvm and Node.js go into this account's home folder, for it alone. Usually your admin user, or the account your apps run as. Not root. To have Node.js for several accounts, apply this once for each.
     type: username
   - name: version
     label: Node.js line

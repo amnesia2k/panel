@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"sort"
@@ -244,4 +245,20 @@ func WinningRule(blocks []MatchBlock, user string) string {
 // comes from: then the answer for an account can differ by address.
 func DependsOnPlace(blocks []MatchBlock) bool {
 	return slices.ContainsFunc(blocks, func(b MatchBlock) bool { return b.ByPlace })
+}
+
+// sshdRunDir is sshd's privilege separation folder. ssh.service creates it
+// at start, so on socket-activated SSH (Ubuntu 24.04+) it is missing until
+// the first connection after a boot, and `sshd -t` fails without it.
+const sshdRunDir = "/run/sshd"
+
+// checkSSHConfig runs `sshd -t` so broken settings are never loaded.
+func (a *Applier) checkSSHConfig(ctx context.Context, out io.Writer) error {
+	if err := a.Exec.MakeDir(sshdRunDir, 0o755, ""); err != nil {
+		return err
+	}
+	if err := a.Exec.Run(ctx, []string{sshdBin, "-t"}, out); err != nil {
+		return fmt.Errorf("sshd -t rejected the settings: %w", err)
+	}
+	return nil
 }

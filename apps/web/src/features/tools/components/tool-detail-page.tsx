@@ -128,7 +128,7 @@ function Advice({ tool }: { tool: Tool }) {
   if (hasUpdate(tool)) {
     return (
       <p className="rounded-md bg-signal-soft px-3 py-2 text-sm">
-        A newer version is available. <Link to="/setup/recipes/$recipeId" params={{ recipeId: "system-upgrade" }} className="underline">Update the system</Link> to install it with everything else.
+        A newer version is available. <Link to="/settings" search={{ tab: "server-updates" }} className="underline">Install the server updates</Link> to get it with everything else.
       </p>
     );
   }

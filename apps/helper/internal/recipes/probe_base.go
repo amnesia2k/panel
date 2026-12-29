@@ -19,6 +19,9 @@ func (BaseProber) SimulateRemove(_ context.Context, p []string) ([]string, error
 // Upgradable finds nothing to upgrade on fresh lists.
 func (BaseProber) Upgradable(context.Context) ([]string, time.Duration, error) { return nil, 0, nil }
 
+// PendingUpgrades finds nothing to upgrade on fresh lists.
+func (BaseProber) PendingUpgrades(context.Context) (Upgrades, error) { return Upgrades{}, nil }
+
 // User finds no one.
 func (BaseProber) User(context.Context, string) (UserInfo, error) { return UserInfo{}, nil }
 
@@ -69,9 +72,6 @@ func (BaseProber) ListDir(context.Context, string) ([]string, error) { return ni
 func (BaseProber) DatabaseHas(context.Context, string, string, string) (bool, error) {
 	return false, nil
 }
-
-// SSHConnectionsOnPort finds none.
-func (BaseProber) SSHConnectionsOnPort(context.Context, int) (int, error) { return 0, nil }
 
 // Readlink finds nothing.
 func (BaseProber) Readlink(context.Context, string) (string, bool, error) { return "", false, nil }

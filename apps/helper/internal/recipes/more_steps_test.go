@@ -13,20 +13,19 @@ import (
 	"testing"
 )
 
-// moreMachine adds the probes of the Go, Node, database and SSH port steps.
+// moreMachine adds the probes of the Go, Node and database steps.
 type moreMachine struct {
 	*stepMachine
 	dirs  map[string][]string
 	sums  map[string]string
 	dbs   map[string]bool // "postgres/user/shop"
 	ports []int
-	conns map[int]int
 	noDir map[string]bool
 }
 
 func newMoreMachine() *moreMachine {
 	m := &moreMachine{stepMachine: newStepMachine(), dirs: map[string][]string{}, sums: map[string]string{},
-		dbs: map[string]bool{}, ports: []int{22}, conns: map[int]int{}, noDir: map[string]bool{goRoot: true}}
+		dbs: map[string]bool{}, ports: []int{22}, noDir: map[string]bool{goRoot: true}}
 	m.users["alice"] = UserInfo{Exists: true, Home: "/home/alice", Groups: []string{"alice", "sudo"}}
 	return m
 }
@@ -39,10 +38,7 @@ func (m *moreMachine) FileSHA256(_ context.Context, p string) (string, bool, err
 func (m *moreMachine) DatabaseHas(_ context.Context, e, k, n string) (bool, error) {
 	return m.dbs[e+"/"+k+"/"+n], nil
 }
-func (m *moreMachine) SSHPorts(context.Context) ([]int, error) { return m.ports, nil }
-func (m *moreMachine) SSHConnectionsOnPort(_ context.Context, p int) (int, error) {
-	return m.conns[p], nil
-}
+func (m *moreMachine) SSHPorts(context.Context) ([]int, error)             { return m.ports, nil }
 func (m *moreMachine) DirExists(_ context.Context, p string) (bool, error) { return !m.noDir[p], nil }
 
 func kinds(p *Plan) []StepKind {
@@ -276,65 +272,6 @@ func TestPasswordHashes(t *testing.T) {
 	sum := sha256.Sum256(mac.Sum(nil))
 	if base64.StdEncoding.EncodeToString(sum[:]) != stored {
 		t.Fatal("StoredKey doesn't match")
-	}
-}
-
-func TestSSHPortInTwoSteps(t *testing.T) {
-	m := newMoreMachine()
-	m.fw = FirewallState{Installed: true, Active: true, Rules: []string{"limit 22/tcp", "allow 8443/tcp"}}
-	in := map[string]any{"port": float64(2222)}
-	p, err := plan(t, "ssh-port", in, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := kinds(p); !slices.Equal(got, []StepKind{StepFirewallLimit, StepFileWrite, StepServiceReload}) {
-		t.Fatalf("add: %v", got)
-	}
-	if !strings.HasSuffix(p.Changes[1].Content, "Port 22\nPort 2222\nLogLevel VERBOSE\n") {
-		t.Fatalf("content: %q", p.Changes[1].Content)
-	}
-	m.enabled[sshSocket] = true
-	if p, _ := plan(t, "ssh-port", in, m); kinds(p)[2] != StepSSHSocketRestart {
-		t.Fatalf("socket-activated: %v", kinds(p))
-	}
-
-	closeOld := map[string]any{"port": float64(2222), "close_old": true}
-	var blocked *BlockedError
-	if _, err := plan(t, "ssh-port", closeOld, m); !errors.As(err, &blocked) {
-		t.Fatalf("closing before 2222 listens must block: %v", err)
-	}
-	m.ports = []int{22, 2222}
-	if _, err := plan(t, "ssh-port", closeOld, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "Nobody") {
-		t.Fatalf("closing before a login through 2222 must block: %v", err)
-	}
-	m.conns[2222] = 1
-	m.files["/etc/ssh/sshd_config"] = "Include /etc/ssh/sshd_config.d/*.conf\nPort 22\n"
-	if _, err := plan(t, "ssh-port", closeOld, m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "sshd_config sets Port") {
-		t.Fatalf("Port in sshd_config must block: %v", err)
-	}
-	m.files["/etc/ssh/sshd_config"] = "#Port 22\n"
-	m.fw.Rules = append(m.fw.Rules, "limit 2222/tcp")
-	p, err = plan(t, "ssh-port", closeOld, m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(p.Changes[0].Content, "\nPort 2222\nLogLevel VERBOSE\n") || strings.Contains(p.Changes[0].Content, "Port 22\n") {
-		t.Fatalf("close: %q", p.Changes[0].Content)
-	}
-	if _, err := plan(t, "ssh-port", map[string]any{"port": float64(8443)}, m); !isFieldError(err, "port") {
-		t.Fatalf("the panel's port: %v", err)
-	}
-}
-
-func TestSSHLogParsers(t *testing.T) {
-	log := []byte("Connection from 203.0.113.9 port 50122 on 10.0.0.5 port 2222 rdomain \"\"\n" +
-		"Connection from 203.0.113.9 port 50123 on 10.0.0.5 port 22\n" +
-		"Accepted publickey for alice from 203.0.113.9 port 50122 ssh2\n")
-	if CountConnectionsOnPort(log, 2222) != 1 || CountConnectionsOnPort(log, 22) != 1 || CountConnectionsOnPort(log, 50122) != 0 {
-		t.Error("connection counts")
-	}
-	if got := ParseConfigPorts([]byte("# Port 1\nport 22\nPort 2222\nMatch User x\nPort 3\n")); !slices.Equal(got, []int{22, 2222}) {
-		t.Errorf("config ports: %v", got)
 	}
 }
 

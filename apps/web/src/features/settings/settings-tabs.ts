@@ -1,5 +1,5 @@
 /** The Settings page's tabs, in order (also its ?tab= values). */
-export const SETTINGS_TABS = ["account", "terminal", "accounts", "access", "audit", "updates"] as const;
+export const SETTINGS_TABS = ["account", "terminal", "accounts", "access", "audit", "server-updates", "updates"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export const SETTINGS_TAB_LABEL: Record<SettingsTab, string> = {
@@ -8,7 +8,8 @@ export const SETTINGS_TAB_LABEL: Record<SettingsTab, string> = {
   accounts: "Other accounts",
   access: "Access",
   audit: "Audit log",
-  updates: "Updates",
+  "server-updates": "Server updates",
+  updates: "Panel updates",
 };
 
 const ADMIN_ONLY: ReadonlySet<SettingsTab> = new Set(["accounts", "access", "audit"]);

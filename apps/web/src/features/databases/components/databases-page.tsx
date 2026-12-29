@@ -9,7 +9,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { Connection, DatabasesOverview, Discovered } from "../databases-contracts";
-import { connectionWhere, discoveredPrefill, discoveredWhere, engineLabel } from "../databases-format";
+import { accountRecipeFor, connectionWhere, discoveredPrefill, discoveredWhere, engineLabel } from "../databases-format";
 import { useDatabases, useDeleteConnection, useOpenSqlite } from "../databases-hooks";
 import { AccessDialog } from "./access-dialog";
 import { ConnectionDialog, type ConnectionPrefill } from "./connection-dialog";
@@ -125,7 +125,11 @@ function FoundHere({ overview }: { overview: DatabasesOverview }) {
   if (overview.discovered.length === 0 && !overview.discoverError) {
     return (
       <p className="rounded-lg border border-dashed border-border px-5 py-6 text-center text-sm text-muted-foreground">
-        No databases found running on this server. Install one from Tools, or add a connection to one elsewhere.
+        No databases found running on this server. Install one from{" "}
+        <Link to="/setup" className="text-signal-strong hover:underline">
+          Server setup
+        </Link>
+        , or add a connection to one elsewhere.
       </p>
     );
   }
@@ -166,6 +170,9 @@ function DiscoveredAction({
   const navigate = useNavigate();
   const existing = found.connectionIds[0];
   const prefill = discoveredPrefill(found);
+  // A container's engine isn't reachable the way the recipes log in (as the
+  // engine's own system account), so only engines installed here get it.
+  const account = accountRecipeFor(found.engine, found.source === "process");
 
   if (!found.supported) return <StatusBadge tone="neutral">Coming later</StatusBadge>;
   if (found.source === "file") {
@@ -194,7 +201,17 @@ function DiscoveredAction({
     );
   }
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
+      {account ? (
+        <Link
+          to="/setup/recipes/$recipeId"
+          params={{ recipeId: account.recipeId }}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"
+        >
+          <Plus aria-hidden className="h-4 w-4" />
+          {account.label}
+        </Link>
+      ) : null}
       {existing ? (
         <Link
           to="/databases/$id"

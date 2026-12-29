@@ -3,8 +3,8 @@ import { activeSettingsTab, visibleSettingsTabs } from "./settings-tabs";
 
 describe("settings tabs", () => {
   it("shows admins every tab and others only their own", () => {
-    expect(visibleSettingsTabs(true, false)).toEqual(["account", "terminal", "accounts", "access", "audit", "updates"]);
-    expect(visibleSettingsTabs(false, false)).toEqual(["account", "terminal", "updates"]);
+    expect(visibleSettingsTabs(true, false)).toEqual(["account", "terminal", "accounts", "access", "audit", "server-updates", "updates"]);
+    expect(visibleSettingsTabs(false, false)).toEqual(["account", "terminal", "server-updates", "updates"]);
   });
 
   it("gives root's setup session Updates alone", () => {

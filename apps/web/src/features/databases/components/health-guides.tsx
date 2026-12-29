@@ -156,9 +156,9 @@ export function UsersGuide() {
   return (
     <HelpGuide title="Need help? Database accounts">
       <p>
-        The accounts and roles on this database server, read-only. To give an app its own database and account, use the{" "}
-        <strong>PostgreSQL database</strong> or <strong>MariaDB database</strong> form under Server setup: it shows exactly what it
-        will run first.
+        The accounts and roles on this database server, read-only. To give an app its own database and account, use{" "}
+        <strong>Add a database and account for an app</strong> here, or <strong>New database</strong> on the engine&apos;s row in
+        Databases: it shows exactly what it will run first.
       </p>
       <Note>
         On MySQL and MariaDB the account list lives in <code>mysql.user</code>, next to the password hashes, so the panel&apos;s own

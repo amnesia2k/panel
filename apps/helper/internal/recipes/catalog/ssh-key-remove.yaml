@@ -1,7 +1,7 @@
 id: ssh-key-remove
 title: Remove an SSH key
 description: Stop one key logging in to an account. Only that line of authorized_keys goes, after a backup; the last key of an account without password login stays.
-group: access
+group: ssh
 instance: true
 inputs:
   - name: username

@@ -103,7 +103,7 @@ const (
 // IsDeferred reports undos that must run after every other undo of the
 // same rollback: a reload has to see the restored settings files.
 func (u Undo) IsDeferred() bool {
-	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoSSHSocketRestart || u.Kind == undoServiceReconfigure
+	return u.Kind == undoServiceReload || u.Kind == undoServiceRestart || u.Kind == undoServiceReconfigure
 }
 
 // Commands, by absolute path: no PATH lookup for root.
@@ -245,9 +245,6 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 		return a.applyPM2(ctx, c, out)
 	case StepPostgresDatabase, StepMariaDBDatabase, StepMySQLDatabase:
 		return a.applyDatabase(ctx, c, out)
-	case StepSSHSocketRestart:
-		undo := Undo{Kind: undoSSHSocketRestart, Unit: c.Unit, Summary: "Restart ssh.socket with the restored settings"}
-		return undo, a.restartSSHSocket(ctx, out)
 
 	case StepServiceEnable:
 		undo := Undo{Kind: undoServiceDisable, Unit: c.Unit, Summary: "Stop " + c.Unit + " and don't start it at boot"}
@@ -549,8 +546,6 @@ func (a *Applier) Revert(ctx context.Context, u Undo, out io.Writer) error {
 		return a.revertNode(ctx, u, out)
 	case undoGoRemove:
 		return a.revertGo(ctx, u, out)
-	case undoSSHSocketRestart:
-		return a.restartSSHSocket(ctx, out)
 	case undoNone:
 		return nil
 	}

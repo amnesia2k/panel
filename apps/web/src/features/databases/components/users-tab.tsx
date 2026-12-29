@@ -4,19 +4,13 @@ import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useEngineUsers } from "../database-health-hooks";
 import type { Connection } from "../databases-contracts";
+import { accountRecipeFor } from "../databases-format";
 import { UsersGuide } from "./health-guides";
-
-/** The recipe that gives an app a database and an account, per engine. */
-const DATABASE_RECIPE: Partial<Record<Connection["engine"], string>> = {
-  postgresql: "postgres-database",
-  mariadb: "mariadb-database",
-  mysql: "mariadb-database",
-};
 
 /** Database accounts and roles, read-only; new ones come from the setup recipes. */
 export function UsersTab({ connection }: { connection: Connection }) {
   const users = useEngineUsers(connection.id);
-  const recipe = connection.local ? DATABASE_RECIPE[connection.engine] : undefined;
+  const recipe = accountRecipeFor(connection.engine, connection.local)?.recipeId;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">

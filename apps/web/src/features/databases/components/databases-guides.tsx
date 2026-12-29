@@ -17,6 +17,8 @@ export function DatabasesGuide() {
         <li>
           <strong>Found on this server</strong>: databases the panel spotted running here (or SQLite files in your apps&apos;
           folders). Use <em>Let the panel log in</em> to have it make its own database account, or open a SQLite file directly.
+          For an engine installed on this server, <em>New database</em> (<em>New account</em> on Redis and Valkey) makes a
+          database and an account for one app, with a preview of exactly what runs first.
         </li>
         <li>
           <strong>Add connection</strong>: type the host, user and password, or paste the connection string your app already

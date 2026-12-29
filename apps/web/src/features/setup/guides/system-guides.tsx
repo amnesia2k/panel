@@ -17,7 +17,31 @@ export function SystemUpgradeGuide() {
         On a busy production server, run it at a quiet time: a service restarting mid-update drops the requests it was
         handling.
       </Warning>
-      <Note>For security updates from now on, without you doing this by hand, set up Automatic security updates.</Note>
+      <Note>For security updates from now on, without you doing this by hand, set up Automatic security updates in Server setup.</Note>
+    </HelpGuide>
+  );
+}
+
+/** Settings › Server updates: what the count means and how fresh it is. */
+export function ServerUpdatesGuide() {
+  return (
+    <HelpGuide title="Need help? Where the count comes from">
+      <p>
+        The panel asks apt what <code>sudo apt upgrade</code> would install, using the package lists already on the server. It
+        never installs anything on its own: the count only tells you what is waiting.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          The lists are refreshed by apt's daily timer, or by Automatic security updates. If nothing has refreshed them for a
+          day, the panel runs <code>apt-get update</code> itself, at most every six hours. That only downloads the lists.
+        </li>
+        <li><strong>Security</strong> updates fix known holes. Install those soon, at a quiet time.</li>
+        <li>Install updates refreshes the lists first, so it may find a few more than the count shows.</li>
+      </ul>
+      <GuideHeading>Check from a terminal</GuideHeading>
+      <Command label="What would be upgraded, from the current lists:" text="apt list --upgradable" />
+      <Output>{"Listing...\nopenssl/noble-updates,noble-security 3.0.13-0ubuntu3.5 amd64 [upgradable from: 3.0.13-0ubuntu3.4]"}</Output>
+      <Command label="When apt's timer last refreshed the lists, and when it runs next:" text="systemctl list-timers apt-daily.timer" />
     </HelpGuide>
   );
 }

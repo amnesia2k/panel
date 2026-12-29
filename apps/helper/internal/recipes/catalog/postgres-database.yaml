@@ -1,7 +1,7 @@
 id: postgres-database
 title: PostgreSQL database
 description: A PostgreSQL database and an account with full rights on it, for one app. The account can only connect from this server. Undo leaves both in place, since they may hold data by then.
-group: software
+group: databases
 inputs:
   - name: database
     label: Database name

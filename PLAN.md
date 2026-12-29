@@ -267,12 +267,14 @@ The user buys a VPS, logs in as root over SSH **once**, runs the panel's install
 
 Steps 1–5 are the **server setup wizard** (Phase 3). Steps 6–10 are **Apps + Sites** (Phase 4). On a server that is already in use, the wizard shows each step as "already done", "partly done", or "not done", and only offers what is missing.
 
+The setup page holds one-time steps only. Things done again and again live where they are used: installing updates on Settings › Server updates, SSH keys and password login per account on the SSH access page, a database or login for an app (and engines started in a container) on the Databases page. Steps that belong to one account (nvm + Node.js, PM2, Docker without sudo) count as done when any human account has them ("Done for ola"), and the form starts with the logged-in account. Optional databases don't count towards setup progress: the page lists the engines already installed, with a link to Databases, and the others grouped by kind.
+
 **Users who keep SSH password login.** This is fully supported. The wizard explains the risk once in plain language, then applies these protections, each of which can be turned off:
 - A strong password is required when the wizard creates the user (length and strength check, with a generator).
 - fail2ban for sshd with stricter settings (for example, a 1-hour ban after 5 failures).
 - `ufw limit` on the SSH port, which slows down repeated connection attempts.
 - SSH root login turned off (`PermitRootLogin no`), so bots also have to guess the username.
-- Optional: move SSH to another port. This does not add real security, but it cuts log noise a lot.
+- Moving SSH to another port was offered once (the `ssh-port` recipe) and has been removed: a wrong step there locks the admin out of a server that may be in production, and it adds no real security. A server where it was applied keeps its `/etc/ssh/sshd_config.d/10-panel-port.conf`; the panel no longer changes it.
 - The dashboard shows failed SSH logins and banned IPs, so the user can see the attacks and switch to keys later with one click.
 
 **Root login to the panel:** a fresh server only has `root`, so root claims the panel with the claim token and runs the wizard. Root keeps working after that: the panel doesn't block root by default. Once step 2 has created an admin user, the panel *suggests* turning root login to the panel off (Settings › Access) and logging in as that user, but it never does it on its own. This is separate from SSH root login (`PermitRootLogin`, in `ssh-hardening`): each one is its own choice.
@@ -324,7 +326,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
 | Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; 7.4 added any engine and version through a container (section 5.9.6); 7.5 added ClickHouse, Elasticsearch, OpenSearch, CouchDB, InfluxDB 2 and Neo4j from their vendors' apt repositories |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
-| System | Updates, swap, timezone, hostname, sudo user + SSH key |
+| System | Swap, timezone, hostname, sudo user + SSH key. Installing updates (`system-upgrade`) is not a setup step: it lives on Settings › Server updates, which shows the count of pending updates (security ones first) that the navbar also shows |
 
 User-installed Node, through nvm or NodeSource, is always kept separate from the panel's own private Node runtime.
 

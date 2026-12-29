@@ -54,18 +54,46 @@ func (p SystemProber) SimulateRemove(ctx context.Context, packages []string) ([]
 // Upgradable simulates `apt-get upgrade` on the current package lists,
 // reusing the last answer while apt's state files are unchanged.
 func (p SystemProber) Upgradable(ctx context.Context) ([]string, time.Duration, error) {
+	u, err := p.PendingUpgrades(ctx)
+	return u.Packages, u.ListsAge, err
+}
+
+// PendingUpgrades is Upgradable with the security updates picked out. It
+// shares the same cached simulation, so asking for both costs one run.
+func (p SystemProber) PendingUpgrades(ctx context.Context) (Upgrades, error) {
 	stamp := p.aptStamp()
-	if pkgs, ok := cachedUpgradable(stamp); ok {
-		return slices.Clone(pkgs), p.listsAge(), nil
+	if cached, ok := cachedUpgradable(stamp); ok {
+		return Upgrades{Packages: slices.Clone(cached.Packages), Security: slices.Clone(cached.Security), ListsAge: p.listsAge()}, nil
 	}
 	out, err := p.run(ctx, aptGet, "-s", "-q", "-o", neverPhased, "upgrade")
 	if err != nil {
-		return nil, 0, err
+		return Upgrades{}, err
 	}
-	pkgs := parseAptSim(out, "Inst")
+	u := Upgrades{Packages: parseAptSim(out, "Inst"), Security: ParseSecurityUpgrades(out)}
 	// Stamped before the run: a change during it makes the next call miss.
-	storeUpgradable(stamp, pkgs)
-	return slices.Clone(pkgs), p.listsAge(), nil
+	storeUpgradable(stamp, u)
+	u.Packages, u.Security, u.ListsAge = slices.Clone(u.Packages), slices.Clone(u.Security), p.listsAge()
+	return u, nil
+}
+
+// ParseSecurityUpgrades picks the "Inst" lines whose new version comes
+// from a security pocket: "(3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-security
+// [amd64])" on Ubuntu, "Debian-Security:12/stable-security" on Debian.
+func ParseSecurityUpgrades(out []byte) []string {
+	var names []string
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		line := sc.Text()
+		f := strings.Fields(line)
+		if len(f) < 2 || f[0] != "Inst" || slices.Contains(names, f[1]) {
+			continue
+		}
+		_, origin, _ := strings.Cut(line, "(")
+		if strings.Contains(strings.ToLower(origin), "-security") {
+			names = append(names, f[1])
+		}
+	}
+	return names
 }
 
 // parseAptSim reads "Inst name [old] (new ...)" / "Remv name [old]" lines.
@@ -86,7 +114,7 @@ func parseAptSim(out []byte, verb string) []string {
 func (p SystemProber) listsAge() time.Duration {
 	entries, err := os.ReadDir(p.Root + "/var/lib/apt/lists")
 	if err != nil {
-		return time.Duration(1<<62 - 1)
+		return NoLists
 	}
 	var newest time.Time
 	for _, e := range entries {
@@ -98,7 +126,7 @@ func (p SystemProber) listsAge() time.Duration {
 		}
 	}
 	if newest.IsZero() {
-		return time.Duration(1<<62 - 1)
+		return NoLists
 	}
 	return time.Since(newest)
 }
@@ -654,34 +682,6 @@ func (p SystemProber) redisHasUser(ctx context.Context, engine, name string) (bo
 		return false, fmt.Errorf("%s: %s", engine, text)
 	}
 	return text != "", nil
-}
-
-// SSHConnectionsOnPort counts "Connection from A port B on C port N" lines,
-// which sshd logs at LogLevel VERBOSE (the ssh-port recipe sets it).
-func (p SystemProber) SSHConnectionsOnPort(ctx context.Context, port int) (int, error) {
-	out, err := p.run(ctx, journalctlBin, "--quiet", "--no-pager", "--output=cat",
-		"--since="+sshLoginWindow, "--identifier=sshd", "--identifier=sshd-session")
-	if err != nil {
-		return 0, err
-	}
-	return CountConnectionsOnPort(out, port), nil
-}
-
-// CountConnectionsOnPort reads sshd's VERBOSE connection lines.
-func CountConnectionsOnPort(out []byte, port int) int {
-	suffix := " port " + strconv.Itoa(port)
-	n := 0
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		// "... on 10.0.0.5 port 2222 rdomain """ on newer OpenSSH.
-		line, _, _ = strings.Cut(line, " rdomain ")
-		if strings.HasPrefix(line, "Connection from ") && strings.Contains(line, " on ") && strings.HasSuffix(line, suffix) {
-			n++
-		}
-	}
-	return n
 }
 
 // Readlink reads a link without following it.

@@ -63,7 +63,7 @@ In rough order of risk:
    claim token), session revocation, TOTP verification and single use.
 2. **Recipe planning and applying** (`internal/recipes/`): input validation
    (`inputs.go`), what each step kind may touch (`primitives.go`, `apply.go`),
-   undo (`Revert`), and the lockout guards (firewall, SSH port move, root SSH).
+   undo (`Revert`), and the lockout guards (firewall, root SSH; the SSH port move was removed).
    Recipes take user input and turn it into files and commands as root.
 3. **File operations beneath a folder** (`internal/beneath/`,
    `internal/ops/files/edit.go`, `git.go`): symlink and `..` escapes, races

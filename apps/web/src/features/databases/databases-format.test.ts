@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiRequestError } from "@/lib/api/request";
 import {
+  accountRecipeFor,
   cellText,
   confirmFromError,
   connectionWhere,
@@ -132,5 +133,14 @@ describe("discoveredPrefill", () => {
   });
   it("is only for the HTTP engines", () => {
     expect(discoveredPrefill({ ...found, engine: "postgresql", port: 5432 })).toBeUndefined();
+  });
+});
+
+describe("accountRecipeFor", () => {
+  it("offers a database and account for an engine on this server, not in a container", () => {
+    expect(accountRecipeFor("mysql", true)).toEqual({ recipeId: "mysql-database", label: "New database" });
+    expect(accountRecipeFor("valkey", true)).toEqual({ recipeId: "redis-user", label: "New account" });
+    expect(accountRecipeFor("postgresql", false)).toBeUndefined();
+    expect(accountRecipeFor("neo4j", true)).toBeUndefined();
   });
 });

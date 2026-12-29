@@ -10,7 +10,7 @@ import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { rememberSetupUser } from "@/features/auth/setup-mode";
 import { API_ERROR_CODES } from "@/lib/api/error-codes";
 import { ApiRequestError } from "@/lib/api/request";
-import { initialValues, toInputs, type FieldValue, type FormValues } from "../recipe-form";
+import { accountStart, initialValues, toInputs, type FieldValue, type FormValues } from "../recipe-form";
 import type { RecipeDetail, RecipeInputs, RecipePlan } from "../setup-contracts";
 import { useApplyRecipe, usePlanRecipe, useRecipe } from "../setup-hooks";
 import { ADMIN_USER_RECIPE } from "../setup-labels";
@@ -89,6 +89,7 @@ export function RecipePage({ recipeId, options = {} }: RecipePageProps) {
           recipe={recipe.data.recipe}
           lastInputs={options.start ? undefined : recipe.data.lastInputs}
           setUp={recipe.data.setUp}
+          doneFor={recipe.data.doneFor}
           options={options}
         />
       ) : null}
@@ -106,10 +107,12 @@ interface RecipeWorkspaceProps {
   lastInputs: Record<string, unknown> | undefined;
   /** Set when the software is already on the server, put there without the panel. */
   setUp: string | undefined;
+  /** Per-account recipes: the accounts it is already done for. */
+  doneFor: string[] | undefined;
   options: RecipeFormOptions;
 }
 
-function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspaceProps) {
+function RecipeWorkspace({ recipe, lastInputs, setUp, doneFor, options }: RecipeWorkspaceProps) {
   const navigate = useNavigate();
   const session = useSession();
   const isAdmin = session.data?.role === "admin";
@@ -117,7 +120,9 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
   const setupLocked = session.data?.setupOnly === true && recipe.id !== ADMIN_USER_RECIPE;
   const planMutation = usePlanRecipe(recipe.id);
   const applyMutation = useApplyRecipe(recipe.id);
-  const [values, setValues] = useState<FormValues>(() => initialValues(recipe, options.start ?? lastInputs));
+  const [values, setValues] = useState<FormValues>(() =>
+    initialValues(recipe, options.start ?? lastInputs ?? accountStart(recipe, session.data?.user, doneFor)),
+  );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [planned, setPlanned] = useState<PlannedChanges>();
   const [formError, setFormError] = useState<string>();
@@ -209,7 +214,14 @@ function RecipeWorkspace({ recipe, lastInputs, setUp, options }: RecipeWorkspace
         }
         help={<RecipeGuide recipeId={recipe.id} values={values} />}
       />
-      {setUp ? (
+      {doneFor && doneFor.length > 0 ? (
+        <p className="rounded-md bg-signal-soft px-3 py-2 text-sm">
+          <span className="font-medium">{setUp} </span>
+          This is set up for one account at a time, in that account's home folder. Nothing needs doing for{" "}
+          {doneFor.join(", ")}; to set it up for another account too, enter that account below.
+        </p>
+      ) : null}
+      {setUp && !doneFor?.length ? (
         <p className="rounded-md bg-signal-soft px-3 py-2 text-sm">
           <span className="font-medium">Nothing to do here. </span>
           {setUp} You don't need to apply this recipe.
