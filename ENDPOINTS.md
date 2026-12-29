@@ -226,6 +226,69 @@ is refused (400).
 | GET | `/api/v1/files/git?dir=` | admin | | `{ repo, branch, changes: [{ path, status: modified \| added \| deleted \| renamed \| untracked \| conflicted }], truncated, note? }`. `git status` run as the folder's owner (never root, with optional locks off), paths relative to `dir`, at most 2,000. `note` says why git wasn't asked (a folder root owns) |
 | GET | `/api/v1/files/git/head?dir=&path=` | admin; a `secret` file also needs the password (1006) | | `{ exists, content }`: the file as it is in the last commit, for "Changes since commit". `exists` is false for a file not committed yet |
 
+#### File explorer (Phase 8.3)
+
+The whole server, the way `cd` and `ls` see it (PLAN.md 5.11). `path` is an
+absolute, clean path (`/etc/nginx`); the web app turns `~`, `~user`, `..`
+and relative paths into one before asking. Every call runs as the logged-in
+account (`setfsuid`/`setfsgid`/`setgroups` in the helper, on a locked
+thread), so a viewer sees exactly what `ls` shows them over SSH. `mode` is
+`self` (default) or `root`; `root` only works while View as root is on.
+Paths are opened from `/` with `openat2(RESOLVE_IN_ROOT | RESOLVE_NO_MAGICLINKS)`;
+only regular files are read (a FIFO or device is never opened).
+
+Rules the helper enforces whoever asks: Panel's own secrets (the 2FA
+folder, the API's data folder, uploads in progress, the claim token and
+`/run/panel`) are never shown or changed, not even as root (403), and
+Panel's own install, config and state folders are never changed. Files
+that usually hold passwords or keys (`/etc/shadow`, SSH host and private
+keys, `/etc/ssl/private`, `.env`, `*.pem`, `*.key`, Panel's backups, ...)
+need the password within 5 min (1006) and every read is audited.
+Protected paths (`/`, top-level folders, `/boot`, `/usr`, `/etc/ssh`,
+`/etc/sudoers*`, `/etc/pam.d`, `/etc/passwd`, `/etc/group`, `/etc/fstab`,
+unit files of services that keep the server reachable) need `confirm` set
+to the item's name (400 asking for it otherwise), and a recursive change
+that would reach one is refused. A save to `/etc/nginx/**` or
+`/etc/ssh/sshd_config*` is checked with `nginx -t` / `sshd -t` and put
+back (409 with the output) when a check that passed before now fails.
+Every change and every View as root on/off is audited. A permission
+error is 403 naming the path; listing, info and content answer 200 with
+`denied: { path, owner, group, perm, as }` (the first folder on the way the account could not pass) instead, so the page can say why.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/files/explorer/ls` | session | `path`, `mode`, `offset` (0), `limit` (500, at most 5,000) | `{ path, realPath, as, entries: [{ name, kind, size, perm, owner, group, modified, target?, secret, locked }], total, offset, truncated, note?, denied? }`. Sorted names, paged; at most 100,000 names per folder are read |
+| GET | `/api/v1/files/explorer/info` | session | `path`, `mode` | `{ path, realPath, kind, type, size, perm, owner, group, uid, gid, modified, accessed, changed, target?, broken, description, package?, panelId?, appFolder?, secret, locked, protected, writeAs, check?, denied? }`. `package` is from `dpkg -S`; `panelId` from Panel's marker; `writeAs` is the account a change would run as |
+| GET | `/api/v1/files/explorer/content` | session; a secret also needs the password (1006) | `path`, `mode` | `{ path, folder, size, binary, truncated, content, image, mime, sha256?, denied? }`. Text up to 1 MB; an image (SVG included, drawn as an image) up to 4 MB as base64. `/proc` files are read up to the cap even though they report size 0 |
+| PUT | `/api/v1/files/explorer/content` | admin + CSRF; secret: password (1006) | `{ path, mode, fileContent, baseSha256, confirm }` (body limit 3 MB on this route) | `{ sha256, backup?, check?, checkOutput? }`. Written as the file's owner when `mode` is self and it is in an app folder, else as you; 409 when the file changed since `baseSha256` or a config check failed. Previous version backed up (last 10, root only) |
+| GET | `/api/v1/files/explorer/complete` | session | `path` (the typed text), `mode` | `{ dir, matches: [{ name, kind }], common, truncated }`: Tab completion, at most 200 matches |
+| GET | `/api/v1/files/explorer/search` | session | `path`, `mode`, `query` (a name or `*`/`?` pattern) | `{ results: [{ path, kind, size }], truncated, timedOut, skipped }`. Below `path`, at most 1,000 results and 10 s; folders you can't read are counted in `skipped` |
+| POST | `/api/v1/files/explorer/sizes` | session + CSRF | `{ path, mode }` | `{ jobId }`: counts each child folder's size as a job (at most 10 min); poll `jobs/:id` |
+| GET | `/api/v1/files/explorer/jobs/:id` | session | | `{ id, kind, state: running \| done \| failed \| cancelled, done, total, bytes, message, error?, sizes?, path? }`. Kept 30 min after it ends; only the account that started it sees it |
+| DELETE | `/api/v1/files/explorer/jobs/:id` | session + CSRF | | `{ cancelled }` |
+| GET | `/api/v1/files/explorer/preview` | session | `path`, `mode` | `{ kind, files, folders, bytes, largest: [{ path, size }], truncated, protected, backup, empty }`: what a delete would remove |
+| POST | `/api/v1/files/explorer/make` | admin + CSRF | `{ path, mode, kind: file \| dir, confirm }` | 201 `{ path }`. 409 when something is there |
+| POST | `/api/v1/files/explorer/move` | admin + CSRF | `{ from, to, mode, confirm }` | `{ path, jobId? }`. A rename on the same filesystem; across filesystems a copy-then-delete job. Never over an existing name (409) |
+| POST | `/api/v1/files/explorer/copy` | admin + CSRF | `{ from, to, mode, confirm }` | `{ path, jobId }`: a job |
+| POST | `/api/v1/files/explorer/remove` | admin + CSRF + password (1006) | `{ path, mode, confirm }` | `{ path, backup?, jobId? }`. A file up to 10 MB is backed up first; a folder that isn't empty needs `confirm` = its name and is deleted as a job |
+| POST | `/api/v1/files/explorer/chmod` | admin + CSRF | `{ path, mode, perm (0-0o7777), recursive, confirm }` | `{ path, changed, jobId? }` |
+| POST | `/api/v1/files/explorer/chown` | admin + CSRF; `mode: root` only | `{ path, mode, owner, group, recursive, confirm }` | `{ path, changed, jobId? }`. 403 outside View as root: only root can give a file away |
+| POST | `/api/v1/files/explorer/uploads` | admin + CSRF | `{ dir, name, size, mode, replace }` | 201 `{ uploadId, chunkSize }`. Staged in `/var/lib/panel/uploads/` (root only); 400 over `[files] upload_max_mb`, 409 when it would leave less than `upload_keep_free_mb` free. Protected folders are refused |
+| PUT | `/api/v1/files/explorer/uploads/:id/chunks/:index` | admin + CSRF | `{ data }` (base64, 1 MiB a chunk; body limit 3 MB) | `{ received }` |
+| POST | `/api/v1/files/explorer/uploads/:id/finish` | admin + CSRF | | `{ jobId }`: moved into place as the target account. Stale uploads are removed hourly |
+| DELETE | `/api/v1/files/explorer/uploads/:id` | admin + CSRF | | |
+| POST | `/api/v1/files/explorer/downloads` | session + CSRF; a folder or secret: password (1006) | `{ path, mode, format: file \| tar.gz \| zip }` | `{ downloadId, name, size }` |
+| GET | `/api/v1/files/explorer/downloads/:id` | session | | The bytes, `Content-Disposition: attachment`, `Cache-Control: no-store`. Once per download; streamed over a separate helper connection so other calls aren't held up |
+| POST | `/api/v1/files/explorer/compress` | admin + CSRF | `{ dir, names[], name, format: tar.gz \| zip, mode }` | `{ path, jobId }` |
+| POST | `/api/v1/files/explorer/extract` | admin + CSRF | `{ path, mode, dest }` | `{ path, jobId }`. Go's own tar/zip readers: entries leading outside `dest` (zip slip), links out, devices, and archives over the file count / size / ratio limits are refused |
+| GET | `/api/v1/files/explorer/accounts` | session | | `{ me: { name, uid, gid, home }, users, groups, uploadMaxBytes, uploadKeepFreeBytes }`: for `~user`, chown and upload limits |
+| GET | `/api/v1/files/explorer/root` | session | | `{ on, secondsLeft, always }`. `always` for an account that is root |
+| POST | `/api/v1/files/explorer/root` | admin + CSRF + password (1006) | | `{ on, secondsLeft }`: View as root for 15 min, for this session only. Audited |
+| DELETE | `/api/v1/files/explorer/root` | admin + CSRF | | `{ on, secondsLeft }`. Audited; the page also turns it off when it is closed |
+| GET | `/api/v1/files/pins` | session | | `[{ path, createdAt }]`: your pinned folders, oldest first |
+| POST | `/api/v1/files/pins` | session + CSRF | `{ path }` | 201, the pins. At most 50 per account (400 past that) |
+| DELETE | `/api/v1/files/pins?path=` | session + CSRF | | The pins |
+
 ### Services
 
 The server's systemd services (Phase 5). Each unit carries a `guard`:

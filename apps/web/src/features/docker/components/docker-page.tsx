@@ -63,7 +63,7 @@ function Containers({ overview, usage, isAdmin }: { overview: DockerOverview; us
               {group.workingDir ? <p className="truncate font-mono text-xs text-muted-foreground">{group.workingDir}</p> : null}
             </div>
             {group.workingDir && isAdmin ? (
-              <Link to="/files" search={{ dir: group.workingDir, path: "" }} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+              <Link to="/files" search={{ path: group.workingDir }} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
                 <FolderOpen aria-hidden className="h-3.5 w-3.5" />
                 Browse files
               </Link>

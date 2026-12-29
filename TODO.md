@@ -651,28 +651,29 @@ See PLAN.md section 8, "Root login".
 Grows today's read-only app-folder browser (`/files`) into an explorer for the whole server, as the logged-in account by default. Replaces the post-v1 "file manager" item. See PLAN.md 5.11.
 
 #### Helper (H)(S)
-- [ ] `files.*` take an absolute path and a `mode` (`self` | `root`); a `/`-rooted open in `beneath` with `RESOLVE_NO_MAGICLINKS`; app folders keep "save as the folder's owner"
-- [ ] Run each call as the logged-in account on a locked thread (`setfsuid`, `setfsgid`, per-thread `setgroups`, as `beneath/write_linux.go`), always restored; test: a listing matches `sudo -u <account> ls -la`
-- [ ] "Permission denied" answers carry the folder's owner, group and mode, so the page can say why
-- [ ] Never-shown list (even as root): `/var/lib/panel/totp/`, the database encryption key, the claim token, sessions, the helper socket
-- [ ] Secret list (password again, audited): today's patterns plus `/etc/shadow`, `/etc/gshadow`, SSH host keys, `~/.ssh` private keys, `/etc/panel/config.toml`, Let's Encrypt `privkey.pem`
-- [ ] Protected paths for writes (typed confirmation, never recursive delete): `/` and top-level folders, `/boot`, `/etc/ssh`, sudoers, `passwd`/`group`/`shadow`, `fstab`, `pam.d`, `/etc/panel`, `/opt/panel`, `/var/lib/panel`, `/usr`, protected units; `sshd -t` / `nginx -t` before saving their configs
-- [ ] Only regular files are opened (`O_PATH` + `fstat` first): devices, FIFOs and sockets never read; `/proc` files read up to the 1 MB cap
-- [ ] Search by name (as the account, one filesystem, skips `/proc` `/sys` `/dev`, 1,000 results or 10 s) and Tab completion (`files.complete`)
-- [ ] Folder sizes as a cancellable job with a time limit (`du`-like, in Go)
-- [ ] Writes: new, rename, move, copy (jobs across filesystems), delete (backup up to 10 MB, folder preview of count and size, typed name for a non-empty folder), chmod (with `-R` count first), chown (root only)
-- [ ] Upload in 1 MiB chunks to `/var/lib/panel/uploads/`, moved into place as the account; size limit and free-space floor as settings; unfinished uploads cleaned after an hour
-- [ ] Download a file or a folder (`.tar.gz`/`.zip`) in chunks, never whole in memory
-- [ ] Compress and extract with Go's standard library: entries outside the target refused, size and count limits
-- [ ] `dpkg -S` owner and Panel's marker in the info call
+- [x] `files.*` take an absolute path and a `mode` (`self` | `root`); a `/`-rooted open in `beneath` with `RESOLVE_NO_MAGICLINKS`; app folders keep "save as the folder's owner"
+- [x] Run each call as the logged-in account on a locked thread (`setfsuid`, `setfsgid`, per-thread `setgroups`, as `beneath/write_linux.go`), always restored; test: a listing matches `sudo -u <account> ls -la`
+- [x] "Permission denied" answers carry the folder's owner, group and mode, so the page can say why
+- [x] Never-shown list (even as root): `/var/lib/panel/totp/`, the database encryption key, the claim token, sessions, the helper socket
+- [x] Secret list (password again, audited): today's patterns plus `/etc/shadow`, `/etc/gshadow`, SSH host keys, `~/.ssh` private keys, `/etc/panel/config.toml`, Let's Encrypt `privkey.pem`
+- [x] Protected paths for writes (typed confirmation, never recursive delete): `/` and top-level folders, `/boot`, `/etc/ssh`, sudoers, `passwd`/`group`/`shadow`, `fstab`, `pam.d`, `/etc/panel`, `/opt/panel`, `/var/lib/panel`, `/usr`, protected units; `sshd -t` / `nginx -t` before saving their configs
+- [x] Only regular files are opened (`O_PATH` + `fstat` first): devices, FIFOs and sockets never read; `/proc` files read up to the 1 MB cap
+- [x] Search by name (as the account, one filesystem, skips `/proc` `/sys` `/dev`, 1,000 results or 10 s) and Tab completion (`files.complete`)
+- [x] Folder sizes as a cancellable job with a time limit (`du`-like, in Go)
+- [x] Writes: new, rename, move, copy (jobs across filesystems), delete (backup up to 10 MB, folder preview of count and size, typed name for a non-empty folder), chmod (with `-R` count first), chown (root only)
+- [x] Upload in 1 MiB chunks to `/var/lib/panel/uploads/`, moved into place as the account; size limit and free-space floor as settings; unfinished uploads cleaned after an hour
+- [x] Download a file or a folder (`.tar.gz`/`.zip`) in chunks, never whole in memory
+- [x] Compress and extract with Go's standard library: entries outside the target refused, size and count limits
+- [x] `dpkg -S` owner and Panel's marker in the info call
 
 #### API (S)
-- [ ] `/api/v1/files` with `path` and `mode`; upload, download, search, complete, sizes, chmod, chown, archive routes; CSRF on writes, password within 5 min where PLAN 5.11 says
-- [ ] "View as root": admins only, needs the password, ends after 15 minutes, audited on and off
-- [ ] Pinned folders per person (new migration)
-- [ ] Audit every write and every secret read; plain browsing isn't audited
+- [x] `/api/v1/files` with `path` and `mode`; upload, download, search, complete, sizes, chmod, chown, archive routes; CSRF on writes, password within 5 min where PLAN 5.11 says
+- [x] "View as root": admins only, needs the password, ends after 15 minutes, audited on and off
+- [x] Pinned folders per person (new migration)
+- [x] Audit every write and every secret read; plain browsing isn't audited
 
 #### Web
+Built in this change (type-checked, linted, logic unit-tested), but not yet clicked through in a browser against a real helper: ticked after that check. Not built yet: the info panel's "site using it" (it shows the app folder only), and bulk actions other than compress and download for a multi-select (move, delete and chmod work on one item at a time).
 - [ ] Address bar: absolute and relative paths, `~`, `~user`, `..`; Tab completion; Enter to go; each folder its own URL (`/files?path=`)
 - [ ] Breadcrumbs with "Copy path", Up, Back and Forward, keyboard (`/` or Ctrl+L, arrows, Enter, Backspace, Delete)
 - [ ] `ls -la` columns (name, size, `rwxr-xr-x` and octal, owner:group, modified, link target, broken links in red), show or hide dotfiles, sort, filter, folders first; paged, virtualized list for big folders
@@ -686,13 +687,13 @@ Grows today's read-only app-folder browser (`/files`) into an explorer for the w
 - [ ] Phone layout: drawer side list, two-line entries
 
 #### Guides
-- [ ] The map of a Linux server; permissions in plain words; why "Permission denied" and when View as root fits; before changing system files (backups, prefer the recipes, putting a backup back); big transfers with `scp`/`rsync`
+- [x] The map of a Linux server; permissions in plain words; why "Permission denied" and when View as root fits; before changing system files (backups, prefer the recipes, putting a backup back); big transfers with `scp`/`rsync`
 
 #### Tests
-- [ ] Helper: as-account listing matches `sudo -u`; never-shown paths refused as root; protected paths; devices and FIFOs never opened; magic links not followed; zip-slip and bomb archives refused; upload staging cleaned; credentials restored after a panic
-- [ ] Container test on the four distros: browse as a non-admin, View as root, upload, edit `/etc/nginx` with `nginx -t`, delete with backup
-- [ ] Web: path parsing (`~`, `..`, relative), completion, octal and `rwx` conversion, terminal command text
-- [ ] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
+- [x] Helper: as-account listing matches `sudo -u`; never-shown paths refused as root; protected paths; devices and FIFOs never opened; magic links not followed; zip-slip and bomb archives refused; upload staging cleaned; credentials restored after a panic
+- [ ] Container test on the four distros: browse as a non-admin, View as root, upload, edit `/etc/nginx` with `nginx -t`, delete with backup (written: `installer/test/run-files-test.sh`, the `files` job in install-test.yml; ticked once it passes in CI)
+- [x] Web: path parsing (`~`, `..`, relative), completion, octal and `rwx` conversion, terminal command text
+- [x] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
 
 ### 8.4 Browser terminal: your own shell, set up the way you set it up (S)
 Your login shell in the browser, with your bash or zsh, theme, plugins, aliases and default editor working, as `ssh` would give you. Replaces the post-v1 "opt-in web terminal" item. See PLAN.md 5.12.

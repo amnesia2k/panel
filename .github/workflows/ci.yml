@@ -350,6 +350,10 @@ jobs:
       - name: PAM headers
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpam0g-dev
       - run: go test -race ./...
+      - name: Account-switching tests, as root
+        # The file explorer's setfsuid/setgroups tests skip unless root. Its
+        # own build cache, so root leaves no files in the runner's.
+        run: sudo env "PATH=$PATH" GOCACHE=/tmp/gocache-root GOMODCACHE="$(go env GOMODCACHE)" go test ./internal/beneath/ ./internal/ops/explorer/
       - name: Fuzz the RPC parser
         run: go test ./internal/rpc -run '^$' -fuzz FuzzHandle -fuzztime 60s
       - name: Fuzz the recipe template renderer and loader

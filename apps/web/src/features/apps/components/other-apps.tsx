@@ -56,7 +56,7 @@ function OtherAppRow({ app, isAdmin }: { app: OtherApp; isAdmin: boolean }) {
         ) : null}
         {app.runs.length === 0 ? <StatusBadge tone="neutral">Not running</StatusBadge> : null}
         {isAdmin ? (
-          <Link to="/files" search={{ dir: app.dir, path: "" }} className={`${linkButton} ml-auto`}>
+          <Link to="/files" search={{ path: app.dir }} className={`${linkButton} ml-auto`}>
             <FolderOpen aria-hidden className="h-4 w-4" />
             Browse files
           </Link>

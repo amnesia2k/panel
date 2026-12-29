@@ -53,7 +53,7 @@ export function AppDetailPage({ name }: { name: string }) {
                   Create a site for it
                 </Link>
                 {/* Deployed apps live in /var/www/<name> (AppSettings.Dir in the helper). */}
-                <Link to="/files" search={{ dir: `/var/www/${name}`, path: "" }} className={linkButton}>
+                <Link to="/files" search={{ path: `/var/www/${name}` }} className={linkButton}>
                   <FolderOpen aria-hidden className="h-4 w-4" />
                   Browse files
                 </Link>

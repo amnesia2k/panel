@@ -100,6 +100,35 @@ const (
 	MethodTerminalResize         = "terminal.resize"
 	MethodTerminalClose          = "terminal.close"
 	MethodTerminalList           = "terminal.list"
+	MethodFilesLs                = "files.ls"
+	MethodFilesStat              = "files.stat"
+	MethodFilesCat               = "files.cat"
+	MethodFilesComplete          = "files.complete"
+	MethodFilesSearch            = "files.search"
+	MethodFilesSizes             = "files.sizes"
+	MethodFilesJob               = "files.job"
+	MethodFilesJobCancel         = "files.jobCancel"
+	MethodFilesPreview           = "files.preview"
+	MethodFilesSave              = "files.save"
+	MethodFilesMake              = "files.make"
+	MethodFilesMove              = "files.move"
+	MethodFilesCopy              = "files.copy"
+	MethodFilesRemove            = "files.remove"
+	MethodFilesChmod             = "files.chmod"
+	MethodFilesChown             = "files.chown"
+	MethodFilesUploadStart       = "files.uploadStart"
+	MethodFilesUploadChunk       = "files.uploadChunk"
+	MethodFilesUploadFinish      = "files.uploadFinish"
+	MethodFilesUploadCancel      = "files.uploadCancel"
+	MethodFilesDownloadStart     = "files.downloadStart"
+	MethodFilesDownloadRead      = "files.downloadRead"
+	MethodFilesDownloadEnd       = "files.downloadEnd"
+	MethodFilesCompress          = "files.compress"
+	MethodFilesExtract           = "files.extract"
+	MethodFilesAccounts          = "files.accounts"
+	MethodFilesRootOn            = "files.rootOn"
+	MethodFilesRootOff           = "files.rootOff"
+	MethodFilesRootStatus        = "files.rootStatus"
 )
 
 // Role is the minimum role needed to call a method.
@@ -217,4 +246,33 @@ var Methods = map[string]MethodMeta{
 	MethodTerminalResize:         {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTerminalClose:          {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodTerminalList:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesLs:                {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesStat:              {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesCat:               {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesComplete:          {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesSearch:            {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesSizes:             {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesJob:               {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesJobCancel:         {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesPreview:           {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesSave:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesMake:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesMove:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesCopy:              {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRemove:            {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesChmod:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesChown:             {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesUploadStart:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesUploadChunk:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesUploadFinish:      {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesUploadCancel:      {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesDownloadStart:     {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesDownloadRead:      {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesDownloadEnd:       {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesCompress:          {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesExtract:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesAccounts:          {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodFilesRootOn:            {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodFilesRootOff:           {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodFilesRootStatus:        {Role: RoleViewer, Destructive: false, Setup: false},
 }

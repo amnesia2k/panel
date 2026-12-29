@@ -183,12 +183,12 @@ echo "== a root shell needs the password again after 5 minutes"
 # this script counts on.
 WAIT=$((STARTED + 330 - $(date +%s)))
 if [ "$WAIT" -gt 0 ]; then echo "waiting ${WAIT}s for the login to age"; sleep "$WAIT"; fi
-out=$(api raw rootcheck POST /terminals '{"mode":"root","cols":80,"rows":24}')
+out=$(api noconfirm rootcheck POST /terminals '{"mode":"root","cols":80,"rows":24}')
 echo "POST /terminals for a root shell: $out"
 check "refused with 1006 (confirm your password)" refused_with "${out%% *}" "${out#* }" 403 1006
-out=$(api raw rootcheck POST /auth/reauth "{\"password\":\"$PASS\"}")
+out=$(api noconfirm rootcheck POST /auth/reauth "{\"password\":\"$PASS\"}")
 check "the password is confirmed" created "${out%% *}"
-out=$(api raw rootcheck POST /terminals '{"mode":"root","cols":80,"rows":24}')
+out=$(api noconfirm rootcheck POST /terminals '{"mode":"root","cols":80,"rows":24}')
 code=${out%% *}
 check "then the root shell opens" created "$code"
 data=${out#* }
@@ -196,7 +196,7 @@ check "as root" [ "$(echo "$data" | json 'd["terminal"]["root"]')" = True ]
 TID=$(echo "$data" | json 'd["terminal"]["id"]')
 WST=$(echo "$data" | json 'd["ticket"]')
 check "running uid 0" drive ws rootcheck "$TID" "$WST" "echo U\$(id -u)X$CR" U0X
-api raw rootcheck DELETE "/terminals/$TID" >/dev/null
+api noconfirm rootcheck DELETE "/terminals/$TID" >/dev/null
 
 echo "== audit"
 check "starts are in the audit log" box grep -q '"action":"terminal.start"' /var/lib/panel/audit.log

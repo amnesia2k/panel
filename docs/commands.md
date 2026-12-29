@@ -85,6 +85,8 @@ ssh -L 8443:127.0.0.1:8443 <user>@<server-ip>
 | `[access] ip_allowlist` | Only these IPs/CIDRs reach the panel at all, e.g. `["203.0.113.7", "10.0.0.0/8"]` |
 | `[server] trust_proxy` | Only when the panel sits behind a proxy such as Nginx: which proxy addresses to trust for the client's IP. Never set it otherwise |
 | `[updates] check` | Ask GitHub once a day whether a newer release exists (default `true`). Set `false` on servers that mustn't call out; updating by hand still works |
+| `[files] upload_max_mb` | The biggest file one upload in Files may be, in MB (default `1024`, at most `102400`). Use `scp` or `rsync` for bigger |
+| `[files] upload_keep_free_mb` | Free disk space an upload must leave, in MB (default `1024`), so an upload never fills the disk your apps write to |
 | `[updates] latest_url`, `release_url`, `release_pubkey` | Another release server instead of GitHub (a mirror, or the update test). All three or none; `https://` only |
 
 ## Logs and troubleshooting

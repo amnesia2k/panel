@@ -12,9 +12,15 @@ import (
 	"unsafe"
 )
 
-// Cred is the account a change is made as: the folder's owner, never root.
+// Cred is the account a change is made as: the folder's owner (never
+// root) for app folders, or the logged-in account in the file explorer,
+// whose supplementary groups count too (As).
 type Cred struct {
 	UID, GID uint32
+	// Groups are the account's supplementary groups. asOwner ignores them
+	// (an app folder's owner acts with its own group only); As uses them,
+	// so membership of www-data or adm opens what it would over SSH.
+	Groups []uint32
 }
 
 // Owner reports who owns the folder itself.
@@ -114,22 +120,31 @@ func (r *Root) WriteFile(rel string, data []byte, c Cred) error {
 			return err
 		}
 		defer syscall.Close(dirfd)
-		st, err := lstatAt(dirfd, base)
-		if errors.Is(err, ErrNotFound) {
-			return writeNew(dirfd, base, data, newFileMode)
-		}
-		if err != nil {
-			return err
-		}
-		mode := st.Mode & syscall.S_IFMT
-		if mode == syscall.S_IFREG && st.Uid == c.UID && st.Gid == c.GID && st.Nlink == 1 {
-			return replace(dirfd, base, data, st.Mode&0o7777)
-		}
-		if mode != syscall.S_IFREG && mode != syscall.S_IFLNK {
-			return ErrNotFile
-		}
-		return writeInPlace(dirfd, base, data)
+		return WriteAt(dirfd, base, data, c.UID, c.GID)
 	})
+}
+
+// WriteAt replaces base's content in the open folder dirfd, for a writer
+// with filesystem ids uid and gid (the thread's current ones). A file the
+// writer owns outright is replaced atomically (same mode); a link, a file
+// with other links, or one owned by someone else is written in place so it
+// keeps its owner, group and links. A new file gets mode 0644.
+func WriteAt(dirfd int, base string, data []byte, uid, gid uint32) error {
+	st, err := lstatAt(dirfd, base)
+	if errors.Is(err, ErrNotFound) {
+		return writeNew(dirfd, base, data, newFileMode)
+	}
+	if err != nil {
+		return err
+	}
+	mode := st.Mode & syscall.S_IFMT
+	if mode == syscall.S_IFREG && st.Uid == uid && st.Gid == gid && st.Nlink == 1 {
+		return replace(dirfd, base, data, st.Mode&0o7777)
+	}
+	if mode != syscall.S_IFREG && mode != syscall.S_IFLNK {
+		return ErrNotFile
+	}
+	return writeInPlace(dirfd, base, data)
 }
 
 func writeAll(fd int, data []byte) error {
