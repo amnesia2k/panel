@@ -581,6 +581,20 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   }
 
   async activity(pool: MongoPool): Promise<EngineActivity> {
+    const { unsupported } = await this.flavour(pool);
+    // FerretDB answers currentOp with nothing rather than an error: say
+    // why the list is empty instead of showing an idle server.
+    if (unsupported.activity)
+      return {
+        running: [],
+        slow: {
+          available: false,
+          source: '',
+          howToEnable: unsupported.slowQueries ?? unsupported.activity,
+          queries: [],
+        },
+        notes: [unsupported.activity],
+      };
     const EJSON = await this.ejson();
     return mongoActivity(pool.client, pool.database, (doc) =>
       EJSON.stringify(doc, { relaxed: true }),
@@ -598,6 +612,8 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
         'query_failed',
         "MongoDB stops an operation, not a client's connection: cancel it instead.",
       );
+    const refused = (await this.flavour(pool)).unsupported.endQuery;
+    if (refused) throw new DatabaseError('query_failed', refused);
     return mongoKillOp(pool.client, id);
   }
 }

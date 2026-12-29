@@ -215,6 +215,8 @@ describe('PostgresqlEngine', () => {
       adHoc: true,
     });
     expect(pgCalls).toEqual([
+      "pool: SELECT version() AS v, current_setting('server_version') AS sv []",
+      "pool: SELECT extversion AS v FROM pg_extension WHERE extname = 'timescaledb' []",
       'BEGIN',
       'SET LOCAL statement_timeout = 1000',
       '[extended] DELETE FROM t',

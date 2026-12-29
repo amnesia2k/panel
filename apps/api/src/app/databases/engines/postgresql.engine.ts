@@ -214,7 +214,8 @@ export class PostgresqlEngine implements DatabaseEngine<Pool> {
          FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
-          AND NOT c.relispartition
+          -- CockroachDB leaves relispartition NULL, and NOT NULL hides every table.
+          AND NOT coalesce(c.relispartition, false)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND n.nspname NOT LIKE 'pg\\_toast%'
           AND n.nspname NOT LIKE 'pg\\_temp%'
@@ -462,10 +463,17 @@ export class PostgresqlEngine implements DatabaseEngine<Pool> {
     _ctx: CallContext,
     request: QueryRequest,
   ): Promise<QueryResult> {
+    // Read before taking a client, so detection never waits on this pool.
+    const cockroach = (await this.flavour(pool)).id === 'cockroachdb';
     const client = await pool.connect();
     try {
       if (request.queryId) await this.track(pool, client, request.queryId);
       await client.query(request.readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
+      // CockroachDB commits the open transaction before a DDL statement by
+      // default (autocommit_before_ddl), so CREATE TABLE would escape READ
+      // ONLY and a rollback. Off for this transaction, the DDL runs inside it.
+      if (cockroach)
+        await client.query('SET LOCAL autocommit_before_ddl = off');
       await client.query(
         `SET LOCAL statement_timeout = ${Math.floor(request.timeoutMs)}`,
       );

@@ -27,6 +27,8 @@ import { RedisEngine } from './redis.engine';
 jest.setTimeout(120_000);
 
 const ctx = { ticket: '' };
+/** Past TiDB's one-second stale-read window, with room for clock steps. */
+const TIDB_SETTLE_MS = 2_500;
 
 function targetFrom(
   url: string,
@@ -133,6 +135,10 @@ for (const c of relational) {
     beforeAll(async () => {
       pool = await engine.open(target);
       for (const sql of c.setup) await run(sql, false);
+      // TiDB reads read-only as of a second ago (a stale read): a table made
+      // just now is not there yet, so wait past that window.
+      if (c.flavour === 'tidb')
+        await new Promise((resolve) => setTimeout(resolve, TIDB_SETTLE_MS));
     });
     afterAll(() => engine.close(pool));
 
@@ -302,6 +308,15 @@ for (const c of keyValue) {
         timeoutMs: 5000,
       });
       expect(page.documents).toHaveLength(2);
+    });
+
+    it('says why Activity is empty, and refuses to end an operation', async () => {
+      const activity = await engine.activity(pool);
+      expect(activity.running).toEqual([]);
+      expect(activity.notes.join(' ')).toMatch(/currentOp/);
+      await expect(engine.endQuery(pool, ctx, '1', 'cancel')).rejects.toThrow(
+        /killOp/,
+      );
     });
   },
 );

@@ -222,6 +222,14 @@ export class DatabaseTunnelsService {
     const name = host.trim().replace(/^\[|\]$/g, '');
     checkTunnelTargetName(name);
     if (isIP(name) !== 0) return checkTunnelTargetAddress(name);
+    // The name goes into a command line on the jump host: letters, digits,
+    // dots and hyphens only, so no shell character can reach it. Checked
+    // here, at the command, as well as in checkTunnelTargetName.
+    if (!/^[A-Za-z0-9.-]+$/.test(name))
+      throw new SshTunnelError(
+        'forward_refused',
+        'Give the database host as a plain name or address, as the jump host reaches it.',
+      );
     const addresses = parseGetentHosts(
       await this.exec(client, `getent hosts ${name}`),
     );
