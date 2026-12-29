@@ -26,6 +26,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { ReauthDialog } from "@/features/auth/components/reauth-dialog";
 import { useSession } from "@/features/auth/auth-hooks";
@@ -55,6 +56,14 @@ import { UploadList } from "./uploads";
 import { useUploads } from "../use-uploads";
 import { AddressBar } from "./address-bar";
 import { BulkChmodDialog, BulkChownDialog, BulkDeleteDialog, BulkMoveDialog } from "./bulk-dialogs";
+
+/** The listing's sort orders, as "key:direction". */
+const SORT_OPTIONS = [
+  { value: "name:asc", label: "Name" },
+  { value: "size:desc", label: "Size, biggest first" },
+  { value: "modified:desc", label: "Modified, newest first" },
+  { value: "owner:asc", label: "Owner" },
+];
 
 /** Remembered in this browser, like ls -a in a shell alias. */
 const DOTFILES_KEY = "panel.explorer.dotfiles";
@@ -353,19 +362,17 @@ export function ExplorerPage({ path, countSizes: countOnOpen = false }: { path: 
             </Button>
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               Sort
-              <select
+              <Select
+                size="sm"
+                aria-label="Sort"
+                className="w-52"
                 value={`${sort.key}:${sort.desc ? "desc" : "asc"}`}
-                onChange={(e) => {
-                  const [key, dir] = e.target.value.split(":");
+                onChange={(v) => {
+                  const [key, dir] = v.split(":");
                   setSort({ key: (key ?? "name") as SortKey, desc: dir === "desc" });
                 }}
-                className="h-8 rounded-md border border-input bg-surface px-1 text-sm text-foreground"
-              >
-                <option value="name:asc">Name</option>
-                <option value="size:desc">Size, biggest first</option>
-                <option value="modified:desc">Modified, newest first</option>
-                <option value="owner:asc">Owner</option>
-              </select>
+                options={SORT_OPTIONS}
+              />
             </label>
             <Button size="sm" variant="outline" onClick={() => void countSizes()} title="du -sh for each folder here">
               <HardDrive aria-hidden className="h-4 w-4" />
