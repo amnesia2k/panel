@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
+import { Select } from "@/components/ui/select";
 import {
   CURSOR_STYLES,
   MAX_FONT_SIZE,
@@ -19,7 +20,7 @@ interface TerminalPrefsPanelProps {
   onChange: (prefs: TerminalPrefs) => void;
 }
 
-const FIELD = "h-9 rounded-md border border-input bg-surface px-2 text-sm";
+const FIELD = "h-10 rounded-md border border-input bg-surface px-3 text-sm";
 
 /** Font, size, colours, cursor and scrollback, remembered by this browser only. */
 export function TerminalPrefsPanel({ prefs, onChange }: TerminalPrefsPanelProps) {
@@ -28,13 +29,12 @@ export function TerminalPrefsPanel({ prefs, onChange }: TerminalPrefsPanelProps)
     <div className="grid gap-3 rounded-lg border border-border bg-surface p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
       <Field label="Font">
         {(id) => (
-          <select id={id} className={FIELD} value={prefs.font} onChange={(e) => set("font", e.target.value as TerminalPrefs["font"])}>
-            {TERMINAL_FONTS.map((font) => (
-              <option key={font} value={font}>
-                {TERMINAL_FONT_LABEL[font]}
-              </option>
-            ))}
-          </select>
+          <Select
+            id={id}
+            value={prefs.font}
+            onChange={(v) => set("font", v as TerminalPrefs["font"])}
+            options={TERMINAL_FONTS.map((font) => ({ value: font, label: TERMINAL_FONT_LABEL[font] }))}
+          />
         )}
       </Field>
       <Field label={`Size (${MIN_FONT_SIZE}–${MAX_FONT_SIZE} px; pinch on a phone)`}>
@@ -52,25 +52,24 @@ export function TerminalPrefsPanel({ prefs, onChange }: TerminalPrefsPanelProps)
       </Field>
       <Field label="Colours">
         {(id) => (
-          <select id={id} className={FIELD} value={prefs.theme} onChange={(e) => set("theme", e.target.value as TerminalPrefs["theme"])}>
-            {TERMINAL_THEMES.map((theme) => (
-              <option key={theme} value={theme}>
-                {TERMINAL_THEME_LABEL[theme]}
-              </option>
-            ))}
-          </select>
+          <Select
+            id={id}
+            value={prefs.theme}
+            onChange={(v) => set("theme", v as TerminalPrefs["theme"])}
+            options={TERMINAL_THEMES.map((theme) => ({ value: theme, label: TERMINAL_THEME_LABEL[theme] }))}
+          />
         )}
       </Field>
       <Field label="Cursor">
         {(id) => (
           <div className="flex items-center gap-3">
-            <select id={id} className={FIELD} value={prefs.cursorStyle} onChange={(e) => set("cursorStyle", e.target.value as TerminalPrefs["cursorStyle"])}>
-              {CURSOR_STYLES.map((style) => (
-                <option key={style} value={style}>
-                  {style.charAt(0).toUpperCase() + style.slice(1)}
-                </option>
-              ))}
-            </select>
+            <Select
+              id={id}
+              className="w-32"
+              value={prefs.cursorStyle}
+              onChange={(v) => set("cursorStyle", v as TerminalPrefs["cursorStyle"])}
+              options={CURSOR_STYLES.map((style) => ({ value: style, label: style.charAt(0).toUpperCase() + style.slice(1) }))}
+            />
             <label className="flex items-center gap-1.5">
               <input type="checkbox" checked={prefs.cursorBlink} onChange={(e) => set("cursorBlink", e.target.checked)} />
               Blink
@@ -94,10 +93,15 @@ export function TerminalPrefsPanel({ prefs, onChange }: TerminalPrefsPanelProps)
       </Field>
       <Field label="New terminals start in">
         {(id) => (
-          <select id={id} className={FIELD} value={prefs.startIn} onChange={(e) => set("startIn", e.target.value as TerminalPrefs["startIn"])}>
-            <option value="root">/ (the top of the server)</option>
-            <option value="home">My home folder</option>
-          </select>
+          <Select
+            id={id}
+            value={prefs.startIn}
+            onChange={(v) => set("startIn", v as TerminalPrefs["startIn"])}
+            options={[
+              { value: "root", label: "/ (the top of the server)" },
+              { value: "home", label: "My home folder" },
+            ]}
+          />
         )}
       </Field>
       <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
