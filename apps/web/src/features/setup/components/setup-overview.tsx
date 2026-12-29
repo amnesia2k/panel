@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, CircleCheck, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
+import { TerminalOffer } from "@/features/terminal/components/terminal-offer";
 import { SetupOverviewGuide } from "../guides/page-guides";
 import { useRecipes } from "../setup-hooks";
 import { nextRecipe, recommendedProgress } from "../setup-order";
@@ -40,6 +41,8 @@ export function SetupOverview() {
           <ArrowRight aria-hidden className="h-4 w-4 shrink-0" />
         </Link>
       )}
+      {/* The last offer of the wizard, once the recommended steps are done. */}
+      {progress && !next && session.data?.role === "admin" && !session.data.setupOnly ? <TerminalOffer /> : null}
       <RecipeCatalog />
       {/* Job details can show file contents and package lists, so only admins see them. */}
       {session.data?.role === "admin" ? <JobHistory /> : null}

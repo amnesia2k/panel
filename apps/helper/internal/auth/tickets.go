@@ -33,6 +33,9 @@ type Ticket struct {
 	LastSeenAt time.Time
 	// SetupOnly marks root's setup-mode session (see Claim.SetupMode).
 	SetupOnly bool
+	// SecondStepAt is when this session last gave its two-step code: at
+	// login, or for the browser terminal, which asks again after 5 minutes.
+	SecondStepAt time.Time
 }
 
 // ExpiresAt is the absolute expiry.
@@ -49,6 +52,17 @@ type Tickets struct {
 	mu   sync.Mutex
 	byID map[[sha256.Size]byte]*Ticket
 	now  func() time.Time
+	// OnRevoke, if set, is called (outside the lock) after any session is
+	// ended on purpose: logout, Settings › Sessions, a password change. The
+	// browser terminal uses it to end that session's shells straight away.
+	// Set it before the server starts.
+	OnRevoke func()
+}
+
+func (s *Tickets) revoked() {
+	if s.OnRevoke != nil {
+		s.OnRevoke()
+	}
 }
 
 // NewTickets creates an empty store.
@@ -112,13 +126,32 @@ func (s *Tickets) Reauthenticated(ticket string) (time.Time, bool) {
 // Revoke ends one session.
 func (s *Tickets) Revoke(ticket string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	delete(s.byID, sha256.Sum256([]byte(ticket)))
+	s.mu.Unlock()
+	s.revoked()
+}
+
+// Touch refreshes a live ticket's idle timer, as any call would. It
+// reports whether the ticket is still live. Typing in the browser
+// terminal counts as using the panel.
+func (s *Tickets) Touch(ticket string) bool {
+	_, ok := s.touch(ticket)
+	return ok
+}
+
+// SecondStepPassed records a two-step code given by this session now.
+func (s *Tickets) SecondStepPassed(ticket string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.byID[sha256.Sum256([]byte(ticket))]; ok {
+		t.SecondStepAt = s.now()
+	}
 }
 
 // RevokeUser ends every session of user except the ticket keep (empty
 // keeps none), after a password change. It returns how many it ended.
 func (s *Tickets) RevokeUser(user, keep string) int {
+	defer s.revoked()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keepID := sha256.Sum256([]byte(keep))
@@ -135,6 +168,7 @@ func (s *Tickets) RevokeUser(user, keep string) int {
 // RevokeSetupOnly ends every setup-mode session, when setup mode ends. It
 // returns how many there were.
 func (s *Tickets) RevokeSetupOnly() int {
+	defer s.revoked()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0

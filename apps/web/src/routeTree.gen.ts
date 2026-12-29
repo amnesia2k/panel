@@ -19,6 +19,7 @@ import { Route as AppFilesRouteImport } from './routes/_app/files'
 import { Route as AppFirewallRouteImport } from './routes/_app/firewall'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTerminalRouteImport } from './routes/_app/terminal'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as DevComponentsRouteImport } from './routes/dev/components'
 import { Route as AppAppsIndexRouteImport } from './routes/_app/apps/index'
@@ -98,6 +99,11 @@ const AppLogsRoute = AppLogsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTerminalRoute = AppTerminalRouteImport.update({
+  id: '/terminal',
+  path: '/terminal',
   getParentRoute: () => AppRoute,
 } as any)
 const GuestLoginRoute = GuestLoginRouteImport.update({
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/firewall': typeof AppFirewallRoute
   '/logs': typeof AppLogsRoute
   '/settings': typeof AppSettingsRoute
+  '/terminal': typeof AppTerminalRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
@@ -314,6 +321,7 @@ export interface FileRoutesByTo {
   '/firewall': typeof AppFirewallRoute
   '/logs': typeof AppLogsRoute
   '/settings': typeof AppSettingsRoute
+  '/terminal': typeof AppTerminalRoute
   '/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/apps/new': typeof AppAppsNewRoute
@@ -358,6 +366,7 @@ export interface FileRoutesById {
   '/_app/firewall': typeof AppFirewallRoute
   '/_app/logs': typeof AppLogsRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/terminal': typeof AppTerminalRoute
   '/_guest/login': typeof GuestLoginRoute
   '/dev/components': typeof DevComponentsRoute
   '/_app/': typeof AppIndexRoute
@@ -403,6 +412,7 @@ export interface FileRouteTypes {
     | '/firewall'
     | '/logs'
     | '/settings'
+    | '/terminal'
     | '/login'
     | '/dev/components'
     | '/apps/new'
@@ -445,6 +455,7 @@ export interface FileRouteTypes {
     | '/firewall'
     | '/logs'
     | '/settings'
+    | '/terminal'
     | '/login'
     | '/dev/components'
     | '/apps/new'
@@ -488,6 +499,7 @@ export interface FileRouteTypes {
     | '/_app/firewall'
     | '/_app/logs'
     | '/_app/settings'
+    | '/_app/terminal'
     | '/_guest/login'
     | '/dev/components'
     | '/_app/'
@@ -599,6 +611,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/terminal': {
+      id: '/_app/terminal'
+      path: '/terminal'
+      fullPath: '/terminal'
+      preLoaderRoute: typeof AppTerminalRouteImport
       parentRoute: typeof AppRoute
     }
     '/_guest/login': {
@@ -836,6 +855,7 @@ interface AppRouteChildren {
   AppFirewallRoute: typeof AppFirewallRoute
   AppLogsRoute: typeof AppLogsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppTerminalRoute: typeof AppTerminalRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAppsNewRoute: typeof AppAppsNewRoute
   AppDatabasesIdRoute: typeof AppDatabasesIdRoute
@@ -877,6 +897,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFirewallRoute: AppFirewallRoute,
   AppLogsRoute: AppLogsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppTerminalRoute: AppTerminalRoute,
   AppIndexRoute: AppIndexRoute,
   AppAppsNewRoute: AppAppsNewRoute,
   AppDatabasesIdRoute: AppDatabasesIdRoute,

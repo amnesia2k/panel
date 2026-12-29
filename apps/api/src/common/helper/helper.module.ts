@@ -9,10 +9,13 @@ import type { PanelConfig } from '../../config/panel-config.validation';
 import {
   HELPER_RPC,
   HELPER_RPC_CONNECT,
+  HELPER_STREAM_CONNECT,
   type HelperRpc,
   type HelperRpcConnect,
+  type HelperStreamConnect,
 } from './helper-rpc.interface';
 import { SocketHelperRpcProvider } from './providers/socket-helper-rpc.provider';
+import { openSocketHelperStream } from './providers/socket-helper-stream.provider';
 
 /** The one place that picks how the API reaches panel-helper. */
 @Global()
@@ -38,8 +41,22 @@ import { SocketHelperRpcProvider } from './providers/socket-helper-rpc.provider'
             config.helper.timeout_ms,
           ),
     },
+    {
+      provide: HELPER_STREAM_CONNECT,
+      inject: [PANEL_CONFIG],
+      useFactory:
+        (config: PanelConfig): HelperStreamConnect =>
+        (method, params, ticket) =>
+          openSocketHelperStream(
+            config.helper.socket,
+            config.helper.timeout_ms,
+            method,
+            params,
+            ticket,
+          ),
+    },
   ],
-  exports: [HELPER_RPC, HELPER_RPC_CONNECT],
+  exports: [HELPER_RPC, HELPER_RPC_CONNECT, HELPER_STREAM_CONNECT],
 })
 export class HelperModule implements OnApplicationShutdown {
   constructor(@Inject(HELPER_RPC) private readonly helper: HelperRpc) {}

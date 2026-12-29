@@ -188,7 +188,7 @@ path_allowed() {
     /var/lib/panel|/var/lib/panel/*) return 0 ;;
     /var/log/panel|/var/log/panel/*) return 0 ;;
     /etc/systemd/system/panel-api.service|/etc/systemd/system/panel-helper.service) return 0 ;;
-    /etc/pam.d/panel|/usr/local/bin/panelctl) return 0 ;;
+    /etc/pam.d/panel|/etc/pam.d/panel-terminal|/usr/local/bin/panelctl) return 0 ;;
   esac
   return 1
 }

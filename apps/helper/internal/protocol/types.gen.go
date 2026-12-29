@@ -3265,6 +3265,187 @@ type SystemTimer struct {
 	Unit string `json:"unit"`
 }
 
+type TerminalAttachParams struct {
+	// Columns, as the browser's terminal measured them.
+	Cols *int `json:"cols,omitempty"`
+
+	// What terminal.open returned: 16 random bytes in hex.
+	ID string `json:"id"`
+
+	// ResumeKey corresponds to the JSON schema field "resumeKey".
+	ResumeKey string `json:"resumeKey"`
+
+	// Rows, as the browser's terminal measured them.
+	Rows *int `json:"rows,omitempty"`
+}
+
+// After this answer's line the connection carries raw bytes: the replay, then the
+// terminal's output to the API, and typing from the API. Another attach takes the
+// terminal over and closes this one.
+type TerminalAttachResult struct {
+	// How much kept output (at most 1 MiB) comes first.
+	ReplayBytes int `json:"replayBytes"`
+
+	// Terminal corresponds to the JSON schema field "terminal".
+	Terminal TerminalInfo `json:"terminal"`
+}
+
+type TerminalCloseParams struct {
+	// What terminal.open returned: 16 random bytes in hex.
+	ID string `json:"id"`
+}
+
+type TerminalCloseResult struct {
+	// False when it had already ended.
+	Closed bool `json:"closed"`
+}
+
+type TerminalInfo struct {
+	// The Linux account the shell runs as.
+	Account string `json:"account"`
+
+	// A browser tab is showing it now.
+	Attached bool `json:"attached"`
+
+	// Columns, as the browser's terminal measured them.
+	Cols int `json:"cols"`
+
+	// When the last tab went away; after 15 minutes the shell gets SIGHUP.
+	DetachedAt *time.Time `json:"detachedAt,omitempty"`
+
+	// The folder it started in.
+	Dir string `json:"dir"`
+
+	// What terminal.open returned: 16 random bytes in hex.
+	ID string `json:"id"`
+
+	// LastInputAt corresponds to the JSON schema field "lastInputAt".
+	LastInputAt time.Time `json:"lastInputAt"`
+
+	// Recording corresponds to the JSON schema field "recording".
+	Recording bool `json:"recording"`
+
+	// The shell runs as root (a root shell, or root logged in to the panel).
+	Root bool `json:"root"`
+
+	// Rows, as the browser's terminal measured them.
+	Rows int `json:"rows"`
+
+	// The login shell from /etc/passwd.
+	Shell string `json:"shell"`
+
+	// StartedAt corresponds to the JSON schema field "startedAt".
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type TerminalListResult struct {
+	// This login's running terminals, attached or not.
+	Terminals []TerminalInfo `json:"terminals"`
+}
+
+type TerminalMode string
+
+const TerminalModeRoot TerminalMode = "root"
+const TerminalModeSelf TerminalMode = "self"
+
+type TerminalOpenParams struct {
+	// Columns, as the browser's terminal measured them.
+	Cols int `json:"cols"`
+
+	// Start folder ("Open terminal here"). Given to the shell as its working
+	// directory, never typed into it.
+	Dir *string `json:"dir,omitempty"`
+
+	// Start in the account's home folder instead of /, when no dir is given (Settings
+	// › Your terminal › Start in).
+	Home *bool `json:"home,omitempty"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode TerminalMode `json:"mode"`
+
+	// The browser's address, for the audit log.
+	RemoteIp string `json:"remoteIp"`
+
+	// Rows, as the browser's terminal measured them.
+	Rows int `json:"rows"`
+
+	// The two-step code, when the account has two-step login and none was given in
+	// the last 5 minutes.
+	TotpCode *string `json:"totpCode,omitempty"`
+}
+
+type TerminalOpenResult struct {
+	// Something to say in the terminal, such as why it started in / instead of the
+	// folder asked for.
+	Notice *string `json:"notice,omitempty"`
+
+	// Needed for terminal.attach. The browser keeps it, so a reload or a dropped
+	// connection reattaches without the password; a copied session cookie alone
+	// can't.
+	ResumeKey string `json:"resumeKey"`
+
+	// Terminal corresponds to the JSON schema field "terminal".
+	Terminal TerminalInfo `json:"terminal"`
+}
+
+type TerminalResizeParams struct {
+	// Columns, as the browser's terminal measured them.
+	Cols int `json:"cols"`
+
+	// What terminal.open returned: 16 random bytes in hex.
+	ID string `json:"id"`
+
+	// Rows, as the browser's terminal measured them.
+	Rows int `json:"rows"`
+}
+
+// Settings › Access › Browser terminal. Kept by the helper in
+// /var/lib/panel/terminal.json; no file means off.
+type TerminalSettings struct {
+	// Other accounts allowed, by name.
+	Accounts []string `json:"accounts"`
+
+	// Admins (the sudo, admin and wheel groups) may use it. On by default.
+	Admins bool `json:"admins"`
+
+	// Off on install: a stolen panel session must not quietly become a shell.
+	Enabled bool `json:"enabled"`
+
+	// No typing for this long closes a terminal. At most 30: the panel session itself
+	// ends after 30 idle minutes.
+	IdleMinutes int `json:"idleMinutes"`
+
+	// Record each terminal's output to /var/lib/panel/recordings (asciinema .cast,
+	// root only, kept 30 days). Off by default: passwords get typed into terminals.
+	Recording bool `json:"recording"`
+}
+
+type TerminalStatusResult struct {
+	// The caller may open a terminal.
+	Allowed bool `json:"allowed"`
+
+	// The caller may open a root shell (admins).
+	CanRoot bool `json:"canRoot"`
+
+	// Settings › Access › Browser terminal is on.
+	Enabled bool `json:"enabled"`
+
+	// A terminal with no typing for this long closes.
+	IdleMinutes int `json:"idleMinutes"`
+
+	// MaxPerPerson corresponds to the JSON schema field "maxPerPerson".
+	MaxPerPerson int `json:"maxPerPerson"`
+
+	// MaxPerServer corresponds to the JSON schema field "maxPerServer".
+	MaxPerServer int `json:"maxPerServer"`
+
+	// Why not, in plain words, when allowed is false.
+	Reason *string `json:"reason,omitempty"`
+
+	// New terminals are recorded (asciinema files only root can read).
+	Recording bool `json:"recording"`
+}
+
 type ToolConfigFile struct {
 	// Exists corresponds to the JSON schema field "exists".
 	Exists bool `json:"exists"`

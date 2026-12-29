@@ -89,6 +89,27 @@ type NoParams struct{}
 // Empty is the result type for methods that return nothing.
 type Empty struct{}
 
+// Hijack is a result that takes the connection over after its answer: the
+// browser terminal's stream (terminal.attach) carries raw bytes once the
+// JSON-RPC handshake has said which terminal and checked who may see it.
+// The server writes Result as the normal answer line, then hands the
+// connection to Take and stops serving it. Take owns conn from then on
+// (it must close it) and must read through buffered, which may already
+// hold bytes the client sent after its request line.
+type Hijack[R any] struct {
+	Result R
+	Take   func(conn net.Conn, buffered *bufio.Reader)
+}
+
+// hijacker lets handle find a Hijack whatever its result type.
+type hijacker interface {
+	hijackResult() any
+	hijackTake() func(net.Conn, *bufio.Reader)
+}
+
+func (h Hijack[R]) hijackResult() any                         { return h.Result }
+func (h Hijack[R]) hijackTake() func(net.Conn, *bufio.Reader) { return h.Take }
+
 type handlerFunc func(ctx context.Context, caller Caller, params json.RawMessage) (any, error)
 
 // Server is the RPC server.
@@ -170,9 +191,15 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-// ServeConn handles requests on one connection, one at a time, until EOF.
+// ServeConn handles requests on one connection, one at a time, until EOF
+// or until a handler takes the connection over (Hijack).
 func (s *Server) ServeConn(ctx context.Context, conn net.Conn) {
-	defer conn.Close()
+	taken := false
+	defer func() {
+		if !taken {
+			_ = conn.Close()
+		}
+	}()
 	if s.PeerCheck != nil {
 		if err := s.PeerCheck(conn); err != nil {
 			s.log.Warn("rejected peer", "err", err)
@@ -194,8 +221,18 @@ func (s *Server) ServeConn(ctx context.Context, conn net.Conn) {
 			continue
 		}
 		resp := s.handle(ctx, line)
+		var take func(net.Conn, *bufio.Reader)
+		if h, ok := resp.Result.(hijacker); ok {
+			resp.Result = h.hijackResult()
+			take = h.hijackTake()
+		}
 		if err := enc.Encode(resp); err != nil {
 			s.log.Warn("write failed", "err", err)
+			return
+		}
+		if take != nil {
+			taken = true
+			take(conn, r)
 			return
 		}
 	}

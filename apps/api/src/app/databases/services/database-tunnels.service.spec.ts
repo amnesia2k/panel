@@ -11,6 +11,7 @@ import {
   DatabaseTunnelsService,
   type TunnelSpec,
 } from './database-tunnels.service';
+import { ed25519Key } from './ssh-keys.test-support';
 
 /**
  * The tunnel against a real SSH server, run in this process by ssh2's own
@@ -20,9 +21,9 @@ import {
  * through OpenSSH's sshd to PostgreSQL (ssh-tunnel.integration.spec.ts).
  */
 
-const clientKey = utils.generateKeyPairSync('ed25519');
-const hostKey = utils.generateKeyPairSync('ed25519');
-const otherHostKey = utils.generateKeyPairSync('ed25519');
+const clientKey = ed25519Key();
+const hostKey = ed25519Key();
+const otherHostKey = ed25519Key();
 
 function publicBlob(privateKey: string): Buffer {
   const parsed = utils.parseKey(privateKey);
@@ -183,7 +184,7 @@ describe('DatabaseTunnelsService', () => {
   });
 
   it('says the key was refused, without the key in the message', async () => {
-    const stranger = utils.generateKeyPairSync('ed25519');
+    const stranger = ed25519Key();
     const error = (await tunnels
       .open(spec(jump, { privateKey: stranger.private }))
       .catch((caught: unknown) => caught)) as SshTunnelError;
@@ -230,7 +231,7 @@ describe('DatabaseTunnelsService', () => {
     await expect(tunnels.checkPrivateKey(clientKey.public, '')).rejects.toThrow(
       /public key/,
     );
-    const locked = utils.generateKeyPairSync('ed25519', {
+    const locked = ed25519Key({
       passphrase: 'correct horse',
       cipher: 'aes256-cbc',
       rounds: 4,

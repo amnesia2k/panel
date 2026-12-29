@@ -11,6 +11,7 @@ import type { SiteEntry, SitesList } from "../sites-contracts";
 import { useSites } from "../sites-hooks";
 import { SitesPageGuide } from "./site-guides";
 import { PageHeader } from "@/components/layout/page-header";
+import { OpenTerminalHere } from "@/features/terminal/components/open-terminal-here";
 
 /** A certificate this close to expiry is worth a look: certbot renews at 30 days left. */
 const CERT_WARN_DAYS = 20;
@@ -126,6 +127,8 @@ function ManagedSite({ site, isAdmin }: { site: SiteEntry; isAdmin: boolean }) {
           <Link to="/sites/logs/$domain" params={{ domain: s.domain }} className={linkButton}>
             Logs
           </Link>
+          {/* A folder site serves /var/www/<domain> (describeUpstream). */}
+          {s.upstream === "folder" ? <OpenTerminalHere dir={`/var/www/${s.domain}`} /> : null}
           {s.https && site.certificate ? (
             <Link to="/sites/renew/$domain" params={{ domain: s.domain }} className={linkButton}>
               Renew certificate

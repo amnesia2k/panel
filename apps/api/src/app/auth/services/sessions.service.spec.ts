@@ -87,6 +87,18 @@ describe('SessionsService', () => {
     expect(service.isActive('unknown')).toBe(false);
   });
 
+  it('typing in a terminal keeps a live session alive, but never revives an idle one', () => {
+    const { service, created, setNow, repo } = setup();
+    setNow(later(SESSION_IDLE_MS - 1));
+    service.recordActivity(created.session.idHash);
+    expect(repo.findByIdHash(created.session.idHash)?.lastSeenAt).toEqual(
+      later(SESSION_IDLE_MS - 1),
+    );
+    setNow(later(2 * SESSION_IDLE_MS));
+    service.recordActivity(created.session.idHash);
+    expect(service.isActive(created.session.idHash)).toBe(false);
+  });
+
   it('never outlives the helper ticket', () => {
     const { service } = setup();
     const { session } = service.create({

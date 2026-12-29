@@ -13,6 +13,12 @@ export function TerminalPanel() {
         <p className="text-sm text-muted-foreground">
           What you would otherwise set up over SSH. Each one is previewed before it runs and can be undone from its job page.
         </p>
+        <p className="text-sm">
+          <Link to="/terminal" className="text-signal-strong hover:underline">
+            Try it now in the browser terminal
+          </Link>{" "}
+          <span className="text-muted-foreground">(your shell, theme and editor, as SSH gives them).</span>
+        </p>
         <TerminalGuide />
         <ul className="grid gap-2 sm:grid-cols-2">
           {TERMINAL_ITEMS.map((item) => (

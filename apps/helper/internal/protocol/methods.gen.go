@@ -92,6 +92,14 @@ const (
 	MethodDatabasesDumpStart     = "databases.dumpStart"
 	MethodDatabasesDumpRead      = "databases.dumpRead"
 	MethodDatabasesDumpDelete    = "databases.dumpDelete"
+	MethodTerminalStatus         = "terminal.status"
+	MethodTerminalSettings       = "terminal.settings"
+	MethodTerminalSettingsSet    = "terminal.settingsSet"
+	MethodTerminalOpen           = "terminal.open"
+	MethodTerminalAttach         = "terminal.attach"
+	MethodTerminalResize         = "terminal.resize"
+	MethodTerminalClose          = "terminal.close"
+	MethodTerminalList           = "terminal.list"
 	MethodFilesLs                = "files.ls"
 	MethodFilesStat              = "files.stat"
 	MethodFilesCat               = "files.cat"
@@ -230,6 +238,14 @@ var Methods = map[string]MethodMeta{
 	MethodDatabasesDumpStart:     {Role: RoleAdmin, Destructive: true, Setup: false},
 	MethodDatabasesDumpRead:      {Role: RoleAdmin, Destructive: false, Setup: false},
 	MethodDatabasesDumpDelete:    {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodTerminalStatus:         {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTerminalSettings:       {Role: RoleAdmin, Destructive: false, Setup: false},
+	MethodTerminalSettingsSet:    {Role: RoleAdmin, Destructive: true, Setup: false},
+	MethodTerminalOpen:           {Role: RoleViewer, Destructive: true, Setup: false},
+	MethodTerminalAttach:         {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTerminalResize:         {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTerminalClose:          {Role: RoleViewer, Destructive: false, Setup: false},
+	MethodTerminalList:           {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodFilesLs:                {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodFilesStat:              {Role: RoleViewer, Destructive: false, Setup: false},
 	MethodFilesCat:               {Role: RoleViewer, Destructive: false, Setup: false},

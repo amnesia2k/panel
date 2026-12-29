@@ -711,6 +711,57 @@ session, 24 in all) · `1008` the client sent something. Closing the socket
 stops the server. Helper methods: `lsp.start`, `lsp.send`, `lsp.receive`
 (long poll, up to 20 s, on its own helper connection), `lsp.stop`.
 
+### Browser terminal
+
+The logged-in account's own login shell (`-bash`, `-zsh` from
+`/etc/passwd`), the same as `ssh you@server`, run by the helper on a
+pseudo-terminal in its own transient systemd service with a PAM session
+(`/etc/pam.d/panel-terminal`: it shows in `who` and `loginctl`, gets
+`XDG_RUNTIME_DIR`, follows `limits.conf`). Off until an admin turns it on in
+Settings › Access (stored by the helper in `/var/lib/panel/terminal.json`;
+no file means off). At most 4 terminals per person and 10 per server. A
+terminal belongs to the panel login that opened it: logging out, ending the
+session in Settings › Sessions or changing the password ends it (`SIGHUP` to
+the shell's session, `SIGKILL` 5 s later); so do 30 minutes without typing
+(a setting, 5 to 30), 15 minutes with no tab showing it, and the login's
+12-hour limit. Typing counts as panel activity. When the shell ends,
+systemd stops everything it started, a tmux server or `setsid` job too
+(`KillMode=control-group`, which systemd requires with a PAM session). Keystrokes are never recorded; with recording on (off by default),
+output goes to `/var/lib/panel/recordings/*.cast` (asciinema v2, root only,
+kept 30 days).
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/terminals` | session | | `{ status: { enabled, allowed, reason?, canRoot, recording, idleMinutes, maxPerPerson, maxPerServer }, terminals: TerminalInfo[] }`: this login's running terminals, attached or not. `TerminalInfo` is `{ id, account, root, dir, shell, cols, rows, startedAt, attached, detachedAt?, lastInputAt, recording }` |
+| POST | `/api/v1/terminals` | session + CSRF + password within 5 min (1006) + the two-step code when the account has one and none was given in the last 5 minutes (1010) | `{ mode: self \| root, dir?, home?, cols, rows, totpCode? }` | `{ terminal, resumeKey, ticket, notice? }`. `root` is admins only (403). `dir` ("Open terminal here") is the shell's working folder, never typed into it; without it the shell starts in `/`, or the home folder with `home: true`. A folder the account can't enter starts in `/` with a `notice`. 403 while the terminal is off or the account isn't allowed; 409 at the caps or for a `nologin` shell. `resumeKey` stays in the browser (localStorage) to reattach; `ticket` opens the stream once, within 30 s |
+| POST | `/api/v1/terminals/:id/attach` | session + CSRF | `{ resumeKey }` | `{ ticket }` for a reload or a dropped connection, no password. 404 once the terminal has ended. A wrong `resumeKey` is refused when the stream attaches (close `4003`) |
+| DELETE | `/api/v1/terminals/:id` | session + CSRF | | `{ closed }` (false when it had already ended) |
+| GET | `/api/v1/terminals/settings` | admin | | `{ enabled, admins, accounts, idleMinutes, recording }` |
+| PUT | `/api/v1/terminals/settings` | admin + CSRF + password within 5 min (1006) | `{ enabled, admins, accounts, idleMinutes, recording }` (`admins`: the sudo/admin/wheel groups may use it; `accounts`: others by name, at most 64; `idleMinutes` 5-30) | the saved settings. Open terminals keep running; the next one follows the new rules |
+
+`GET <base>/api/v1/terminals/:id/stream?ticket=` with a WebSocket upgrade
+carries one terminal, separate from the live socket. The handshake checks
+`Origin` and the session cookie as the live socket does, and spends the
+one-time ticket (403 when it is missing, used, past 30 s or from another
+session); the helper then checks the terminal is this login's and the
+resume key. Server → client: first a text frame
+`{ "type": "attached", "terminal": TerminalInfo, "replayBytes" }`, then
+binary frames of output (the kept output, at most the last 1 MiB, first).
+Client → server: binary frames of typing (at most 8 KiB each, the WebSocket
+limit for every socket) and text frames `{ "type": "resize", "cols", "rows" }`.
+While the browser is behind, the API stops reading the helper's stream and
+the helper stops reading the PTY. Close codes: `1000` the terminal ended
+(the reason is the last line of output) · `1001` the API is restarting ·
+`1008` something other than a resize as text, or a flood of typing · `1011`
+the helper isn't answering · `1013` too many streams (8 per session, 20 in
+all) · `4001` session ended · `4003` refused (wrong resume key, not allowed)
+· `4004` no such terminal · `4008` another tab took it over. Anything but
+`1000`, `4001`, `4003`, `4004` and `4008` reattaches with backoff. Helper
+methods: `terminal.status`, `terminal.settings`, `terminal.settingsSet`
+(destructive), `terminal.open` (destructive), `terminal.attach` (after its
+answer line the helper connection carries raw bytes), `terminal.resize`,
+`terminal.close`, `terminal.list`.
+
 ### Databases: helper methods (Phase 7.1, 7.3)
 
 The API calls these; the browser never reaches the helper.

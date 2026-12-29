@@ -5,6 +5,7 @@ import { Reflector } from '@nestjs/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { EditorLspGateway } from '../app/editor-lsp/gateway/editor-lsp.gateway';
 import { LiveGateway } from '../app/realtime/gateway/live.gateway';
+import { TerminalsGateway } from '../app/terminals/gateway/terminals.gateway';
 import { AppExceptionFilter } from '../common/exceptions/app.exception-filter';
 import { ResponseInterceptor } from '../common/interceptors/response.interceptor';
 import { XssSanitizationPipe } from '../common/pipes/xss.pipe';
@@ -113,6 +114,8 @@ export async function configureApp(
   await app.get(LiveGateway).register(app, config.server.base_path);
   // Its own route on the same WebSocket plugin, which LiveGateway registers.
   app.get(EditorLspGateway).register(app, config.server.base_path);
+  // The browser terminal's byte stream, likewise.
+  app.get(TerminalsGateway).register(app, config.server.base_path);
 
   await serveWebApp(app, config);
 }

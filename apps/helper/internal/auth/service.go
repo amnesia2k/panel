@@ -194,6 +194,9 @@ func (s *Service) login(ctx context.Context, _ rpc.Caller, p protocol.AuthLoginP
 	if err != nil {
 		return protocol.AuthLoginResult{}, err
 	}
+	if !setupOnly && s.hasSecondStep(p.Username) {
+		s.Tickets.SecondStepPassed(ticket)
+	}
 	event.OK, event.Detail = true, "role="+string(role)
 	if setupOnly {
 		event.Detail += " setup-only"

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { utils } from 'ssh2';
+import { ed25519Key } from './ssh-keys.test-support';
 import type { RequestSession } from '../../../common/auth/request-session';
 import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
 import type { PanelConfig } from '../../../config/panel-config.validation';
@@ -230,7 +230,7 @@ describe('Databases services', () => {
 
   describe('through an SSH tunnel', () => {
     // Made for this run, never committed.
-    const key = utils.generateKeyPairSync('ed25519', {
+    const key = ed25519Key({
       passphrase: 'tunnel-passphrase',
       cipher: 'aes256-cbc',
       rounds: 4,

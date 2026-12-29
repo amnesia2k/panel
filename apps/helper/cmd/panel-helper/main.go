@@ -39,6 +39,7 @@ import (
 	"panel/helper/internal/ops/sites"
 	"panel/helper/internal/ops/sshaccess"
 	"panel/helper/internal/ops/system"
+	"panel/helper/internal/ops/terminal"
 	"panel/helper/internal/ops/tools"
 	"panel/helper/internal/ops/update"
 	"panel/helper/internal/protocol"
@@ -54,6 +55,12 @@ const chpasswdPath = "/usr/sbin/chpasswd" // #nosec G101 -- a command path, not 
 var version = "dev"
 
 func main() {
+	// The browser terminal's unit runs this binary as the account, before
+	// the login shell: it checks the drop to the account and execs the
+	// shell. It must touch nothing of the helper's (no flags, no state).
+	if len(os.Args) > 1 && os.Args[1] == "shell-exec" {
+		os.Exit(terminal.ShellExec(os.Args[2:]))
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "panel-helper:", err)
 		os.Exit(1)
@@ -258,6 +265,25 @@ func run() error {
 		Audit:      auditLog.Record,
 	}
 	lspService.Register(srv)
+	hostname, _ := os.Hostname()
+	terminalService := &terminal.Service{
+		StateDir:   *stateDir,
+		HelperBin:  terminal.DefaultHelperBin(*installDir),
+		Launch:     terminal.SystemLauncher,
+		OpenPTY:    terminal.SystemPTY,
+		Lookup:     terminal.SystemAccount,
+		Stat:       terminal.SystemStat,
+		TicketLive: func(ticket string) bool { _, ok := tickets.Get(ticket); return ok },
+		// Typing in a terminal keeps the panel login alive, like any call.
+		TouchTicket: tickets.Touch,
+		SecondStep:  authService.RequireSecondStep,
+		Audit:       auditLog.Record,
+		Hostname:    hostname,
+	}
+	terminalService.Register(srv)
+	// A logout, a session ended from Settings › Sessions or a password
+	// change ends that login's terminals straight away.
+	tickets.OnRevoke = terminalService.TicketsChanged
 	explorerService := newExplorer(*stateDir, cfg, auditLog.Record, recipeService.Probe)
 	explorerService.Register(srv)
 	if err := srv.CheckComplete(); err != nil {
@@ -267,6 +293,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go lspService.Run(ctx)
+	go terminalService.Run(ctx)
 	go explorerService.Run(ctx)
 	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed(), "setup_mode", authService.Claim.SetupMode())
 	err = srv.Serve(ctx, ln)

@@ -1,0 +1,23 @@
+/*
+ * MesloLGS NF, the font Powerlevel10k recommends (Apache-2.0; licence and notice in
+ * public/licenses/meslo-lgs-nf/, shipped with the web app).
+ * Shipped with the panel because a browser can't reliably use the Nerd Font
+ * installed on your computer, and without one the prompt's icons draw as
+ * boxes. Italics are synthesized: the two extra faces would add 2.9 MB.
+ * Loaded only on the terminal route, since nothing else uses the family.
+ */
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("./meslo-lgs-nf-regular.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("./meslo-lgs-nf-bold.woff") format("woff");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}

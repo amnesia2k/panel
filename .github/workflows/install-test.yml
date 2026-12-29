@@ -11,6 +11,7 @@ name: Install test
 # The docker-switch job moves a docker.io server with a running container
 # to Docker's own packages (run-docker-switch-test.sh). The ssh-access job
 # checks per-account SSH settings against a real sshd (run-ssh-access-test.sh).
+# The terminal job opens browser terminals on all four (run-terminal-test.sh).
 on:
   push:
     branches: [master]
@@ -213,6 +214,28 @@ jobs:
         env:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-ssh-access-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Phase 8.4: the browser terminal. bash and zsh with Oh My Zsh as login
+  # shells, nvim as the default editor, resize, who/loginctl, a closed
+  # terminal leaving nothing behind, the API's WebSocket, and a root shell
+  # that needs the password again after 5 minutes.
+  terminal:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Terminal test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-terminal-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
 
   # Phase 8.3: the file explorer. Browsing as a non-admin, View as root,
   # an upload in chunks, editing /etc/nginx with nginx -t, deleting with a

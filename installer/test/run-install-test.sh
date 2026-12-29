@@ -161,7 +161,7 @@ echo "== uninstall"
 box panelctl uninstall --yes
 snapshot /tmp/panel-removed.txt
 same /tmp/panel-before.txt /tmp/panel-removed.txt "server is back to the starting state"
-leftovers=$(box sh -c 'ls -d /opt/panel /etc/panel /var/lib/panel /etc/pam.d/panel /usr/local/bin/panelctl /etc/systemd/system/panel-*.service 2>/dev/null; getent passwd panel; getent group panel' || true)
+leftovers=$(box sh -c 'ls -d /opt/panel /etc/panel /var/lib/panel /etc/pam.d/panel /etc/pam.d/panel-terminal /usr/local/bin/panelctl /etc/systemd/system/panel-*.service 2>/dev/null; getent passwd panel; getent group panel' || true)
 [ -z "$leftovers" ] && echo "no panel files, user or group left ✓" || { echo "left behind:"; echo "$leftovers"; exit 1; }
 
 echo "== panelctl: reset-token, allow-root, uninstall --keep-data"

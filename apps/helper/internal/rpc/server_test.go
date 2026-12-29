@@ -231,3 +231,50 @@ func TestSetupOnlySessionIsLimitedToSetupMethods(t *testing.T) {
 		t.Fatalf("setup method: %+v", resps[1].Error)
 	}
 }
+
+// A Hijack answer is written as a normal line, then the connection carries
+// whatever the handler wants, starting with bytes the client sent right
+// after its request (already in the server's read buffer).
+func TestHijackTakesTheConnectionAfterTheAnswer(t *testing.T) {
+	s := NewServer(fakeAuth{role: protocol.RoleViewer}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	Register(s, protocol.MethodSystemPing, func(context.Context, Caller, pingParams) (Hijack[protocol.SystemPingResult], error) {
+		return Hijack[protocol.SystemPingResult]{
+			Result: protocol.SystemPingResult{Version: "raw"},
+			Take: func(conn net.Conn, buffered *bufio.Reader) {
+				go func() {
+					defer conn.Close()
+					b := make([]byte, 5)
+					if _, err := io.ReadFull(buffered, b); err != nil {
+						return
+					}
+					_, _ = conn.Write([]byte("echo:" + string(b)))
+				}()
+			},
+		}, nil
+	})
+	client, server := net.Pipe()
+	done := make(chan struct{})
+	go func() {
+		s.ServeConn(context.Background(), server)
+		close(done)
+	}()
+	go func() {
+		_, _ = client.Write([]byte(`{"id":"1","method":"system.ping","params":{}}` + "\nhello"))
+	}()
+	r := bufio.NewReader(client)
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(line), `"version":"raw"`) {
+		t.Fatalf("answer: %s", line)
+	}
+	<-done // ServeConn returned without closing the connection
+	rest, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rest) != "echo:hello" {
+		t.Fatalf("raw part: %q", rest)
+	}
+}

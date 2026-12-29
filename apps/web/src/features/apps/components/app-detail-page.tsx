@@ -1,5 +1,6 @@
 import { InlineError } from "@/components/ui/inline-error";
 import { PageHeader } from "@/components/layout/page-header";
+import { OpenTerminalHere } from "@/features/terminal/components/open-terminal-here";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, FolderOpen, Globe, Rocket } from "lucide-react";
 import type { ReactNode } from "react";
@@ -56,6 +57,7 @@ export function AppDetailPage({ name }: { name: string }) {
                   <FolderOpen aria-hidden className="h-4 w-4" />
                   Browse files
                 </Link>
+                <OpenTerminalHere dir={`/var/www/${name}`} />
                 </>
               ) : null
             }
