@@ -44,7 +44,7 @@ export interface HttpRequest {
 
 export interface HttpResponse {
   status: number;
-  /** Lower-cased names; repeated headers joined with ", ". */
+  /** Only the names in READ_HEADERS; repeated headers joined with ", ". */
   headers: Record<string, string>;
   body: string;
   /** onLine returned false and the rest was not read. */
@@ -183,22 +183,27 @@ function abortError(timeout: AbortSignal): DatabaseError {
     : new DatabaseError('cancelled', 'The query was stopped.');
 }
 
-/** Header names that would reach Object.prototype if written as keys. */
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
 /**
- * The server's headers as a plain map. The names come from the remote
- * server, so the map has no prototype and the names that could reach one
- * are dropped (CodeQL: remote property injection).
+ * The only response headers an engine reads. Copying just these, under
+ * names from this list, means a remote server never chooses a property
+ * name we write (CodeQL: remote property injection). An engine that needs
+ * another header adds it here.
  */
+const READ_HEADERS = [
+  'x-clickhouse-exception-code',
+  'x-clickhouse-summary',
+  'set-cookie',
+  'content-type',
+] as const;
+
+/** The headers in READ_HEADERS; repeated ones joined with ", ". */
 function headersOf(res: IncomingMessage): Record<string, string> {
-  const headers = Object.create(null) as Record<string, string>;
-  for (const [name, value] of Object.entries(res.headers)) {
-    const key = name.toLowerCase();
-    if (value === undefined || UNSAFE_KEYS.has(key)) continue;
-    headers[key] = Array.isArray(value)
-      ? value.join(', ')
-      : value;
+  const headers: Record<string, string> = {};
+  for (const name of READ_HEADERS) {
+    // Node lower-cases incoming header names, so the lookup is exact.
+    const value = res.headers[name];
+    if (value === undefined) continue;
+    headers[name] = Array.isArray(value) ? value.join(', ') : value;
   }
   return headers;
 }
