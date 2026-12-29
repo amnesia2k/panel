@@ -178,9 +178,13 @@ check "a used ticket can't open it again" not drive ws admin "$TID" "$WST" x nev
 api call admin DELETE "/terminals/$TID" >/dev/null
 
 echo "== a root shell needs the password again after 5 minutes"
-WAIT=$((STARTED + 310 - $(date +%s)))
+# 30 s past the 5 minutes: the helper measures on the monotonic clock,
+# which in a VM (Docker Desktop) can run a few percent behind the wall clock
+# this script counts on.
+WAIT=$((STARTED + 330 - $(date +%s)))
 if [ "$WAIT" -gt 0 ]; then echo "waiting ${WAIT}s for the login to age"; sleep "$WAIT"; fi
 out=$(api raw rootcheck POST /terminals '{"mode":"root","cols":80,"rows":24}')
+echo "POST /terminals for a root shell: $out"
 check "refused with 1006 (confirm your password)" refused_with "${out%% *}" "${out#* }" 403 1006
 out=$(api raw rootcheck POST /auth/reauth "{\"password\":\"$PASS\"}")
 check "the password is confirmed" created "${out%% *}"
