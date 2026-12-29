@@ -55,6 +55,18 @@ describe('ClickHouse protocol', () => {
     });
   });
 
+  it('reads an error that arrived as a JSON row', () => {
+    // What ClickHouse 25.8 sends with JSONCompactEachRowWithNamesAndTypes.
+    const failure = parseClickhouseFailure(
+      '[]\n[]\n["Code: 164. DB::Exception: panel: Cannot execute query in readonly mode. (READONLY) (version 25.8.33.6 (official build))"]\n',
+      '164',
+    );
+    expect(failure).toEqual({
+      code: 164,
+      message: 'panel: Cannot execute query in readonly mode. (READONLY)',
+    });
+  });
+
   it('maps login, missing database, timeout, cancel and read-only codes', () => {
     const kind = (code: number) =>
       clickhouseError({ code, message: 'x' }).kind;

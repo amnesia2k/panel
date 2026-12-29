@@ -40,7 +40,11 @@ export function parseClickhouseFailure(
       : null;
   const code = fromHeader ?? (match?.[1] ? Number(match[1]) : null);
   const message = (match?.[2] ?? text)
-    .replace(/\s*\(version [^)]*\)\s*$/, '')
+    // With a JSON row format the error arrives as a row, ["Code: …"]: drop
+    // the row's closing quote and bracket so the version can be stripped.
+    .replace(/"\]\s*$/, '')
+    // "(version 25.8.33.6 (official build))": one level of nested brackets.
+    .replace(/\s*\(version [^()]*(?:\([^()]*\)[^()]*)?\)\s*$/, '')
     .trim();
   return { code, message };
 }

@@ -302,7 +302,10 @@ function relational(
     },
     expected: FIXTURE_ITEMS,
     writeReadOnly: (engine, pool, t) =>
-      sql(engine, pool, t.database, 'DELETE FROM contract_items'),
+      // WHERE 1 = 1: ClickHouse's DELETE needs a WHERE, and every SQL engine
+      // here accepts it. Without it ClickHouse answered a syntax error, not
+      // its read-only refusal.
+      sql(engine, pool, t.database, 'DELETE FROM contract_items WHERE 1 = 1'),
     slow: (engine, pool, t, timeoutMs) =>
       sql(engine, pool, t.database, dialect.sleep(5), true, timeoutMs),
     async cancel(engine, pool, t) {
@@ -1141,12 +1144,9 @@ for (const c of CONTRACT_ENGINES) {
           (e: unknown) => e,
         );
         const mapped = toDatabaseError(error, []);
-        // The message too, so a failure says what happened: the engine's own
-        // refusal text, or "the change was allowed".
-        expect({ kind: mapped.kind, message: mapped.message }).toEqual({
-          kind: 'read_only',
-          message: expect.any(String) as unknown,
-        });
+        // Kind and message as one string, so a failure prints what happened:
+        // the engine's own refusal text, or "the change was allowed".
+        expect(`${mapped.kind}: ${mapped.message}`).toMatch(/^read_only: /);
         await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
       },
     );
