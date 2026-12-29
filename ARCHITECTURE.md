@@ -264,6 +264,20 @@ Shared data rules:
 > official image (pinned by digest in `recipes/database_images.go`) under
 > `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
 > `databases.discover` marks those containers `installedByPanel`.
+>
+> Compatible engines (7.5, Tier C) have no adapter of their own: an
+> adapter's optional `flavour()` reads the version string once per pool
+> (`engines/flavour-cache.ts`) and `domain/flavour.ts` names the engine and
+> the features it hides, each with a reason the page shows. The adapter
+> branches on the flavour only where the protocol's own way fails
+> (CockroachDB's catalog and `CANCEL QUERY` in `engines/cockroach.health.ts`,
+> TiDB's stale-read transaction for read-only). SSH tunnels
+> (`database-tunnels.service.ts`, `ssh2` with its native add-on removed in
+> the release build) are opened by the runner with the pool: the jump host
+> passes the network guard here, its host key is pinned, the target is
+> resolved on the jump host and checked there, and the driver connects to a
+> random port on 127.0.0.1. The pool's close closes the tunnel, and a tunnel
+> that drops closes the connection's pools.
 
 > **Panel: the file explorer (Phase 8.3).** The helper's
 > `internal/ops/explorer` package does the work and holds every rule
@@ -288,7 +302,7 @@ Shared data rules:
 > shared connection answers calls in order and a large download would hold
 > up every page. Helper messages may be up to 4 MiB, for 1 MiB upload
 > chunks in base64. Pinned folders are the only API-side state
-> (`file_pins`, migration 7, `repositories/sqlite-file-pins.repository.ts`).
+> (`file_pins`, migration 8, `repositories/sqlite-file-pins.repository.ts`).
 
 ## 4. Background work
 

@@ -570,16 +570,21 @@ This covers this server's databases and any reached by a connection string. It c
   - `tedious`: SQL Server
   - `oracledb` thin mode, with the thick-mode binaries stripped: Oracle
 - [ ] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
-- [ ] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
+- [x] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
   - PostgreSQL-compatible: CockroachDB, YugabyteDB, TimescaleDB
   - MySQL-compatible: TiDB
   - Redis-compatible: Dragonfly, KeyDB
   - MongoDB-compatible: FerretDB
-- [ ] SSH tunnel connections through a jump host with a key (`ssh2` without its native add-on)
+  - Detected once per pool after connecting (`domain/flavour.ts`, version-string fixtures in `flavour.spec.ts`); the page names the engine and lists what it hides, with why (`GET .../flavour`). CockroachDB: its own catalog for DDL, plans, running queries and `CANCEL QUERY`, and `autocommit_before_ddl` off inside each transaction so DDL can't escape read-only; TiDB: read-only runs reading statements only, under `tidb_snapshot`, where TiDB itself refuses writes and DDL (its `READ ONLY` is a no-op, and a stale-read transaction let DDL commit out of it; a fresh TiDB with no GC safe point yet gets a clear refusal, never a read without the snapshot), plus its plan table and statement summary; Timescale: hypertable row estimates; Dragonfly: database count from `CONFIG GET dbnum`; FerretDB: Activity says it has no `currentOp`, and ending an operation is refused; its database list and Overview skip `authorizedDatabases`, which it refuses
+  - All seven run against the real engine in the `database-flavours` CI job (`flavours.integration.spec.ts`); each case is one entry, ready to move onto the shared contract suite. CockroachDB and YugabyteDB start by `docker run` because a service container can't take a start command
+- [x] SSH tunnel connections through a jump host with a key (`ssh2` without its native add-on)
+  - The key and passphrase are encrypted like passwords and never returned, logged or put in an error. The jump host's fingerprint is shown by Test, confirmed by the admin and pinned; a changed key is refused with both fingerprints in the message. The jump host is checked by the network guard here, and the database address as the jump host resolves it (`getent hosts`); a name it can't resolve is forwarded as typed and only checked against metadata names (PLAN.md 5.9.5). Tunnels close with their pool
+  - The release build removes ssh2's add-on sources and `cpu-features`/`nan`/`buildcheck` before its native check; ssh2 falls back to Node's crypto
+  - Tests: `ssh-tunnel.spec.ts`, `database-tunnels.service.spec.ts` (ssh2's own server, keys made per run) and `ssh-tunnel.integration.spec.ts` through OpenSSH to PostgreSQL in the `database-ssh-tunnel` CI job
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture); the 7.5 engines don't exist yet
+  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture), and the seven Tier C flavours run against their real engines in `database-flavours` (`flavours.integration.spec.ts`, not yet moved onto the contract suite); the 7.5 HTTP and driver-pack engines don't exist yet
 - [x] No saved password in any response, log line, error, audit entry or query history
   - Tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`), and every Nest logger and console line written during connect, test, query, export, audit and close failures is captured and checked (`databases.service.spec.ts`)
 - [x] The network guard refuses metadata, private and rebinding addresses

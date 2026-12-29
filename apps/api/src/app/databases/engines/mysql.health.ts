@@ -1,6 +1,11 @@
 import type { Pool } from 'mysql2';
 import { DatabaseError } from '../domain/database-error';
 import {
+  flavourLabel,
+  mysqlFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
+import {
   HEALTH_TIMEOUT_MS,
   HIT_RATE_WARN_PERCENT,
   SLOW_QUERIES_SHOWN,
@@ -11,6 +16,7 @@ import {
   type EngineActivity,
   type EngineOverview,
   type EngineUsers,
+  type HealthFigure,
   type ReplicationInfo,
   type SlowQueries,
 } from './health';
@@ -24,6 +30,8 @@ const NO_SUCH_THREAD = 1094;
 
 /** performance_schema counts time in picoseconds. */
 const PICOS_PER_MS = 1e9;
+/** TiDB's STATEMENTS_SUMMARY counts time in nanoseconds. */
+const NANOS_PER_MS = 1e6;
 
 function query(
   pool: Pool,
@@ -72,9 +80,13 @@ export function nameValues(rows: Row[]): Map<string, string> {
   return out;
 }
 
-export async function mysqlOverview(pool: Pool): Promise<EngineOverview> {
+export async function mysqlOverview(
+  pool: Pool,
+  given?: EngineFlavour,
+): Promise<EngineOverview> {
   const notes: string[] = [];
   const version = str((await query(pool, 'SELECT VERSION() AS v'))[0]?.v);
+  const flavour = given ?? mysqlFlavour(version);
   const status = nameValues(
     await query(
       pool,
@@ -107,10 +119,22 @@ export async function mysqlOverview(pool: Pool): Promise<EngineOverview> {
     requests !== null && diskReads !== null && requests > 0
       ? Math.round((1 - diskReads / requests) * 10_000) / 100
       : null;
-  const flavour = /mariadb/i.test(version) ? 'MariaDB' : 'MySQL';
+  const bufferPool: HealthFigure[] = flavour.unsupported.cacheHitRate
+    ? []
+    : [
+        {
+          label: 'Buffer pool hit rate',
+          value: hitRate,
+          unit: 'percent',
+          hint: "Share of InnoDB reads served from memory since the server started. Above 99% is typical; lower means the data the app uses doesn't fit in innodb_buffer_pool_size.",
+          warn: hitRate !== null && hitRate < HIT_RATE_WARN_PERCENT,
+        },
+      ];
+  if (flavour.unsupported.cacheHitRate)
+    notes.push(flavour.unsupported.cacheHitRate);
 
   return {
-    version: `${flavour} ${version.replace(/-MariaDB.*$/i, '')}`,
+    version: flavourLabel(flavour),
     uptimeSeconds: num(status.get('uptime')),
     databases: sizes.map((row) => ({
       name: str(row.name),
@@ -121,13 +145,7 @@ export async function mysqlOverview(pool: Pool): Promise<EngineOverview> {
       max: num(variables.get('max_connections')),
     },
     health: [
-      {
-        label: 'Buffer pool hit rate',
-        value: hitRate,
-        unit: 'percent',
-        hint: "Share of InnoDB reads served from memory since the server started. Above 99% is typical; lower means the data the app uses doesn't fit in innodb_buffer_pool_size.",
-        warn: hitRate !== null && hitRate < HIT_RATE_WARN_PERCENT,
-      },
+      ...bufferPool,
       {
         label: 'Slow queries',
         value: num(status.get('slow_queries')),
@@ -146,7 +164,13 @@ export async function mysqlOverview(pool: Pool): Promise<EngineOverview> {
         warn: false,
       },
     ],
-    replication: await mysqlReplication(pool),
+    replication: flavour.unsupported.replication
+      ? {
+          role: 'unknown',
+          detail: flavour.unsupported.replication,
+          replicas: [],
+        }
+      : await mysqlReplication(pool),
     notes,
   };
 }
@@ -187,9 +211,18 @@ async function mysqlReplication(pool: Pool): Promise<ReplicationInfo> {
   };
 }
 
-export async function mysqlActivity(pool: Pool): Promise<EngineActivity> {
+export async function mysqlActivity(
+  pool: Pool,
+  flavour?: EngineFlavour,
+): Promise<EngineActivity> {
+  const isTidb = flavour?.id === 'tidb';
   const notes = [
     "Without the PROCESS privilege, this list only shows this login's own sessions.",
+    ...(isTidb
+      ? [
+          'This is the TiDB server the panel is connected to; information_schema.CLUSTER_PROCESSLIST lists every server in the cluster.',
+        ]
+      : []),
   ];
   const running = await query(
     pool,
@@ -210,7 +243,7 @@ export async function mysqlActivity(pool: Pool): Promise<EngineActivity> {
       ageSeconds: num(row.age),
       query: cutQuery(str(row.info)),
     })),
-    slow: await mysqlSlow(pool),
+    slow: isTidb ? await tidbSlow(pool) : await mysqlSlow(pool),
     notes,
   };
 }
@@ -244,6 +277,40 @@ async function mysqlSlow(pool: Pool): Promise<SlowQueries> {
       totalMs: Math.round(((num(row.total) ?? 0) / PICOS_PER_MS) * 100) / 100,
       meanMs: Math.round(((num(row.mean) ?? 0) / PICOS_PER_MS) * 100) / 100,
       rows: num(row.sent),
+    })),
+  };
+}
+
+const TIDB_SLOW_HOW =
+  "TiDB keeps statement statistics in information_schema.STATEMENTS_SUMMARY (tidb_enable_stmt_summary, on by default). The login needs the PROCESS privilege to read every account's statements.";
+
+/** TiDB has no performance_schema digests: its statement summary, in nanoseconds. */
+async function tidbSlow(pool: Pool): Promise<SlowQueries> {
+  const rows = await maybe(
+    pool,
+    `SELECT DIGEST_TEXT AS query, EXEC_COUNT AS calls, SUM_LATENCY AS total,
+            AVG_LATENCY AS mean
+       FROM information_schema.STATEMENTS_SUMMARY
+      WHERE DIGEST_TEXT IS NOT NULL AND DIGEST_TEXT <> ''
+      ORDER BY SUM_LATENCY DESC LIMIT ${SLOW_QUERIES_SHOWN}`,
+  );
+  if (rows === null)
+    return {
+      available: false,
+      source: 'STATEMENTS_SUMMARY',
+      howToEnable: TIDB_SLOW_HOW,
+      queries: [],
+    };
+  return {
+    available: true,
+    source: 'STATEMENTS_SUMMARY',
+    howToEnable: '',
+    queries: rows.map((row) => ({
+      query: cutQuery(str(row.query)),
+      calls: num(row.calls) ?? 0,
+      totalMs: Math.round(((num(row.total) ?? 0) / NANOS_PER_MS) * 100) / 100,
+      meanMs: Math.round(((num(row.mean) ?? 0) / NANOS_PER_MS) * 100) / 100,
+      rows: null,
     })),
   };
 }

@@ -7,6 +7,7 @@ import {
   dropAccess,
   findDocuments,
   getConnection,
+  getConnectionFlavour,
   getDatabasesOverview,
   getDocCollection,
   getDocTree,
@@ -30,6 +31,16 @@ import { databasesKeys } from "./databases-keys";
 
 /** The catalog changes when someone adds a table, rarely while a page is open. */
 const CATALOG_STALE_MS = 60_000;
+
+/** The engine behind a connection does not change while a page is open. */
+export function useConnectionFlavour(id: string) {
+  return useQuery({
+    queryKey: [...databasesKeys.connection(id), "flavour"] as const,
+    queryFn: ({ signal }) => getConnectionFlavour(id, signal),
+    staleTime: Infinity,
+    retry: false,
+  });
+}
 
 export const databasesQueryOptions = () =>
   queryOptions({

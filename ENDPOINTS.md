@@ -339,7 +339,20 @@ connects to the checked address. Data routes answer with
 4103 TLS required, 4104 certificate not trusted, 4105 database missing,
 4106 refused by the network guard, 4107 timed out, 4108 cancelled,
 4109 refused by a read-only connection, 4110 the statement failed (with the
-engine's message, passwords scrubbed).
+engine's message, passwords scrubbed), 4120 the SSH tunnel failed (jump host
+unreachable, key refused, forward refused), 4121 the jump host's key is not
+the pinned one (`details: { seenHostKey }`).
+
+Through a jump host (Phase 7.5), a connection carries `sshHost`, `sshPort`,
+`sshUser`, `sshPrivateKey`, `sshPassphrase?` and `sshHostKey`: the key and
+passphrase are encrypted like the password and never sent back (`Connection.ssh`
+is `{ host, port, user, hasKey, hasPassphrase, hostKey }` or `null`). Test may
+go without `sshHostKey` and returns the fingerprint it saw as `sshHostKey`;
+saving needs the confirmed one (a `SHA256:` fingerprint), and a changed jump
+host or port drops the saved one. An edit that leaves `sshPrivateKey` out
+keeps the saved key; `clearSsh` turns the tunnel off. The host is the
+database as the jump host reaches it; a tunnelled connection is never
+"this server's" (no dumps, no access account).
 
 Changing data (Phase 7.3) needs an admin, a read-write connection and the
 password within 5 minutes (1006). Row changes are built on the server as
@@ -357,11 +370,12 @@ was refused (no primary key, unknown column, a view).
 |---|---|---|---|---|
 | GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, model, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
 | POST | `/api/v1/databases/connections` | admin | `{ name, engine, connectionString? \| host, port, socket, database, username, password?, authSource?, tlsMode?, caCert?, readOnly?, allowPrivate?, statementTimeoutMs? }` | `Connection` (never the password: `hasPassword`, `hasCaCert`; carries `model` and `authSource`). A connection string is split into fields and not stored. `authSource` is MongoDB's login database; `mongodb+srv://` is refused with the standard form to paste instead. For Redis/Valkey `database` is the database number |
-| POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code }`: a failed login is an answer, not an error |
+| POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code, sshHostKey }`: a failed login is an answer, not an error |
 | GET | `/api/v1/databases/connections/:id` | viewer | | `Connection` |
 | PUT | `/api/v1/databases/connections/:id` | admin | same as create; an empty password keeps the saved one, `clearPassword` removes it | `Connection`. Open pools are closed |
 | DELETE | `/api/v1/databases/connections/:id` | admin | | `null`. The database is not touched |
-| POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code }` |
+| POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code, sshHostKey }` |
+| GET | `/api/v1/databases/connections/:id/flavour` | viewer | | `{ id, label, name, speaks, compatible, unsupported: [{ feature, reason }], notes }`: which engine answered (CockroachDB, YugabyteDB, TimescaleDB, TiDB, Dragonfly, KeyDB, FerretDB, or the original), read once per pool, and what the panel hides on it, with why |
 | POST | `/api/v1/databases/sqlite` | admin | `{ path }`: a file `databases.discover` returned | `Connection` (read-only; reused if already saved) |
 | GET | `/api/v1/databases/access/preview` | admin | `engine` (postgresql, mysql, mariadb, redis, valkey, mongodb), `mode` (read, write) | `{ user, statements, adminLogin }`: what the helper will run as the engine's admin. `adminLogin` is true when the server needs a login (MongoDB with authorization on, Redis with `requirepass`) |
 | POST | `/api/v1/databases/access` | admin, password within 5 min (1006) | `{ engine, mode, adminUser?, adminPassword? }`: the admin login when `adminLogin` was true, used once by the helper and never stored or logged | `Connection`: the panel's own account, saved. Grants cover the databases that exist now; run it again after creating one (it resets the password) |

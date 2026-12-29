@@ -20,6 +20,7 @@ import { AccessBadge } from "./databases-page";
 import { ActivityTab } from "./activity-tab";
 import { DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide } from "./databases-guides";
 import { DocumentBrowse } from "./document-browse";
+import { FlavourNote } from "./flavour-note";
 import { DocumentQuery } from "./document-query";
 import { KeyValueBrowse } from "./key-value-browse";
 import { KeyValueConsole } from "./key-value-console";
@@ -29,6 +30,8 @@ import { UsersTab } from "./users-tab";
 
 /** Engines the helper can dump (Memcached is a cache: nothing to keep). */
 const DUMP_ENGINES = new Set(["postgresql", "mysql", "mariadb", "sqlite", "mongodb", "redis", "valkey"]);
+/** SSH's own port is left out of "through user@host". */
+const DEFAULT_SSH_PORT = 22;
 
 export interface DatabaseSearch {
   tab: DatabaseTab;
@@ -95,6 +98,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
         description={
           <span className="font-mono text-xs">
             {engineLabel(c.engine)} · {connectionWhere(c)}
+            {c.ssh ? ` · through ${c.ssh.user}@${c.ssh.host}${c.ssh.port === DEFAULT_SSH_PORT ? "" : `:${c.ssh.port}`}` : ""}
           </span>
         }
         help={<ModelGuide connection={c} />}
@@ -130,6 +134,7 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
           </div>
         }
       />
+      <FlavourNote id={id} />
       <nav aria-label="Connection sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
         {tabs.map((t) => (
           <Link

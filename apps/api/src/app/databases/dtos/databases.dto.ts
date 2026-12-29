@@ -37,6 +37,8 @@ const MAX_SQL_CHARS = 400_000;
 const MAX_IDENT = 256;
 /** A PEM chain of a few certificates. */
 const MAX_CA_CERT = 32 * 1024;
+/** An OpenSSH private key: an RSA 4096 one is about 3.4 KB; the rest is room for comments. */
+const MAX_SSH_KEY = 16 * 1024;
 /** A client-made id for a running query, so Cancel can find it. */
 const QUERY_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -150,6 +152,50 @@ export class SaveConnectionDto {
   @IsString()
   @MaxLength(MAX_IDENT)
   authSource?: string;
+
+  // ─── SSH tunnel (through a jump host with a key) ─────────
+  /** The jump host; '' or left out for a direct connection. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(253)
+  sshHost?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  sshPort?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_IDENT)
+  sshUser?: string;
+
+  /** The private key, pasted. Left out on an edit: keep the saved one. Never sent back. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_SSH_KEY)
+  sshPrivateKey?: string;
+
+  /** The key's passphrase, when it has one. Stored encrypted like the key. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  sshPassphrase?: string;
+
+  /** The jump host's fingerprint the admin checked ("SHA256:…"), from Test connection. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^(?:SHA256:[A-Za-z0-9+/]{43})?$/, {
+    message:
+      'sshHostKey must be a SHA256: fingerprint, as Test connection shows it.',
+  })
+  sshHostKey?: string;
+
+  /** On an edit: stop using the tunnel and forget its key. */
+  @IsOptional()
+  @IsBoolean()
+  clearSsh?: boolean;
 }
 
 /** ?engine=&mode= for the panel's access account. */
