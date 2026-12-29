@@ -132,6 +132,7 @@ check "and the file is put back as it was" [ "$(box sha256sum "$CONF" | cut -d' 
 check "Nginx's configuration is still valid" box nginx -t -q
 GOOD=$(box cat "$CONF" | "${PYTHON:-python3}" -c 'import json,sys; print(json.dumps({"path":"/etc/nginx/nginx.conf","mode":"root","fileContent":sys.stdin.read()+"\n# edited by the files test\n","baseSha256":sys.argv[1]}))' "$SHA")
 SAVED=$(call admin PUT /files/explorer/content "$GOOD")
+echo "  save answered: $(echo "$SAVED" | cut -c1-400)"
 check "a good change is saved" [ "$(echo "$SAVED" | cut -d' ' -f1)" = 200 ]
 check "after nginx -t passed" [ "$(echo "$SAVED" | cut -d' ' -f2- | json 'd["check"]')" = "nginx -t" ]
 BACKUP=$(echo "$SAVED" | cut -d' ' -f2- | json 'd["backup"]')
