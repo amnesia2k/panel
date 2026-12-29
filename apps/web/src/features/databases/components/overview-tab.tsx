@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Bell, BellOff } from "lucide-react";
 import { useState } from "react";
+import { Command } from "@/components/help/help-guide";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/inline-error";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
@@ -23,20 +24,22 @@ export function OverviewTab({ connection, isAdmin }: { connection: Connection; i
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <OverviewGuide />
+        <OverviewGuide model={connection.model} />
         {isAdmin && connection.engine !== "sqlite" ? <AlertToggle connection={connection} /> : null}
       </div>
       {overview.isPending ? <LoadingState label="Asking the database…" /> : null}
       {overview.isError ? <ErrorState message={overview.error.message} /> : null}
-      {overview.data ? <OverviewBody data={overview.data} /> : null}
+      {overview.data ? <OverviewBody data={overview.data} model={connection.model} /> : null}
     </div>
   );
 }
 
-function OverviewBody({ data }: { data: EngineOverview }) {
+function OverviewBody({ data, model }: { data: EngineOverview; model: Connection["model"] }) {
   const share = data.connections ? connectionsShare(data.connections.used, data.connections.max) : undefined;
+  const counts = data.databases.some((d) => d.items !== undefined && d.items !== null);
   return (
     <>
+      {data.update ? <UpdateNotice update={data.update} /> : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Fact label="Version" value={data.version} />
         <Fact label="Up for" value={data.uptimeSeconds === null ? "—" : formatAge(data.uptimeSeconds)} />
@@ -98,17 +101,26 @@ function OverviewBody({ data }: { data: EngineOverview }) {
         </Panel>
       ) : null}
       <Panel>
-        <PanelHeader title="Size per database" />
+        <PanelHeader title={counts ? (model === "key-value" ? "Keys per database" : "Items") : "Size per database"} />
         <PanelBody>
           {data.databases.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No databases this login can see.</p>
+            <p className="text-sm text-muted-foreground">
+              {model === "key-value" ? "No keys yet, or this login can't count them." : "No databases this login can see."}
+            </p>
           ) : (
             <table className="w-full text-sm">
               <tbody>
                 {data.databases.map((d) => (
                   <tr key={d.name} className="border-t border-border first:border-t-0">
                     <td className="py-1.5 pr-3 font-mono text-xs">{d.name}</td>
-                    <td className="py-1.5 text-right font-mono text-xs">{formatSize(d.bytes)}</td>
+                    {counts ? (
+                      <td className="py-1.5 pr-3 text-right font-mono text-xs">
+                        {d.items === null || d.items === undefined ? "—" : `${d.items.toLocaleString("en-US")} ${model === "key-value" ? "keys" : "items"}`}
+                      </td>
+                    ) : null}
+                    {d.bytes !== null || !counts ? (
+                      <td className="py-1.5 text-right font-mono text-xs">{formatSize(d.bytes)}</td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -124,6 +136,24 @@ function OverviewBody({ data }: { data: EngineOverview }) {
         </ul>
       ) : null}
     </>
+  );
+}
+
+/** A newer package of an engine the panel installed, with the command that installs it. */
+function UpdateNotice({ update }: { update: NonNullable<EngineOverview["update"]> }) {
+  return (
+    <Panel className="flex flex-col gap-2 px-4 py-3">
+      <p className="text-sm font-medium text-foreground">
+        A newer {update.sameMajor ? "minor version" : "version"} is packaged: {update.candidate}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {update.package} {update.installed} is installed. {update.sameMajor
+          ? "It stays on the same major version, so it is a bug-fix or security update."
+          : "It is a new major version: read the engine's upgrade notes before installing it."}{" "}
+        Installing it restarts the database, so every app using it disconnects for a moment.
+      </p>
+      <Command text={`sudo apt-get install --only-upgrade ${update.package}`} />
+    </Panel>
   );
 }
 

@@ -37,7 +37,7 @@ as `panelctl update`). You never need to uninstall to upgrade.
 | `sudo panelctl url` | The panel's URL again |
 | `sudo panelctl doctor` | Health checks, with a hint for each failure (services, socket, certificate expiry, claim) |
 | `sudo panelctl reset-token` | New claim token; the next login must use it (re-opens first login) |
-| `sudo panelctl allow-root on` / `off` | Let root log in to the panel, or stop it. Logs everyone out; recorded in the audit log |
+| `sudo panelctl allow-root on` / `off` | Let root log in to the panel, or stop it (the way back in when Settings › Access turned it off). Restarts the panel, which logs everyone out; recorded in the audit log |
 | `sudo panelctl update` | Upgrade to the newest signed release. Backs up the database first and rolls back by itself if the new version doesn't come up. Takes `--version V`, `--yes`, `--dry-run`. The same update runs from the browser under Settings → Updates (admins, password asked again) |
 | `sudo panelctl repair` | Restore the panel's files and services from the installed release. Takes `--yes` |
 | `sudo panelctl uninstall` | Remove exactly what the installer added. `--keep-data` keeps the config, database and certificate; `--yes` skips the question |
@@ -80,7 +80,7 @@ ssh -L 8443:127.0.0.1:8443 <user>@<server-ip>
 | Setting | Meaning |
 |---|---|
 | `[server] port`, `base_path` | Where the panel listens and its URL path. The Firewall recipe always lets this port in |
-| `[auth] allow_root` | Root may always log in (`panelctl allow-root` sets it). Off: only in setup mode |
+| `[auth] allow_root` | Root may log in to the panel. `true` by default (the installer writes it; installs from before Phase 8.2 keep the `false` theirs wrote). Settings › Access and `panelctl allow-root on\|off` change it. Off: root only in setup mode. The panel only: SSH root login is `PermitRootLogin` |
 | `[auth] admin_groups` | Groups whose members are admins |
 | `[access] ip_allowlist` | Only these IPs/CIDRs reach the panel at all, e.g. `["203.0.113.7", "10.0.0.0/8"]` |
 | `[server] trust_proxy` | Only when the panel sits behind a proxy such as Nginx: which proxy addresses to trust for the client's IP. Never set it otherwise |
@@ -101,7 +101,7 @@ sudo cat /var/lib/panel/journal.jsonl             # every setup recipe applied: 
 | Problem | Try |
 |---|---|
 | Browser can't connect | Open the port in your cloud provider's firewall, or use the SSH tunnel above |
-| "Root can't log in to the panel" | Log in as a sudo user, or `sudo panelctl allow-root on` |
+| "Root login to the panel is turned off" | Log in as a sudo user, or `sudo panelctl allow-root on` |
 | Lost the claim token | `sudo panelctl reset-token` |
 | Charts say "Reconnecting" | Something between you and the server blocks WebSockets; numbers still update every 10 s |
 | An upgrade failed | It rolled back by itself; Settings → Updates shows why, or see `journalctl -u panel-api -u panel-helper` |

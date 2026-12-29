@@ -16,15 +16,13 @@ import {
   type HelperRpc,
   type HelperRpcConnect,
 } from '../../../common/helper/helper-rpc.interface';
-import type { SavedConnection } from '../domain/connection';
+import { onThisServer, type SavedConnection } from '../domain/connection';
 import { DatabaseConnectionsService } from './database-connections.service';
 
 /** How long a started dump may wait for its download. */
 const DOWNLOAD_WINDOW_MS = 10 * 60_000;
 /** Between reads while the helper is still writing the dump. */
 const POLL_MS = 500;
-
-const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
 interface StartedDump {
   username: string;
@@ -37,29 +35,33 @@ export interface DumpStarted {
   filename: string;
 }
 
+/** Engines the helper dumps, from a saved connection's engine. */
+const DUMPED: ReadonlySet<string> = new Set<DatabaseDumpEngine>([
+  'postgresql',
+  'mysql',
+  'mariadb',
+  'mongodb',
+  'redis',
+  'valkey',
+]);
+
 /** The engine the helper dumps for a saved connection on this server, or null. */
 export function dumpEngine(
   connection: SavedConnection,
 ): DatabaseDumpEngine | null {
   if (connection.engine === 'sqlite') return 'sqlite';
-  // Redis, Valkey and Memcached have no dump in the helper yet. MongoDB
-  // dumps only where it lets a local client in (the helper checks).
-  if (
-    connection.engine !== 'postgresql' &&
-    connection.engine !== 'mysql' &&
-    connection.engine !== 'mariadb' &&
-    connection.engine !== 'mongodb'
-  )
-    return null;
-  const local = connection.socket !== '' || LOOPBACK.has(connection.host);
-  return local ? connection.engine : null;
+  // Memcached is a cache with nothing to keep. MongoDB, Redis and Valkey
+  // dump only where they let a local client in (the helper checks).
+  if (!DUMPED.has(connection.engine) || !onThisServer(connection)) return null;
+  return connection.engine as DatabaseDumpEngine;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * One-off dumps of this server's databases (Phase 7.3), streamed to the
- * browser as a .sql.gz download.
+ * browser as a .gz download (SQL text, a mongodump archive, or a Redis
+ * RDB snapshot).
  *
  * The helper runs the dump tool as the database's admin (or the SQLite
  * file's owner) into a root-only file, and the API reads it back in
@@ -96,7 +98,10 @@ export class DatabaseDumpsService {
         'databases.dumpStart',
         engine === 'sqlite'
           ? { engine, path: connection.sqlitePath }
-          : { engine, database: database || connection.database },
+          : engine === 'redis' || engine === 'valkey'
+            ? // An RDB snapshot holds every logical database at once.
+              { engine }
+            : { engine, database: database || connection.database },
         session.helperTicket,
       );
     } catch (error) {

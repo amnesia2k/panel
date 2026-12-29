@@ -6,7 +6,11 @@ import {
   MinRole,
 } from '../../../common/decorators/auth.decorators';
 import { ResponseMessage } from '../../../common/interceptors/response.interceptor';
-import { AuditQueryDto, SetAllowlistDto } from '../dtos/access.dto';
+import {
+  AuditQueryDto,
+  SetAllowlistDto,
+  SetRootLoginDto,
+} from '../dtos/access.dto';
 import { AccessService } from '../services/access.service';
 
 /** Settings › Access and Settings › Audit log. Admins only. */
@@ -29,6 +33,21 @@ export class AccessController {
     @Req() request: FastifyRequest,
   ) {
     return this.access.setAllowlist(session, dto.entries, request.ip);
+  }
+
+  @Get('root-login')
+  @ResponseMessage('Root login setting retrieved')
+  rootLogin() {
+    return this.access.rootLogin();
+  }
+
+  @Put('root-login')
+  @ResponseMessage('Root login setting saved')
+  setRootLogin(
+    @CurrentSession() session: RequestSession,
+    @Body() dto: SetRootLoginDto,
+  ) {
+    return this.access.setRootLogin(session, dto.allow);
   }
 
   @Get('audit')

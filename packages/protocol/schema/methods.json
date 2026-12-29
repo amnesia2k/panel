@@ -428,6 +428,13 @@
       "destructive": true,
       "setup": false
     },
+    "access.rootLogin": {
+      "params": "AccessRootLoginParams",
+      "result": "AccessRootLoginResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
     "totp.status": {
       "params": "TotpStatusParams",
       "result": "TotpStatusResult",
@@ -544,6 +551,13 @@
       "params": "DatabasesDiscoverParams",
       "result": "DatabasesDiscoverResult",
       "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "databases.updates": {
+      "params": "DatabasesUpdatesParams",
+      "result": "DatabasesUpdatesResult",
+      "role": "viewer",
       "destructive": false,
       "setup": false
     },

@@ -21,6 +21,7 @@ import {
   type KeyChange,
 } from './data-change';
 import type { CallContext, ConnectionTarget } from './database-engine';
+import type { EngineOverview } from './health';
 import {
   bytesToText,
   keyFromBytes,
@@ -34,6 +35,7 @@ import {
   type KvValue,
   type KvValueRequest,
 } from './key-value-engine';
+import { memcachedOverviewFrom } from './memcached.health';
 import { pgSsl as tlsOptions } from './postgresql.engine';
 
 /** A reply larger than this is cut off: a metadump of a huge cache, or a giant value. */
@@ -187,6 +189,18 @@ export class MemcachedEngine implements KeyValueEngine<MemcachedPool> {
         reply || 'Memcached gave no version.',
       );
     return `Memcached ${match[1]}`;
+  }
+
+  /** stats and stats settings: any client may read both. */
+  async overview(pool: MemcachedPool): Promise<EngineOverview> {
+    const stats = parseStats(await this.text(pool, 'stats', 'multi'));
+    let settings: Record<string, string> = {};
+    try {
+      settings = parseStats(await this.text(pool, 'stats settings', 'multi'));
+    } catch {
+      // Very old servers lack stats settings: the limit stays unknown.
+    }
+    return memcachedOverviewFrom(stats, settings);
   }
 
   async databases(pool: MemcachedPool): Promise<KvDatabase[]> {

@@ -1,10 +1,12 @@
-// Package access changes who may reach the panel: access.ip_allowlist in
-// the panel's config file. The file is root's (the API only reads it), so
-// the write happens here; the API then swaps its in-memory list.
+// Package access changes who may reach the panel: access.ip_allowlist and
+// auth.allow_root in the panel's config file. The file is root's (the API
+// only reads it), so the write happens here; the API then swaps its
+// in-memory copy.
 package access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os"
@@ -25,16 +27,57 @@ import (
 // for the firewall, not for every request's hook.
 const maxEntries = 64
 
-// Service implements access.allowlistSet.
+// Service implements access.allowlistSet and access.rootLogin.
 type Service struct {
 	ConfigPath string
 	Record     func(audit.Event)
+	// SetAllowRoot puts the new root policy in force in the login check.
+	SetAllowRoot func(allow bool)
+	// EndSessionsOf logs out every panel session of an account.
+	EndSessionsOf func(user string) int
+	// LoginAdmins lists the admin accounts besides root that can log in to
+	// the panel: in an admin group, with a usable password.
+	LoginAdmins func(ctx context.Context) ([]string, error)
 }
 
 // Register adds the access methods.
 func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodAccessAllowlistSet, s.set)
+	rpc.Register(srv, protocol.MethodAccessRootLogin, s.rootLogin)
 }
+
+// rootLogin turns root login to the panel on or off. Off is refused
+// unless another admin can log in, since nobody could reach the panel's
+// admin pages afterwards, and it ends root's open sessions so the change
+// takes effect now, not when they expire.
+func (s *Service) rootLogin(ctx context.Context, c rpc.Caller, p protocol.AccessRootLoginParams) (protocol.AccessRootLoginResult, error) {
+	if !p.Allow {
+		admins, err := s.LoginAdmins(ctx)
+		if err != nil {
+			return protocol.AccessRootLoginResult{}, rpc.Errorf(protocol.RpcErrorCodeInternal, "Couldn't read the server's accounts: %v", err)
+		}
+		if len(admins) == 0 {
+			return protocol.AccessRootLoginResult{}, rpc.Errorf(protocol.RpcErrorCodeConflict,
+				"No other admin account can log in to the panel yet (one in the sudo group, with a password), so turning root off would lock everyone out of these settings. Create one first (Server setup › Admin user).")
+		}
+	}
+	if err := s.rewrite(func(old string) (string, error) { return SetAllowRoot(old, p.Allow) }); err != nil {
+		s.Record(audit.Event{Action: "access.rootLogin", User: c.User, Detail: err.Error()})
+		return protocol.AccessRootLoginResult{}, err
+	}
+	s.SetAllowRoot(p.Allow)
+	out := protocol.AccessRootLoginResult{AllowRoot: p.Allow}
+	detail := "allow_root = true: root may log in to the panel"
+	if !p.Allow {
+		out.EndedSessions = s.EndSessionsOf(rootUser)
+		detail = fmt.Sprintf("allow_root = false: root may not log in to the panel; %d root session(s) ended", out.EndedSessions)
+	}
+	s.Record(audit.Event{Action: "access.rootLogin", User: c.User, OK: true, Detail: detail})
+	return out, nil
+}
+
+// rootUser is the account allow_root is about.
+const rootUser = "root"
 
 func (s *Service) set(_ context.Context, c rpc.Caller, p protocol.AccessAllowlistSetParams) (protocol.AccessAllowlistSetResult, error) {
 	entries, err := Normalize(p.Entries)
@@ -44,7 +87,7 @@ func (s *Service) set(_ context.Context, c rpc.Caller, p protocol.AccessAllowlis
 	if err := CheckLockout(entries, p.RemoteIp); err != nil {
 		return protocol.AccessAllowlistSetResult{}, rpc.Errorf(protocol.RpcErrorCodeConflict, "%v", err)
 	}
-	if err := s.write(entries); err != nil {
+	if err := s.rewrite(func(old string) (string, error) { return SetAllowlist(old, entries) }); err != nil {
 		s.Record(audit.Event{Action: "access.allowlistSet", User: c.User, RemoteIP: p.RemoteIp, Detail: err.Error()})
 		return protocol.AccessAllowlistSetResult{}, err
 	}
@@ -115,7 +158,9 @@ func CheckLockout(entries []string, remoteIP string) error {
 	return fmt.Errorf("your address %s isn't in the list; saving it would lock you out. Add it, or a range that holds it", addr)
 }
 
-func (s *Service) write(entries []string) error {
+// rewrite replaces the config file with edit's result, atomically and
+// with the same mode and owner, so the API can still read it.
+func (s *Service) rewrite(edit func(old string) (string, error)) error {
 	info, err := os.Stat(s.ConfigPath)
 	if err != nil {
 		return fmt.Errorf("read the panel config: %w", err)
@@ -124,7 +169,7 @@ func (s *Service) write(entries []string) error {
 	if err != nil {
 		return err
 	}
-	updated, err := SetAllowlist(string(old), entries)
+	updated, err := edit(string(old))
 	if err != nil {
 		return err
 	}
@@ -158,7 +203,60 @@ var (
 	tableHeader = regexp.MustCompile(`^\s*\[[^\]]+\]\s*(#.*)?$`)
 	accessTable = regexp.MustCompile(`^\s*\[\s*access\s*\]\s*(#.*)?$`)
 	allowKey    = regexp.MustCompile(`^\s*ip_allowlist\s*=`)
+	authTable   = regexp.MustCompile(`^\s*\[\s*auth\s*\]\s*(#.*)?$`)
+	rootKey     = regexp.MustCompile(`^\s*allow_root\s*=`)
 )
+
+// SetAllowRoot rewrites only the allow_root line of [auth], keeping every
+// comment and other setting, like SetAllowlist. A missing line is added
+// under [auth] (or a new [auth] at the end); the result is parsed back.
+func SetAllowRoot(content string, allow bool) (string, error) {
+	line := "allow_root = " + strconv.FormatBool(allow)
+	lines := strings.Split(content, "\n")
+	inAuth, header, replaced := false, -1, false
+	var out []string
+	for _, l := range lines {
+		if tableHeader.MatchString(l) {
+			if inAuth && !replaced {
+				out = insertAfter(out, header, line)
+				replaced = true
+			}
+			inAuth = authTable.MatchString(l)
+			if inAuth {
+				header = len(out)
+			}
+		}
+		if inAuth && !replaced && rootKey.MatchString(l) {
+			out = append(out, line)
+			replaced = true
+			continue
+		}
+		out = append(out, l)
+	}
+	if !replaced {
+		if inAuth {
+			out = insertAfter(out, header, line)
+		} else {
+			for len(out) > 0 && out[len(out)-1] == "" {
+				out = out[:len(out)-1]
+			}
+			out = append(out, "", "[auth]", line, "")
+		}
+	}
+	result := strings.Join(out, "\n")
+	var check struct {
+		Auth struct {
+			AllowRoot *bool `toml:"allow_root"`
+		} `toml:"auth"`
+	}
+	if _, err := toml.Decode(result, &check); err != nil {
+		return "", fmt.Errorf("the panel config couldn't be edited safely: %w", err)
+	}
+	if check.Auth.AllowRoot == nil || *check.Auth.AllowRoot != allow {
+		return "", errors.New("the panel config couldn't be edited safely: allow_root doesn't read back as written")
+	}
+	return result, nil
+}
 
 // SetAllowlist rewrites only the ip_allowlist line of [access] (an array
 // over several lines included), keeping every comment and other setting.
@@ -228,4 +326,31 @@ func SetAllowlist(content string, entries []string) (string, error) {
 
 func insertAfter(lines []string, i int, line string) []string {
 	return slices.Insert(lines, i+1, line)
+}
+
+// Accounts is what LoginAdmins reads: recipes.SystemProber in the helper.
+type Accounts interface {
+	AdminUsers(ctx context.Context) ([]string, error)
+	PasswordUsable(ctx context.Context, user string) (bool, error)
+}
+
+// LoginAdmins lists the admins besides root who can log in to the panel:
+// in an admin group and with a usable password (the panel logs in with
+// passwords, so a key-only sudoer like Ubuntu's "ubuntu" can't).
+func LoginAdmins(ctx context.Context, a Accounts) ([]string, error) {
+	admins, err := a.AdminUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, u := range admins {
+		ok, err := a.PasswordUsable(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }

@@ -24,11 +24,17 @@ var basePath = regexp.MustCompile(`^/[a-z0-9-]{1,64}$`)
 
 // Auth is the [auth] table.
 type Auth struct {
-	// AllowRoot lets root log in after the panel is claimed. Off by default:
-	// a root password guessed over the web would own the server.
+	// AllowRoot lets root log in after the panel is claimed. On by default
+	// (Phase 8.2): a server that only has root, or someone who works as
+	// root, can use the panel without extra steps, behind the claim token,
+	// login rate limits and optional two-step login. Settings › Access turns
+	// it off. Installs from before kept the false their installer wrote.
 	AllowRoot   bool     `toml:"allow_root"`
 	AdminGroups []string `toml:"admin_groups"`
 }
+
+// DefaultAllowRoot is auth.allow_root when the file doesn't set it.
+const DefaultAllowRoot = true
 
 // DefaultPort is the installer's default panel port.
 const DefaultPort = 8443
@@ -50,7 +56,7 @@ type Config struct {
 // Load reads path. A missing file gives the defaults, so the helper still
 // starts in development without a config.
 func Load(path string) (Config, error) {
-	cfg := Config{Auth: Auth{AdminGroups: DefaultAdminGroups}, Server: Server{Port: DefaultPort}}
+	cfg := Config{Auth: Auth{AllowRoot: DefaultAllowRoot, AdminGroups: DefaultAdminGroups}, Server: Server{Port: DefaultPort}}
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return cfg, nil
