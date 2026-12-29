@@ -528,6 +528,9 @@ func TestBackpressureStopsReadingThePTY(t *testing.T) {
 	h := newHarness(t)
 	res := h.mustOpen(alice)
 	api, _ := h.attach(alice, res.Terminal.ID, res.ResumeKey)
+	// The connection is taken over in a goroutine: until then the pump has
+	// nowhere to block, so "a" would only go to the replay buffer.
+	waitFor(t, "the connection attached", func() bool { return h.attachedState(res.Terminal.ID) })
 	sh := h.shell(0)
 	sh.pty.emit(t, "a") // read by the pump, which now blocks writing it
 	second := make(chan struct{})
