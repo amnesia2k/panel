@@ -1,0 +1,30 @@
+id: ssh-key-remove
+title: Remove an SSH key
+description: Stop one key logging in to an account. Only that line of authorized_keys goes, after a backup; the last key of an account without password login stays.
+group: access
+instance: true
+inputs:
+  - name: username
+    label: Account
+    help: The account whose key is removed.
+    type: username
+  - name: fingerprint
+    label: Key fingerprint
+    help: The key's SHA256 fingerprint, from the keys list.
+    type: fingerprint
+  - name: confirm
+    label: Type the account name to confirm
+    help: Needed for a key Panel didn't add, since someone put it there on purpose.
+    type: confirm
+  - name: allow_passwords
+    label: Turn password login on for this account too
+    help: Lets the last key go while the account can still log in with its password.
+    type: bool
+    default: false
+steps:
+  - kind: ssh.keyRemove
+    user: "{{ username }}"
+    settings:
+      fingerprint: "{{ fingerprint }}"
+      confirm: "{{ confirm }}"
+      allow_passwords: "{{ allow_passwords }}"

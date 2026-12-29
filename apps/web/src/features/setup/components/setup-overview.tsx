@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
 import { TerminalOffer } from "@/features/terminal/components/terminal-offer";
@@ -28,6 +28,19 @@ export function SetupOverview() {
         isAdmin={session.data?.role === "admin" && !session.data.setupOnly}
         adminUserDone={recipes.data?.some((r) => r.id === "admin-user" && r.state === "done") === true}
       />
+      {session.data?.setupOnly ? null : (
+        <Link
+          to="/setup/ssh-access"
+          className="flex items-center gap-3 rounded-xl border border-border bg-surface p-4 text-sm hover:bg-muted"
+        >
+          <KeyRound aria-hidden className="h-5 w-5 shrink-0 text-signal-strong" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">SSH access</span>
+            <span className="block text-muted-foreground">Add an SSH key from your computer, see the keys on each account, and choose password login per account.</span>
+          </span>
+          <ArrowRight aria-hidden className="h-4 w-4 shrink-0" />
+        </Link>
+      )}
       {/* The last offer of the wizard, once the recommended steps are done. */}
       {progress && !next && session.data?.role === "admin" && !session.data.setupOnly ? <TerminalOffer /> : null}
       <RecipeCatalog />

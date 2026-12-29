@@ -37,6 +37,7 @@ import (
 	"panel/helper/internal/ops/security"
 	"panel/helper/internal/ops/services"
 	"panel/helper/internal/ops/sites"
+	"panel/helper/internal/ops/sshaccess"
 	"panel/helper/internal/ops/system"
 	"panel/helper/internal/ops/terminal"
 	"panel/helper/internal/ops/tools"
@@ -149,10 +150,15 @@ func run() error {
 		},
 	}
 	authService.Register(srv)
+	journal, err := jobs.OpenJournal(filepath.Join(*stateDir, "journal.jsonl"), time.Now())
+	if err != nil {
+		return fmt.Errorf("change journal: %w", err)
+	}
 	recipeService, err := recipe.New(recipes.SystemProber{
 		PanelPortNumber: cfg.Server.Port,
 		PanelBase:       cfg.Server.BasePath,
 		AdminGroups:     cfg.Auth.AdminGroups,
+		AddedKeys:       journal.AddedSSHKeys,
 	})
 	if err != nil {
 		return fmt.Errorf("built-in recipes: %w", err)
@@ -162,10 +168,6 @@ func run() error {
 	// it), so the setup page doesn't wait for it on the next visit.
 	warmUpgradable := func() { go func() { _, _, _ = recipeService.Probe.Upgradable(context.Background()) }() }
 	warmUpgradable()
-	journal, err := jobs.OpenJournal(filepath.Join(*stateDir, "journal.jsonl"), time.Now())
-	if err != nil {
-		return fmt.Errorf("change journal: %w", err)
-	}
 	recipeService.Jobs = &jobs.Runner{
 		Journal: journal,
 		LogDir:  filepath.Join(*stateDir, "job-logs"),
@@ -195,6 +197,7 @@ func run() error {
 		},
 	}
 	recipeService.Register(srv)
+	(&sshaccess.Service{Probe: recipeService.Probe}).Register(srv)
 	sitesService := &sites.Service{Probe: recipeService.Probe}
 	sitesService.Register(srv)
 	(&files.Service{Probe: recipeService.Probe, StateDir: *stateDir, Audit: auditLog.Record, Git: files.SystemGit}).Register(srv)

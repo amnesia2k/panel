@@ -9,7 +9,8 @@ name: Install test
 # The apps and sites jobs deploy real apps from a local Git server and get
 # real certificates from Pebble, Let's Encrypt's test server.
 # The docker-switch job moves a docker.io server with a running container
-# to Docker's own packages (run-docker-switch-test.sh).
+# to Docker's own packages (run-docker-switch-test.sh). The ssh-access job
+# checks per-account SSH settings against a real sshd (run-ssh-access-test.sh).
 # The terminal job opens browser terminals on all four (run-terminal-test.sh).
 on:
   push:
@@ -191,6 +192,28 @@ jobs:
         env:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-sites-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
+  # Phase 8: SSH access against a real sshd. A key added through the panel
+  # logs in; password login set per account is checked with sshd -T -C for
+  # every account and an unlisted one; how this OpenSSH scopes a Match
+  # block in an included file, with and without Match all.
+  ssh-access:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: SSH access test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-ssh-access-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
 
   # Phase 8.4: the browser terminal. bash and zsh with Oh My Zsh as login
   # shells, nvim as the default editor, resize, who/loginctl, a closed

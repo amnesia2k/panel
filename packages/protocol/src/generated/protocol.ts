@@ -284,7 +284,7 @@ export interface AuthStatusResult {
 export type RecipeState = "done" | "partial" | "todo" | "needs-input" | "blocked";
 
 /**
- * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none. filename: a site's Nginx file name (lower-case letters, digits, dashes); empty means the domain's first label. nginxconf: a site's whole Nginx configuration as an admin edited it, up to 64 KiB; empty means build it from the form.
+ * password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none. filename: a site's Nginx file name (lower-case letters, digits, dashes); empty means the domain's first label. nginxconf: a site's whole Nginx configuration as an admin edited it, up to 64 KiB; empty means build it from the form. fingerprint: an SSH key's SHA256 fingerprint (SHA256: and 43 base64 characters). confirm: a typed confirmation, the account's name typed out; empty means not given.
  */
 export type RecipeInputType =
   | "hostname"
@@ -312,7 +312,9 @@ export type RecipeInputType =
   | "envvars"
   | "paths"
   | "filename"
-  | "nginxconf";
+  | "nginxconf"
+  | "fingerprint"
+  | "confirm";
 
 export type RecipeStepKind =
   | "apt.install"
@@ -380,7 +382,10 @@ export type RecipeStepKind =
   | "motd.parts"
   | "dotfiles.import"
   | "htop.config"
-  | "panel.domain";
+  | "panel.domain"
+  | "ssh.keyRemove"
+  | "ssh.userPasswordAuth"
+  | "ssh.accessCheck";
 
 export interface RecipeSummary {
   id: string;
@@ -1345,6 +1350,138 @@ export interface CronJob {
 export interface SystemSchedulesResult {
   timers: SystemTimer[];
   cron: CronJob[];
+}
+
+export interface SshKeysParams {
+  /**
+   * The account whose keys to list. Anyone may list their own; listing another account's needs an admin.
+   */
+  user: string;
+}
+
+export interface SshKey {
+  /**
+   * The key type, like ssh-ed25519.
+   */
+  type: string;
+  /**
+   * The label after the key, often user@computer; empty when there is none.
+   */
+  comment: string;
+  /**
+   * SHA256 fingerprint, as ssh-keygen -lf prints it.
+   */
+  fingerprint: string;
+  /**
+   * Options before the key (command=, from=...), shown read-only; empty when there are none.
+   */
+  options: string;
+  /**
+   * A job of the panel added it. Removing a key the panel didn't add needs typed confirmation.
+   */
+  addedByPanel: boolean;
+  /**
+   * The newest key login with it in the journal, when there is one.
+   */
+  lastUsedAt?: string;
+  /**
+   * The address that login came from.
+   */
+  lastUsedFrom?: string;
+}
+
+export interface SshKeysResult {
+  user: string;
+  /**
+   * The account's authorized_keys file.
+   */
+  path: string;
+  keys: SshKey[];
+}
+
+export interface SshAccessParams {}
+
+export interface SshHostKey {
+  /**
+   * The host key type, like ssh-ed25519.
+   */
+  type: string;
+  /**
+   * SHA256 fingerprint, what ssh shows before the first connection.
+   */
+  fingerprint: string;
+}
+
+/**
+ * An account's choice in /etc/ssh/sshd_config.d/99-panel-users.conf. default: not in the file, the server's own setting applies.
+ */
+export type SshPasswordChoice = "default" | "allowed" | "not-allowed";
+
+export interface SshAccount {
+  user: string;
+  admin: boolean;
+  choice: SshPasswordChoice;
+  /**
+   * Password login in force for this account, from sshd -T -C.
+   */
+  passwordLogin: boolean;
+  /**
+   * Another file's Match rule that decides password login for this account (it wins over the panel's), when there is one.
+   */
+  otherRule?: string;
+  /**
+   * The account has a password it can log in with (passwd -S shows P).
+   */
+  passwordUsable: boolean;
+  /**
+   * How many keys its authorized_keys holds.
+   */
+  keys: number;
+}
+
+export interface SshAccessResult {
+  /**
+   * The OpenSSH server is installed.
+   */
+  installed: boolean;
+  /**
+   * Password login for accounts the panel's file doesn't list (sshd -T).
+   */
+  serverDefault: boolean;
+  ports: number[];
+  hostKeys: SshHostKey[];
+  /**
+   * The configuration has Match Address or Match Host rules, so an answer can depend on where you connect from.
+   */
+  dependsOnAddress: boolean;
+  /**
+   * People's accounts; a viewer sees only their own.
+   */
+  accounts: SshAccount[];
+}
+
+export interface SshKeyLoginCheckParams {
+  user: string;
+  /**
+   * SHA256 fingerprint of the key to look for.
+   */
+  fingerprint: string;
+  /**
+   * Only logins after this time (when the key was added); omitted: the last 7 days.
+   */
+  since?: string;
+}
+
+export interface SshKeyLoginCheckResult {
+  found: boolean;
+  /**
+   * The newest matching login.
+   */
+  at?: string;
+  /**
+   * The address it came from.
+   */
+  from?: string;
 }
 
 export interface FirewallRulesParams {}
@@ -2487,6 +2624,9 @@ export interface RpcMethods {
   "firewall.rules": { params: FirewallRulesParams; result: FirewallRulesResult };
   "firewall.ruleAdd": { params: FirewallRuleAddParams; result: FirewallRulesChangeResult };
   "firewall.ruleDelete": { params: FirewallRuleDeleteParams; result: FirewallRulesChangeResult };
+  "ssh.keys": { params: SshKeysParams; result: SshKeysResult };
+  "ssh.access": { params: SshAccessParams; result: SshAccessResult };
+  "ssh.keyLoginCheck": { params: SshKeyLoginCheckParams; result: SshKeyLoginCheckResult };
   "tools.list": { params: ToolsListParams; result: ToolsListResult };
   "tools.configGet": { params: ToolsConfigGetParams; result: ToolsConfigGetResult };
   "tools.configSet": { params: ToolsConfigSetParams; result: ToolsConfigSetResult };
@@ -2585,6 +2725,9 @@ export const METHODS = {
   "firewall.rules": { role: "viewer", destructive: false, setup: false },
   "firewall.ruleAdd": { role: "admin", destructive: true, setup: false },
   "firewall.ruleDelete": { role: "admin", destructive: true, setup: false },
+  "ssh.keys": { role: "viewer", destructive: false, setup: false },
+  "ssh.access": { role: "viewer", destructive: false, setup: false },
+  "ssh.keyLoginCheck": { role: "viewer", destructive: false, setup: false },
   "tools.list": { role: "viewer", destructive: false, setup: false },
   "tools.configGet": { role: "admin", destructive: false, setup: false },
   "tools.configSet": { role: "admin", destructive: true, setup: false },
