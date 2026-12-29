@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -257,5 +259,99 @@ func TestMongoDumpOnlyWithoutALogin(t *testing.T) {
 	cli.locked = true
 	if _, err := start("shop"); err == nil || !strings.Contains(err.Error(), "never gives mongodump a password") {
 		t.Fatalf("locked: %v", err)
+	}
+}
+
+func TestRedisDumpGoesThroughAPrivateFileThatIsRemoved(t *testing.T) {
+	var wrote string
+	s, events, specs := newDumper(t, func(_ context.Context, spec DumpSpec, w io.Writer) error {
+		if w != io.Discard {
+			t.Error("redis-cli's stdout is not the dump")
+		}
+		wrote = spec.Argv[len(spec.Argv)-1]
+		info, err := os.Stat(filepath.Dir(wrote))
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm()&0o077 != 0 && runtime.GOOS != "windows" {
+			t.Errorf("the RDB folder is %v, not root-only", info.Mode().Perm())
+		}
+		return os.WriteFile(wrote, []byte("REDIS0011 snapshot"), 0o600)
+	})
+	root := t.TempDir()
+	if err := os.MkdirAll(root+"/usr/bin", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root+redisCliBin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.Root = root
+	cli := &fakeCLI{}
+	s.AdminCLI = cli.run
+	c := rpc.Caller{User: "a"}
+	start := func(engine protocol.DatabaseDumpEngine) (protocol.DatabasesDumpStartResult, error) {
+		return s.DumpStart(context.Background(), c, protocol.DatabasesDumpStartParams{Engine: engine})
+	}
+	res, err := start(protocol.DatabaseDumpEngineRedis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(res.Filename, "redis-") || !strings.HasSuffix(res.Filename, ".rdb.gz") {
+		t.Fatalf("filename %q", res.Filename)
+	}
+	if plain, failed := readAll(t, s, c, res.DumpID); failed != "" || string(plain) != "REDIS0011 snapshot" {
+		t.Fatalf("got %q, error %q", plain, failed)
+	}
+	argv := (*specs)[0].Argv
+	if argv[0] != redisCliBin || !slices.Contains(argv, "--rdb") || !slices.Contains(argv, "6379") || !(*specs)[0].ToFile {
+		t.Fatalf("spec %+v", (*specs)[0])
+	}
+	if _, err := os.Stat(filepath.Dir(wrote)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the RDB folder was left behind: %v", err)
+	}
+	if len(*events) != 1 || (*events)[0].Detail != "redis redis" {
+		t.Fatalf("events %+v", *events)
+	}
+	// Valkey without valkey-cli uses redis-cli.
+	if res, err := start(protocol.DatabaseDumpEngineValkey); err != nil || !strings.HasPrefix(res.Filename, "valkey-") {
+		t.Fatalf("valkey: %v %+v", err, res)
+	} else {
+		readAll(t, s, c, res.DumpID)
+	}
+	cli.locked = true
+	if _, err := start(protocol.DatabaseDumpEngineRedis); err == nil || !strings.Contains(err.Error(), "never gives redis-cli one") {
+		t.Fatalf("locked: %v", err)
+	}
+	cli.locked = false
+	if err := os.Remove(root + redisCliBin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(protocol.DatabaseDumpEngineRedis); err == nil || !strings.Contains(err.Error(), "redis-tools") {
+		t.Fatalf("no client: %v", err)
+	}
+}
+
+func TestRedisDumpFailureLeavesNoFile(t *testing.T) {
+	var wrote string
+	s, _, _ := newDumper(t, func(_ context.Context, spec DumpSpec, _ io.Writer) error {
+		wrote = spec.Argv[len(spec.Argv)-1]
+		_ = os.WriteFile(wrote, []byte("partial"), 0o600)
+		return errors.New("Error: Server closed the connection")
+	})
+	root := t.TempDir()
+	_ = os.MkdirAll(root+"/usr/bin", 0o755)
+	_ = os.WriteFile(root+valkeyCliBin, nil, 0o755)
+	s.Root = root
+	s.AdminCLI = (&fakeCLI{}).run
+	c := rpc.Caller{User: "a"}
+	res, err := s.DumpStart(context.Background(), c, protocol.DatabasesDumpStartParams{Engine: protocol.DatabaseDumpEngineValkey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, failed := readAll(t, s, c, res.DumpID); !strings.Contains(failed, "closed the connection") {
+		t.Fatalf("error %q", failed)
+	}
+	if _, err := os.Stat(wrote); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial RDB left behind: %v", err)
 	}
 }

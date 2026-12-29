@@ -3291,6 +3291,38 @@
         }
       }
     },
+    "AccessRootLoginParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allow"
+      ],
+      "properties": {
+        "allow": {
+          "type": "boolean",
+          "description": "true lets root log in to the panel; false refuses it unless another admin account can log in, and ends root's panel sessions."
+        }
+      }
+    },
+    "AccessRootLoginResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowRoot",
+        "endedSessions"
+      ],
+      "properties": {
+        "allowRoot": {
+          "type": "boolean",
+          "description": "auth.allow_root as now written in the config file and in force."
+        },
+        "endedSessions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of root's panel sessions were ended (0 when turning it on)."
+        }
+      }
+    },
     "AccessAllowlistSetParams": {
       "type": "object",
       "additionalProperties": false,
@@ -3753,7 +3785,26 @@
       }
     },
     "AuditRecordResult": { "type": "object", "additionalProperties": false, "properties": {} },
-    "DatabaseDumpEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite", "mongodb"], "description": "Engines the helper can dump on this server. MongoDB only when it lets a local client in without a login: the panel never hands mongodump a password. Redis isn't offered yet." },
+    "DatabaseDumpEngine": { "type": "string", "enum": ["postgresql", "mysql", "mariadb", "sqlite", "mongodb", "redis", "valkey"], "description": "Engines the helper can dump on this server. MongoDB, Redis and Valkey only when they let a local client in without a login: the panel never hands mongodump or redis-cli a password." },
+    "DatabasesUpdatesParams": { "type": "object", "additionalProperties": false, "properties": {} },
+    "DatabaseEngineUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "package", "installed", "candidate", "sameMajor"],
+      "properties": {
+        "engine": { "$ref": "#/$defs/DatabaseEngine" },
+        "package": { "type": "string", "description": "The server package, such as postgresql-16 or redis-server." },
+        "installed": { "type": "string", "description": "Its installed version, as dpkg records it." },
+        "candidate": { "type": "string", "description": "The newer version apt would install now (apt-cache policy), from the package lists as of the last apt update." },
+        "sameMajor": { "type": "boolean", "description": "The candidate keeps the installed major version: a minor or patch update." }
+      }
+    },
+    "DatabasesUpdatesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["updates"],
+      "properties": { "updates": { "type": "array", "items": { "$ref": "#/$defs/DatabaseEngineUpdate" }, "description": "Only engines a panel recipe installed, and only where apt has something newer." } }
+    },
     "DatabasesDumpStartParams": {
       "type": "object",
       "additionalProperties": false,

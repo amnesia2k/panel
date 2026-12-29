@@ -1,6 +1,12 @@
 import type { RequestSession } from '../../../common/auth/request-session';
 import { LiveAllowlist } from '../../../config/ip-allowlist';
-import { FakeHelper } from '../../auth/services/test-fakes';
+import { LiveRootLogin } from '../../../config/live-root-login';
+import { SessionsService } from '../../auth/services/sessions.service';
+import {
+  FakeHelper,
+  memoryRepository,
+  TEST_CONFIG,
+} from '../../auth/services/test-fakes';
 import { AccessService } from './access.service';
 
 const caller = {
@@ -17,7 +23,26 @@ function setup(entries: string[] = []) {
     entries: p.entries,
   }));
   const live = new LiveAllowlist(entries);
-  return { helper, live, access: new AccessService(helper, live) };
+  const root = new LiveRootLogin(true);
+  const sessions = new SessionsService(memoryRepository(), helper, TEST_CONFIG);
+  return {
+    helper,
+    live,
+    root,
+    sessions,
+    access: new AccessService(helper, live, root, sessions),
+  };
+}
+
+function rootSession(sessions: SessionsService) {
+  return sessions.create({
+    username: 'root',
+    role: 'admin',
+    helperTicket: 'root-ticket',
+    remoteIp: '203.0.113.9',
+    userAgent: 'test',
+    ticketExpiresAt: new Date(Date.now() + 3_600_000),
+  });
 }
 
 describe('AccessService', () => {
@@ -68,5 +93,38 @@ describe('AccessService', () => {
       action: 'login',
       ok: false,
     });
+  });
+
+  it('shows the root policy in force and how many sessions root has', () => {
+    const { sessions, access } = setup();
+    rootSession(sessions);
+    expect(access.rootLogin()).toEqual({ allowRoot: true, rootSessions: 1 });
+  });
+
+  it("turning root login off swaps it live and ends root's sessions", async () => {
+    const { helper, root, sessions, access } = setup();
+    rootSession(sessions);
+    helper.on('access.rootLogin', (p) => ({
+      allowRoot: p.allow,
+      endedSessions: 1,
+    }));
+    await expect(access.setRootLogin(caller, false)).resolves.toEqual({
+      allowRoot: false,
+      endedSessions: 1,
+    });
+    expect(helper.calls[0]?.params).toEqual({ allow: false });
+    expect(root.allowed).toBe(false);
+    expect(access.rootLogin().rootSessions).toBe(0);
+  });
+
+  it('keeps the old policy when the helper refuses', async () => {
+    const { helper, root, sessions, access } = setup();
+    rootSession(sessions);
+    helper.fail('access.rootLogin', 'conflict', 'No other admin.');
+    await expect(access.setRootLogin(caller, false)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(root.allowed).toBe(true);
+    expect(access.rootLogin().rootSessions).toBe(1);
   });
 });

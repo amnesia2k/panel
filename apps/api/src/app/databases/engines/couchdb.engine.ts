@@ -57,6 +57,8 @@ export interface CouchPool {
   http: HttpPool;
   /** The database the connection names, shown when the login can't list them. */
   database: string;
+  /** The login sent, '' for none: version() checks CouchDB took it. */
+  username: string;
 }
 
 type Json = Record<string, unknown>;
@@ -108,6 +110,7 @@ export class CouchdbEngine implements DocumentEngine<CouchPool> {
         basicAuth(target.username, target.password),
       ),
       database: target.database,
+      username: target.username,
     });
   }
 
@@ -146,6 +149,17 @@ export class CouchdbEngine implements DocumentEngine<CouchPool> {
 
   async version(pool: CouchPool): Promise<string> {
     const root = await this.call(pool, { method: 'GET', path: '/' });
+    // "/" answers without a login, so Test would pass a wrong password;
+    // _session says who CouchDB took the request to be from.
+    if (pool.username !== '') {
+      const session = await this.call(pool, { method: 'GET', path: '/_session' });
+      if (asString(asRecord(session.userCtx).name) !== pool.username) {
+        throw new DatabaseError(
+          'wrong_password',
+          'CouchDB did not accept that login. Check the user and password.',
+        );
+      }
+    }
     return `CouchDB ${asString(root.version)}`.trim();
   }
 

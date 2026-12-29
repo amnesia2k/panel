@@ -7,6 +7,7 @@ import { useRecipes } from "../setup-hooks";
 import { nextRecipe, recommendedProgress } from "../setup-order";
 import { JobHistory } from "./job-history";
 import { RecipeCatalog } from "./recipe-catalog";
+import { RootLoginSuggestion } from "./root-login-suggestion";
 
 /** Server setup: what is set up, what isn't, and what was changed. */
 export function SetupOverview() {
@@ -22,6 +23,10 @@ export function SetupOverview() {
         help={<SetupOverviewGuide />}
       />
       {progress ? <NextStep next={next} done={progress.done} total={progress.total} /> : null}
+      <RootLoginSuggestion
+        isAdmin={session.data?.role === "admin" && !session.data.setupOnly}
+        adminUserDone={recipes.data?.some((r) => r.id === "admin-user" && r.state === "done") === true}
+      />
       <RecipeCatalog />
       {/* Job details can show file contents and package lists, so only admins see them. */}
       {session.data?.role === "admin" ? <JobHistory /> : null}

@@ -66,8 +66,10 @@ export class SavedDatabaseProbe implements DatabaseProbe {
   }
 
   /**
-   * Engines with health support (relational, network): Redis, Valkey,
-   * MongoDB and Memcached join when their adapters gain the health methods.
+   * Engines with health support that are reached over the network: every
+   * one with an overview (PostgreSQL, MySQL, MariaDB, Redis, Valkey,
+   * MongoDB, Memcached), so an engine added later joins with its health
+   * methods. SQLite is a file, not a server that can stop answering.
    */
   private watched(engine: string): boolean {
     if (engine === 'sqlite') return false;

@@ -37,6 +37,7 @@ import {
 import { DatabaseSearchService } from './services/database-search.service';
 import { DatabaseSecretsService } from './services/database-secrets.service';
 import { DatabaseTimeSeriesService } from './services/database-time-series.service';
+import { DatabaseUpdatesService } from './services/database-updates.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
@@ -98,6 +99,7 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabaseConnectionsService,
     DatabaseBrowserService,
     DatabaseHealthService,
+    DatabaseUpdatesService,
     SavedDatabaseProbe,
     DatabaseKeyValueService,
     DatabaseDocumentsService,

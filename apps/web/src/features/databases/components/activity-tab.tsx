@@ -20,8 +20,29 @@ interface Ending {
   mode: EndQueryMode;
 }
 
+/** What stopping does, per data model: Redis closes a client, MongoDB stops an operation. */
+const END_EFFECT: Record<Connection["model"], Record<EndQueryMode, string>> = {
+  relational: {
+    cancel:
+      "The statement stops with an error; the app keeps its connection. Anything the statement had done in its transaction is rolled back.",
+    terminate: "The connection closes and its open transaction is rolled back. The app has to reconnect.",
+  },
+  "key-value": {
+    cancel: "",
+    terminate:
+      "The client's connection closes (CLIENT KILL). A command it was running finishes first: Redis runs one at a time. The app has to reconnect.",
+  },
+  document: {
+    cancel:
+      "The operation stops with an error at its next safe point (killOp); the app keeps its connection. A multi-document write may be left half done unless it ran in a transaction.",
+    terminate: "",
+  },
+};
+
 /** Statements running now (refreshed every 5 s), stop one, and the slowest overall. */
-export function ActivityTab({ connection, canEnd }: { connection: Connection; canEnd: boolean }) {
+export function ActivityTab({ connection, endModes }: { connection: Connection; endModes: EndQueryMode[] }) {
+  const canEnd = endModes.length > 0;
+  const isKeyValue = connection.model === "key-value";
   // Paused while a confirm or password dialog is open, so the row doesn't vanish under it.
   const [ending, setEnding] = useState<Ending>();
   const [error, setError] = useState<string>();
@@ -52,7 +73,7 @@ export function ActivityTab({ connection, canEnd }: { connection: Connection; ca
 
   return (
     <div className="flex flex-col gap-4">
-      <ActivityGuide />
+      <ActivityGuide model={connection.model} />
       {activity.isPending ? <LoadingState label="Asking the database…" /> : null}
       {activity.isError ? <ErrorState message={activity.error.message} /> : null}
       {notice ? <p className="text-sm text-signal-strong">{notice}</p> : null}
@@ -60,10 +81,16 @@ export function ActivityTab({ connection, canEnd }: { connection: Connection; ca
       {activity.data ? (
         <>
           <Panel>
-            <PanelHeader title={`Running now (${activity.data.running.length})`} />
+            <PanelHeader
+              title={`${isKeyValue ? "Connected clients" : "Running now"} (${activity.data.running.length})`}
+            />
             <PanelBody className="overflow-x-auto">
               {activity.data.running.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nothing is running besides the panel&apos;s own query.</p>
+                <p className="text-sm text-muted-foreground">
+                  {isKeyValue
+                    ? "No clients are connected besides the panel."
+                    : "Nothing is running besides the panel's own query."}
+                </p>
               ) : (
                 <table className="w-full min-w-[48rem] text-sm">
                   <thead className="text-left text-xs text-muted-foreground">
@@ -71,8 +98,8 @@ export function ActivityTab({ connection, canEnd }: { connection: Connection; ca
                       <th className="py-1 pr-3 font-normal">Session</th>
                       <th className="py-1 pr-3 font-normal">Account · database</th>
                       <th className="py-1 pr-3 font-normal">State</th>
-                      <th className="py-1 pr-3 font-normal">Running for</th>
-                      <th className="py-1 pr-3 font-normal">Statement</th>
+                      <th className="py-1 pr-3 font-normal">{isKeyValue ? "Connected for" : "Running for"}</th>
+                      <th className="py-1 pr-3 font-normal">{isKeyValue ? "Last command" : "Statement"}</th>
                       {canEnd ? <th className="py-1 font-normal" /> : null}
                     </tr>
                   </thead>
@@ -99,12 +126,16 @@ export function ActivityTab({ connection, canEnd }: { connection: Connection; ca
                         </td>
                         {canEnd ? (
                           <td className="py-2 whitespace-nowrap">
-                            <Button size="sm" variant="ghost" onClick={() => setEnding({ query: q, mode: "cancel" })}>
-                              Cancel
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => setEnding({ query: q, mode: "terminate" })}>
-                              End session
-                            </Button>
+                            {endModes.includes("cancel") ? (
+                              <Button size="sm" variant="ghost" onClick={() => setEnding({ query: q, mode: "cancel" })}>
+                                Cancel
+                              </Button>
+                            ) : null}
+                            {endModes.includes("terminate") ? (
+                              <Button size="sm" variant="ghost" onClick={() => setEnding({ query: q, mode: "terminate" })}>
+                                {isKeyValue ? "End client" : "End session"}
+                              </Button>
+                            ) : null}
                           </td>
                         ) : null}
                       </tr>
@@ -158,15 +189,17 @@ export function ActivityTab({ connection, canEnd }: { connection: Connection; ca
       ) : null}
       {ending && !password.asking ? (
         <ConfirmDialog
-          title={ending.mode === "terminate" ? `End session ${ending.query.id}?` : `Cancel the query in session ${ending.query.id}?`}
-          confirmLabel={ending.mode === "terminate" ? "End session" : "Cancel query"}
+          title={
+            ending.mode === "terminate"
+              ? `End ${isKeyValue ? "client" : "session"} ${ending.query.id}?`
+              : `Cancel ${connection.model === "document" ? "operation" : "the query in session"} ${ending.query.id}?`
+          }
+          confirmLabel={ending.mode === "terminate" ? (isKeyValue ? "End client" : "End session") : "Cancel query"}
           destructive
           onConfirm={confirm}
           onCancel={() => setEnding(undefined)}
         >
-          {ending.mode === "terminate"
-            ? "The connection closes and its open transaction is rolled back. The app has to reconnect."
-            : "The statement stops with an error; the app keeps its connection. Anything the statement had done in its transaction is rolled back."}
+          {END_EFFECT[connection.model][ending.mode]}
         </ConfirmDialog>
       ) : null}
       <ReauthDialog

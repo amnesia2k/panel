@@ -1,5 +1,5 @@
 import { keepPreviousData, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getAllowlist, getAuditPage, getSessions, getTotpStatus } from "./security-api";
+import { getAllowlist, getAuditPage, getRootLogin, getSessions, getTotpStatus } from "./security-api";
 import type { AuditFilter } from "./security-contracts";
 import { securityKeys } from "./security-keys";
 
@@ -19,6 +19,11 @@ export function useSessions(everyone: boolean) {
 
 export function useAllowlist(enabled: boolean) {
   return useQuery({ queryKey: securityKeys.allowlist(), queryFn: ({ signal }) => getAllowlist(signal), enabled });
+}
+
+/** Whether root may log in to the panel (admins only: Settings › Access, the setup suggestion). */
+export function useRootLogin(enabled: boolean) {
+  return useQuery({ queryKey: securityKeys.rootLogin(), queryFn: ({ signal }) => getRootLogin(signal), enabled });
 }
 
 export function useAuditPage(filter: AuditFilter, enabled: boolean) {
