@@ -149,12 +149,14 @@ check "closing the terminal ended its background job" not box pgrep -f "sleep 77
 check "and left no terminal unit running" not box sh -c 'systemctl list-units --no-legend "panel-term-*" | grep -q running'
 
 echo "== zsh with Oh My Zsh, nvim as the default editor"
+# The next command waits for nvim to leave the alternate screen: keys sent
+# while it is still quitting go to nvim, which drops them on exit.
 T=/tmp/panel-terminal-zsh.txt
 transcript "$T" socket zuser "$PASS" self '[
   {"send": "echo READY$((1+1))\r"}, {"expect": "READY2", "timeout": 40},
   {"send": "print -r -- \"ARG0=$0 ZSH=$ZSH THEME=$ZSH_THEME ED=$EDITOR\"; echo DONE$((2+1))\r"}, {"expect": "DONE3"},
   {"send": "$EDITOR /tmp/panel-terminal-note.txt\r"}, {"expect": "\u001b[?1049h", "timeout": 30},
-  {"send": "\u001b:q!\r"},
+  {"send": "\u001b:q!\r"}, {"expect": "\u001b[?1049l", "timeout": 30},
   {"send": "echo DONE$((3+1))\r"}, {"expect": "DONE4", "timeout": 30},
   {"send": "exit\r"}, {"eof": true}
 ]'
