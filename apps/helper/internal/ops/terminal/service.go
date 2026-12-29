@@ -115,6 +115,12 @@ type terminal struct {
 	ending bool
 	reason string
 	exited chan struct{}
+	// spoke is closed at the shell's first output. Typing waits for it:
+	// systemd resets the terminal before the shell starts (TTYReset=),
+	// which drops what was typed into it, and the tab can send keys
+	// (a quick Enter, a reconnecting script) before the prompt.
+	spoke     chan struct{}
+	spokeOnce sync.Once
 }
 
 // Register adds the terminal methods.
@@ -349,7 +355,7 @@ func (s *Service) Open(_ context.Context, c rpc.Caller, p protocol.TerminalOpenP
 	t := &terminal{
 		id: newID(), user: c.User, ticket: c.Ticket, account: acct, shell: shell, dir: dir, ip: p.RemoteIp,
 		root: acct.UID == 0, started: now, ring: newRing(replaySize), cols: p.Cols, rows: p.Rows,
-		detachedAt: now, lastInput: now, lastTouch: now, exited: make(chan struct{}),
+		detachedAt: now, lastInput: now, lastTouch: now, exited: make(chan struct{}), spoke: make(chan struct{}),
 	}
 	key := newResumeKey()
 	t.resumeHash = sha256.Sum256([]byte(key))
@@ -473,6 +479,7 @@ func (s *Service) pump(t *terminal) {
 	for {
 		n, err := t.pty.Read(buf)
 		if n > 0 {
+			t.spokeOnce.Do(func() { close(t.spoke) })
 			chunk := buf[:n]
 			t.outMu.Lock()
 			t.ring.Write(chunk)
@@ -591,6 +598,12 @@ func (s *Service) input(t *terminal, conn net.Conn, r *bufio.Reader) {
 	for {
 		n, err := r.Read(buf)
 		if n > 0 {
+			select {
+			case <-t.spoke:
+			case <-t.exited:
+				s.detach(t, conn)
+				return
+			}
 			s.typed(t)
 			if _, werr := t.pty.Write(buf[:n]); werr != nil {
 				s.detach(t, conn)

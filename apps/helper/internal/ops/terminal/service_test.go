@@ -504,7 +504,10 @@ func TestDetachedAndIdleTerminalsEnd(t *testing.T) {
 	api, _ := h.attach(alice, kept.Terminal.ID, kept.ResumeKey)
 	defer api.Close()
 	h.advance(DetachedFor + time.Minute)
-	// Typing keeps the attached one going.
+	// Typing keeps the attached one going (once the shell has spoken:
+	// typing waits for its first output).
+	h.shell(1).pty.emit(t, "$ ")
+	readN(t, api, 2)
 	go func() { _, _ = api.Write([]byte("x")) }()
 	_, _ = io.ReadFull(h.shell(1).pty.inR, make([]byte, 1))
 	h.s.Sweep()
@@ -655,4 +658,36 @@ func fakeTree(p string) (DirStat, error) {
 		return DirStat{}, fs.ErrNotExist
 	}
 	return st, nil
+}
+
+// Keys sent before the shell's first output wait for it: systemd resets
+// the terminal before the shell starts, which would drop them.
+func TestTypingWaitsForTheShellsFirstOutput(t *testing.T) {
+	h := newHarness(t)
+	res := h.mustOpen(alice)
+	sh := h.shell(0)
+	conn, _ := h.attach(alice, res.Terminal.ID, res.ResumeKey)
+	defer conn.Close()
+	go func() { _, _ = conn.Write([]byte("echo hi\r")) }()
+	got := make(chan string, 1)
+	go func() {
+		b := make([]byte, 8)
+		_, _ = io.ReadFull(sh.pty.inR, b)
+		got <- string(b)
+	}()
+	select {
+	case s := <-got:
+		t.Fatalf("typing reached the shell before it spoke: %q", s)
+	case <-time.After(100 * time.Millisecond):
+	}
+	sh.pty.emit(t, "$ ")
+	readN(t, conn, 2)
+	select {
+	case s := <-got:
+		if s != "echo hi\r" {
+			t.Fatalf("typed %q", s)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("typing never reached the shell after its prompt")
+	}
 }
