@@ -18,9 +18,9 @@ import { RedisEngine } from './redis.engine';
  *   DB_TEST_KEYDB_URL=redis://127.0.0.1:6382
  *   DB_TEST_FERRETDB_URL=mongodb://u:p@127.0.0.1:27018/panel_test?authSource=admin
  *
- * Written so each case can move onto the shared adapter contract suite
- * as one more entry: a URL, an adapter, the flavour it must find, and its
- * own checks.
+ * The eight checks every adapter passes run on each of these too, from
+ * their entries in engine-contract.integration.spec.ts (FLAVOUR_ENTRIES);
+ * this file keeps what is particular to a flavour.
  */
 
 // Distributed engines answer their first statements slowly on a CI runner.
