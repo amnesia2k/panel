@@ -188,11 +188,18 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
     database: string,
   ): Promise<DocTree> {
     let databases: string[] = [];
+    // FerretDB refuses authorizedDatabases as an unknown field, which left
+    // its database list empty; it lists what the login may see without it.
+    const ferret = (await this.flavour(pool)).id === 'ferretdb';
     try {
       const listed = await pool.client
         .db('admin')
         .admin()
-        .listDatabases({ nameOnly: true, authorizedDatabases: true });
+        .listDatabases(
+          ferret
+            ? { nameOnly: true }
+            : { nameOnly: true, authorizedDatabases: true },
+        );
       databases = listed.databases.map((d) => d.name);
     } catch {
       // A login limited to one database can't list the others.

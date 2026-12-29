@@ -11,11 +11,13 @@ import {
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { CellCollector } from '../domain/cells';
+import { DatabaseError } from '../domain/database-error';
 import { guardRows } from './data-change';
 import { jsonPlanToTree } from '../domain/explain-tree';
 import {
   flavourLabel,
   mysqlFlavour,
+  tidbReadingStatement,
   type EngineFlavour,
 } from '../domain/flavour';
 import { tidbPlanToTree, type TidbPlanRow } from '../domain/flavour-plans';
@@ -71,11 +73,16 @@ interface Running {
 
 /**
  * TiDB's plain START TRANSACTION READ ONLY is a no-op (it errors unless
- * tidb_enable_noop_functions is on, and then enforces nothing). A stale
- * read (AS OF TIMESTAMP) is a transaction TiDB itself refuses writes in,
- * so read-only statements read this far in the past.
+ * tidb_enable_noop_functions is on, and then enforces nothing), and a
+ * stale-read transaction refuses DML but not DDL: CREATE TABLE commits it
+ * implicitly and runs. Under tidb_snapshot (a historical read) TiDB
+ * refuses every write and DDL before it runs, so read-only statements
+ * read this far in the past.
  */
 const TIDB_STALE_READ_SECONDS = 1;
+/** What TiDB prints for a datetime with microseconds; anything else is not set. */
+const TIDB_SNAPSHOT_TIME =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/;
 /** Plan rows read from TiDB's row-format EXPLAIN at most. */
 const MAX_PLAN_ROWS = 1_000;
 
@@ -361,6 +368,8 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     const conn = await connection(pool);
     let killTimer: NodeJS.Timeout | undefined;
     let timedOut = false;
+    let snapshot = false;
+    let broken = false;
     try {
       if (request.queryId)
         this.running.set(request.queryId, { pool, threadId: conn.threadId });
@@ -375,31 +384,71 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
           ? `SET SESSION max_statement_time = ${seconds}`
           : `SET SESSION max_execution_time = ${Math.floor(request.timeoutMs)}`,
       );
-      await rows(conn, this.begin(flavour, request.readOnly));
+      if (flavour.id === 'tidb' && request.readOnly)
+        snapshot = await this.tidbSnapshot(conn, request.sql);
+      else await rows(conn, this.begin(request.readOnly));
       killTimer = setTimeout(() => {
         timedOut = true;
         void rows(pool, `KILL QUERY ${conn.threadId}`).catch(() => undefined);
       }, request.timeoutMs + 1_000);
       const result = await this.run(conn, request);
       guardRows(request, result);
-      await rows(conn, request.readOnly ? 'ROLLBACK' : 'COMMIT');
+      if (!snapshot) await rows(conn, request.readOnly ? 'ROLLBACK' : 'COMMIT');
       return result;
     } catch (error) {
-      await rows(conn, 'ROLLBACK').catch(() => undefined);
+      if (!snapshot) await rows(conn, 'ROLLBACK').catch(() => undefined);
       if (timedOut) throw Object.assign(new Error('timeout'), { errno: 3024 });
+      if (snapshot && /tidb_snapshot/.test((error as Error)?.message ?? ''))
+        throw new DatabaseError(
+          'read_only',
+          'This connection is read-only, and TiDB refused the change.',
+        );
       throw error;
     } finally {
       clearTimeout(killTimer);
       if (request.queryId) this.running.delete(request.queryId);
-      conn.release();
+      // The snapshot is a session setting: a pooled connection that kept it
+      // would read the past, and refuse writes, for the next caller.
+      if (snapshot)
+        broken = !(await rows(conn, "SET @@tidb_snapshot = ''").then(
+          () => true,
+          () => false,
+        ));
+      if (broken) conn.destroy();
+      else conn.release();
     }
   }
 
-  private begin(flavour: EngineFlavour, readOnly: boolean): string {
-    if (!readOnly) return 'START TRANSACTION';
-    return flavour.id === 'tidb'
-      ? `START TRANSACTION READ ONLY AS OF TIMESTAMP NOW() - INTERVAL ${TIDB_STALE_READ_SECONDS} SECOND`
-      : 'START TRANSACTION READ ONLY';
+  private begin(readOnly: boolean): string {
+    return readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION';
+  }
+
+  /**
+   * TiDB read-only: only a reading statement, run under tidb_snapshot,
+   * where TiDB refuses writes and DDL itself. The time comes from TiDB's
+   * clock, in the session's time zone that tidb_snapshot reads it in.
+   */
+  private async tidbSnapshot(
+    conn: PoolConnection,
+    sql: string,
+  ): Promise<boolean> {
+    if (!tidbReadingStatement(sql))
+      throw new DatabaseError(
+        'read_only',
+        'This connection is read-only. On TiDB it runs reading statements only: SELECT, WITH, SHOW, DESCRIBE and EXPLAIN (without ANALYZE).',
+      );
+    const [row] = await rows<{ ts: unknown }>(
+      conn,
+      `SELECT DATE_FORMAT(NOW(6) - INTERVAL ${TIDB_STALE_READ_SECONDS} SECOND, '%Y-%m-%d %H:%i:%s.%f') AS ts`,
+    );
+    const at = text(row?.ts);
+    if (!TIDB_SNAPSHOT_TIME.test(at))
+      throw new DatabaseError(
+        'query_failed',
+        "TiDB didn't give a time to read at, so the read-only statement was not run.",
+      );
+    await rows(conn, 'SET @@tidb_snapshot = ?', [at]);
+    return true;
   }
 
   /**

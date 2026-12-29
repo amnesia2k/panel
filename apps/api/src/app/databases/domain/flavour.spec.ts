@@ -6,6 +6,7 @@ import {
   mysqlFlavour,
   postgresFlavour,
   redisFlavour,
+  tidbReadingStatement,
 } from './flavour';
 
 /**
@@ -255,5 +256,44 @@ describe('tidbPlanToTree', () => {
       detail:
         'est. rows 10000.00, cop[tikv], table:t, keep order:false, stats:pseudo',
     });
+  });
+});
+
+describe('tidbReadingStatement', () => {
+  it('lets reading statements through', () => {
+    for (const sql of [
+      'SELECT 1',
+      '  select * from t',
+      '(SELECT 1) UNION (SELECT 2)',
+      '/* note */ SELECT 1',
+      '-- note\nSELECT 1',
+      '# note\nSHOW TABLES',
+      'WITH x AS (SELECT 1) SELECT * FROM x',
+      'EXPLAIN SELECT 1',
+      'DESC t',
+      'TABLE t',
+      'VALUES ROW(1)',
+    ])
+      expect([sql, tidbReadingStatement(sql)]).toEqual([sql, true]);
+  });
+
+  it('refuses writes, DDL, account changes and what runs hidden code', () => {
+    for (const sql of [
+      'INSERT INTO t VALUES (1)',
+      'CREATE TABLE t (id int)',
+      'GRANT ALL ON *.* TO someone',
+      'SET GLOBAL tidb_gc_life_time = "1m"',
+      "SET @@tidb_snapshot = ''",
+      'EXPLAIN ANALYZE DELETE FROM t',
+      'EXPLAIN /* x */ analyze DELETE FROM t',
+      'DESC ANALYZE DELETE FROM t',
+      '/*!40101 DELETE FROM t */',
+      '/*T! DELETE FROM t */ SELECT 1',
+      '/* never closed SELECT 1',
+      '',
+      'LOCK TABLES t WRITE',
+      'DO SLEEP(1)',
+    ])
+      expect([sql, tidbReadingStatement(sql)]).toEqual([sql, false]);
   });
 });

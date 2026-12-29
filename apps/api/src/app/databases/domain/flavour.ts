@@ -116,7 +116,7 @@ const TRAITS: Record<FlavourId, FlavourTraits> = {
         'TiDB copies data across TiKV nodes itself (Raft), so there is no replica status to read. TiDB Dashboard shows the cluster.',
     },
     notes: [
-      'Read-only statements run as a stale read about a second in the past: plain READ ONLY transactions are a no-op in TiDB, a stale read is one it enforces.',
+      "Read-only runs reading statements only (SELECT, SHOW, EXPLAIN without ANALYZE…), as a historical read about a second in the past (tidb_snapshot): TiDB's own READ ONLY is a no-op, and DDL would commit and escape it, while TiDB refuses every write and DDL under tidb_snapshot.",
       'Running statements are those of the TiDB server the panel is connected to; each TiDB server in a cluster lists its own.',
       'Slow statements come from information_schema.STATEMENTS_SUMMARY, and EXPLAIN is shown in its row format.',
     ],
@@ -300,4 +300,55 @@ export function mongoFlavour(
     );
   }
   return makeFlavour('mongodb', mongoVersion);
+}
+
+/** What a TiDB read-only connection runs: statements that only read. */
+const TIDB_READING = new Set([
+  'select',
+  'with',
+  'show',
+  'explain',
+  'desc',
+  'describe',
+  'table',
+  'values',
+]);
+/** EXPLAIN ANALYZE (and DESC ANALYZE) runs the statement it explains. */
+const RUNS_WHAT_IT_EXPLAINS = new Set(['explain', 'desc', 'describe']);
+
+/**
+ * The next word after comments, spaces and opening brackets; null where
+ * the text hides code: TiDB runs the inside of a version comment (slash-
+ * star-bang, slash-star-T-bang) and an unclosed comment proves nothing.
+ */
+function nextWord(sql: string): { word: string; rest: string } | null {
+  let rest = sql;
+  for (;;) {
+    rest = rest.replace(/^[\s(]+/, '');
+    if (rest.startsWith('/*')) {
+      if (/^\/\*(?:!|T!|\+)/.test(rest)) return null;
+      const end = rest.indexOf('*/', 2);
+      if (end < 0) return null;
+      rest = rest.slice(end + 2);
+    } else if (/^(?:--\s|--$|#)/.test(rest)) {
+      const end = rest.indexOf('\n');
+      rest = end < 0 ? '' : rest.slice(end + 1);
+    } else break;
+  }
+  const word = /^[A-Za-z]+/.exec(rest)?.[0] ?? '';
+  return { word: word.toLowerCase(), rest: rest.slice(word.length) };
+}
+
+/**
+ * Whether a statement only reads, for TiDB's read-only connections. TiDB
+ * itself refuses writes and DDL under tidb_snapshot, which is the
+ * boundary; this refuses what that check doesn't list (GRANT, SET GLOBAL,
+ * EXPLAIN ANALYZE of a write…) before anything runs.
+ */
+export function tidbReadingStatement(sql: string): boolean {
+  const first = nextWord(sql);
+  if (!first || !TIDB_READING.has(first.word)) return false;
+  if (!RUNS_WHAT_IT_EXPLAINS.has(first.word)) return true;
+  const second = nextWord(first.rest);
+  return second !== null && second.word !== 'analyze';
 }

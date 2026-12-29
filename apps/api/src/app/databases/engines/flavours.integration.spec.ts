@@ -134,6 +134,7 @@ for (const c of relational) {
 
     beforeAll(async () => {
       pool = await engine.open(target);
+      await run('DROP TABLE IF EXISTS panel_flavour_sneaky', false);
       for (const sql of c.setup) await run(sql, false);
       // TiDB reads read-only as of a second ago (a stale read): a table made
       // just now is not there yet, so wait past that window.
@@ -186,7 +187,49 @@ for (const c of relational) {
       ).rejects.toThrow();
       const after = await run('SELECT count(*) FROM panel_flavour', false);
       expect(Number(after.rows[0]?.[0])).toBe(3);
+      // DDL must not have committed its way out of read-only (CockroachDB's
+      // autocommit_before_ddl, MySQL-family implicit commits).
+      const sneaky = await run(
+        "SELECT count(*) FROM information_schema.tables WHERE table_name = 'panel_flavour_sneaky'",
+        false,
+      );
+      expect(Number(sneaky.rows[0]?.[0])).toBe(0);
     });
+
+    if (c.flavour === 'tidb') {
+      // The panel refuses non-reading statements before they reach TiDB;
+      // this checks the boundary under that: TiDB itself refusing writes
+      // and DDL under tidb_snapshot, as the adapter runs read-only.
+      it('is refused writes and DDL by TiDB itself under tidb_snapshot', async () => {
+        const mysql = await import('mysql2/promise');
+        const conn = await mysql.createConnection(c.url ?? '');
+        try {
+          await conn.query(
+            "SET @@tidb_snapshot = DATE_FORMAT(NOW(6) - INTERVAL 1 SECOND, '%Y-%m-%d %H:%i:%s.%f')",
+          );
+          await expect(
+            conn.query("INSERT INTO panel_flavour (id, name) VALUES (8, 'x')"),
+          ).rejects.toThrow(/tidb_snapshot/);
+          await expect(
+            conn.query('CREATE TABLE panel_flavour_sneaky (id int)'),
+          ).rejects.toThrow(/tidb_snapshot/);
+          await expect(
+            conn.query('WITH x AS (SELECT 1) DELETE FROM panel_flavour'),
+          ).rejects.toThrow();
+          await conn.query("SET @@tidb_snapshot = ''");
+          const [tables] = await conn.query(
+            "SELECT count(*) AS n FROM information_schema.tables WHERE table_name = 'panel_flavour_sneaky'",
+          );
+          expect(Number((tables as Array<{ n: unknown }>)[0]?.n)).toBe(0);
+          const [count] = await conn.query(
+            'SELECT count(*) AS n FROM panel_flavour',
+          );
+          expect(Number((count as Array<{ n: unknown }>)[0]?.n)).toBe(3);
+        } finally {
+          await conn.end();
+        }
+      });
+    }
 
     it('explains a query as a tree', async () => {
       const plan = await engine.explain(pool, ctx, {
@@ -297,6 +340,7 @@ for (const c of keyValue) {
 
     it('lists collections and pages documents', async () => {
       const tree = await engine.tree(pool, ctx, 'panel_test');
+      expect(tree.databases).toContain('panel_test');
       expect(tree.collections.map((c) => c.name)).toContain('items');
       const page = await engine.find(pool, ctx, {
         ref: { database: 'panel_test', collection: 'items' },
@@ -308,6 +352,11 @@ for (const c of keyValue) {
         timeoutMs: 5000,
       });
       expect(page.documents).toHaveLength(2);
+    });
+
+    it('fills Overview with its databases', async () => {
+      const overview = await engine.overview(pool);
+      expect(overview.databases.map((d) => d.name)).toContain('panel_test');
     });
 
     it('says why Activity is empty, and refuses to end an operation', async () => {

@@ -82,9 +82,18 @@ class FakeMysqlConnection {
   ) {
     const sql =
       typeof sqlOrOptions === 'string' ? sqlOrOptions : sqlOrOptions.sql;
-    mysqlCalls.push(sql);
+    mysqlCalls.push(
+      Array.isArray(values) && values.length > 0
+        ? `${sql} ${values.join(', ')}`
+        : sql,
+    );
     if (typeof callback === 'function') {
-      callback(null, []);
+      callback(
+        null,
+        sql.includes('DATE_FORMAT')
+          ? [{ ts: '2026-12-29 07:05:45.123456' }]
+          : [],
+      );
       return undefined;
     }
     const emitter = new EventEmitter();
@@ -97,6 +106,9 @@ class FakeMysqlConnection {
   }
   release() {
     mysqlCalls.push('release');
+  }
+  destroy() {
+    mysqlCalls.push('destroy');
   }
 }
 
@@ -304,7 +316,7 @@ describe('MySQL family engines', () => {
     await expect(engine.version(pool)).resolves.toBe('MariaDB 11.4.2');
   });
 
-  it('reads TiDB as a stale read, the read-only transaction TiDB enforces', async () => {
+  it('reads TiDB under tidb_snapshot, where TiDB refuses writes and DDL', async () => {
     // SELECT VERSION() as TiDB v8.5 writes it.
     mysqlVersion = '8.0.11-TiDB-v8.5.1';
     const engine = new MysqlEngine();
@@ -317,10 +329,28 @@ describe('MySQL family engines', () => {
       maxRows: 1,
       adHoc: true,
     });
-    expect(mysqlCalls).toContain(
-      'START TRANSACTION READ ONLY AS OF TIMESTAMP NOW() - INTERVAL 1 SECOND',
+    const session = mysqlCalls.filter((call) => !call.startsWith('pool:'));
+    expect(session).toContain(
+      'SET @@tidb_snapshot = ? 2026-12-29 07:05:45.123456',
     );
-    expect(mysqlCalls).not.toContain('START TRANSACTION READ ONLY');
+    // No transaction: TiDB's READ ONLY is a no-op and DDL would commit it.
+    expect(session.some((call) => call.startsWith('START TRANSACTION'))).toBe(
+      false,
+    );
+    // The snapshot is cleared before the connection goes back to the pool.
+    expect(session.slice(-2)).toEqual(["SET @@tidb_snapshot = ''", 'release']);
+    mysqlCalls.length = 0;
+    await expect(
+      engine.query(pool, ctx, {
+        database: 'shop',
+        sql: 'GRANT ALL ON *.* TO someone',
+        readOnly: true,
+        timeoutMs: 5_000,
+        maxRows: 1,
+        adHoc: true,
+      }),
+    ).rejects.toMatchObject({ kind: 'read_only' });
+    expect(mysqlCalls).not.toContain('GRANT ALL ON *.* TO someone');
     await expect(engine.version(pool)).resolves.toBe('TiDB v8.5.1');
     await expect(engine.flavour(pool)).resolves.toMatchObject({
       id: 'tidb',
