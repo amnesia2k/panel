@@ -31,11 +31,15 @@ IMAGE="panel-install-test:$(echo "$BASE" | tr ':/@' '---' | cut -c1-40)"
 cd "$(dirname "$0")/../.."
 
 docker build -q --build-arg "BASE=$BASE" -f installer/test/systemd.Dockerfile -t "$IMAGE" . >/dev/null
-docker rm -f "$NAME" >/dev/null 2>&1 || true
+docker rm -fv "$NAME" >/dev/null 2>&1 || true
+# Docker inside this container can't put its overlay layers on the
+# container's own overlay filesystem (an image with whiteout files, like
+# postgres for database-container, fails to unpack), so its storage gets
+# real volumes, removed with the container (-v).
 docker run -d --name "$NAME" --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
-  --tmpfs /run --tmpfs /run/lock "$IMAGE" >/dev/null
+  -v /var/lib/docker -v /var/lib/containerd --tmpfs /run --tmpfs /run/lock "$IMAGE" >/dev/null
 # KEEP=1 leaves the container running for debugging.
-[ "${KEEP:-0}" = 1 ] || trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+[ "${KEEP:-0}" = 1 ] || trap 'docker rm -fv "$NAME" >/dev/null 2>&1 || true' EXIT
 box() { docker exec "$NAME" "$@"; }
 api() { box python3 /root/setup-api.py "$@"; }
 check() {

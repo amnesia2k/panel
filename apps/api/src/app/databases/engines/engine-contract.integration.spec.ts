@@ -596,7 +596,11 @@ function redisLike(
     // another client: it is closed, and leaves the list.
     async cancel(engine, pool, _t, openPool) {
       const other = (await openPool()) as RedisPool;
-      await kvCommand(engine, other, ['CLIENT', 'SETNAME', 'contract-victim']);
+      // Connected through the adapter, then named directly: KeyDB (Redis 6
+      // underneath) flags all of CLIENT as admin, which the console
+      // rightly refuses, and naming it is only the test's setup.
+      await kvCommand(engine, other, ['PING']);
+      await other.client?.call('CLIENT', 'SETNAME', 'contract-victim');
       const id = await waitFor(async () => {
         const activity = await engine.activity?.(pool, ctx);
         return activity?.running.find((c) =>
@@ -1367,6 +1371,9 @@ const TIDB_SEED = [
 /** Past TiDB's one-second stale-read window (read-only reads a second ago), with room for clock steps. */
 const TIDB_SETTLE_MS = 2_500;
 
+/** Lua additions for Dragonfly's slow read: about two seconds (50 million took one on a laptop). */
+const DRAGONFLY_LOOP = 100_000_000;
+
 const FLAVOUR_ENTRIES: ContractEntry[] = [
   relational(
     'CockroachDB',
@@ -1407,11 +1414,25 @@ const FLAVOUR_ENTRIES: ContractEntry[] = [
       errors: UNREACHABLE_ONLY,
     },
   ),
-  redisLike(
-    'Dragonfly',
-    targetFrom(process.env.DB_TEST_DRAGONFLY_URL, 'redis'),
-    () => new RedisEngine(),
-  ),
+  {
+    ...redisLike(
+      'Dragonfly',
+      targetFrom(process.env.DB_TEST_DRAGONFLY_URL, 'redis'),
+      () => new RedisEngine(),
+    ),
+    // Dragonfly freezes TIME for the length of a script, so Redis's
+    // two-second loop would never end and hold the server. A counted loop
+    // instead: about two seconds of Lua, over the 1 s limit, and it
+    // always ends.
+    slow: (engine, pool, _t, timeoutMs) =>
+      kvCommand(
+        engine as KeyValueEngine,
+        pool,
+        ['EVAL', `local x = 0 for i = 1, ${DRAGONFLY_LOOP} do x = x + i end return 1`, '0'],
+        false,
+        timeoutMs,
+      ),
+  },
   redisLike(
     'KeyDB',
     targetFrom(process.env.DB_TEST_KEYDB_URL, 'redis'),
