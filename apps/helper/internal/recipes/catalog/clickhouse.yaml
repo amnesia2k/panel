@@ -1,0 +1,40 @@
+id: clickhouse
+title: ClickHouse
+description: ClickHouse, the column database for analytics, from ClickHouse's own repository, signed with its key (built into the panel and checked). It only listens on this server, uses at most half the RAM, and asks for a password for its default account, which you set here.
+group: software
+# A ClickHouse already here is kept as it is: its accounts are its owner's.
+set_up_when:
+  packages: [clickhouse-server]
+inputs:
+  - name: admin_password
+    label: Password for the default account
+    help: ClickHouse's admin account is called default. Save the password in a password manager; the panel doesn't keep it.
+    type: password
+steps:
+  - kind: engine.prepare
+    target: clickhouse
+  - kind: apt.repo
+    repo: clickhouse
+  - kind: apt.install
+    packages: [clickhouse-server, clickhouse-client]
+  # Written after the install (the package makes /etc/clickhouse-server;
+  # parents only makes the last directory) and before engine.admin, the
+  # first start: the package itself only enables the unit. So ClickHouse
+  # never listens beyond 127.0.0.1. XML has no # comments: the marker is
+  # an XML comment of its own.
+  - kind: file.write
+    parents: true
+    comment: none
+    path: /etc/clickhouse-server/config.d/panel.xml
+    content: |
+      <!-- Managed by Panel (recipe "clickhouse"). Edits here may be replaced. -->
+      <!-- 127.0.0.1 only, and at most half the RAM (ClickHouse's own default is 90%): the apps on this server keep the rest. -->
+      <clickhouse>
+        <listen_host>127.0.0.1</listen_host>
+        <max_server_memory_usage_to_ram_ratio>0.5</max_server_memory_usage_to_ram_ratio>
+      </clickhouse>
+  - kind: engine.admin
+    target: clickhouse
+    password: "{{ admin_password }}"
+  - kind: service.enable
+    unit: clickhouse-server.service

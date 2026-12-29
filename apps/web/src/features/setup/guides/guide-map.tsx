@@ -12,6 +12,7 @@ import {
   RedisGuide,
 } from "./database-guides";
 import { MemcachedGuide, MongodbDatabaseGuide, MongodbGuide, RedisUserGuide, SqliteGuide, ValkeyGuide } from "./nosql-guides";
+import { ClickhouseGuide, CouchdbGuide, ElasticsearchGuide, InfluxdbGuide, Neo4jGuide, OpensearchGuide } from "./vendor-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
 import { SshKeyAddGuide, SshKeyRemoveGuide, SshPasswordLoginGuide } from "./ssh-guides";
@@ -44,17 +45,21 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   app: AppGuide,
   "app-remove": AppRemoveGuide,
   "build-tools": BuildToolsGuide,
+  clickhouse: ClickhouseGuide,
+  couchdb: CouchdbGuide,
   "database-container": DatabaseContainerGuide,
   "database-container-remove": DatabaseContainerRemoveGuide,
   docker: DockerGuide,
   "docker-switch": DockerSwitchGuide,
   "docker-access": DockerAccessGuide,
+  elasticsearch: ElasticsearchGuide,
   essentials: EssentialsGuide,
   fail2ban: Fail2banGuide,
   "git-config": GitConfigGuide,
   firewall: FirewallGuide,
   go: GoGuide,
   hostname: HostnameGuide,
+  influxdb: InfluxdbGuide,
   "mariadb-database": MariadbDatabaseGuide,
   mariadb: MariadbGuide,
   memcached: MemcachedGuide,
@@ -62,9 +67,11 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "mongodb-database": MongodbDatabaseGuide,
   mysql: MysqlGuide,
   "mysql-database": MysqlDatabaseGuide,
+  neo4j: Neo4jGuide,
   "neovim-release": NeovimReleaseGuide,
   node: NodeGuide,
   "nvim-config": NvimConfigGuide,
+  opensearch: OpensearchGuide,
   pm2: Pm2Guide,
   "postgres-database": PostgresDatabaseGuide,
   postgresql: PostgresqlGuide,

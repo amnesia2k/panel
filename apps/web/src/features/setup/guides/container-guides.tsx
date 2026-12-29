@@ -28,6 +28,9 @@ const CONNECT: Record<string, Engine> = {
   couchdb: { name: "CouchDB", port: 5984, url: (p) => `http://admin:YOUR_PASSWORD@127.0.0.1:${p}`, shell: "curl -u admin http://127.0.0.1:5984/_up" },
   influxdb: { name: "InfluxDB", port: 8086, url: (p) => `http://127.0.0.1:${p} (user admin, org panel, bucket default)`, shell: "influx ping" },
   neo4j: { name: "Neo4j", port: 7687, url: (p) => `neo4j://neo4j:YOUR_PASSWORD@127.0.0.1:${p}`, shell: "cypher-shell -u neo4j" },
+  elasticsearch: { name: "Elasticsearch", port: 9200, url: (p) => `http://elastic:YOUR_PASSWORD@127.0.0.1:${p}`, shell: "curl -u elastic http://127.0.0.1:9200" },
+  "opensearchproject/opensearch": { name: "OpenSearch", port: 9200, url: (p) => `https://admin:YOUR_PASSWORD@127.0.0.1:${p} (its own certificate)`, shell: "curl -k -u admin https://127.0.0.1:9200" },
+  cassandra: { name: "Cassandra", port: 9042, url: (p) => `127.0.0.1:${p} (CQL, no login)`, shell: "cqlsh" },
 };
 
 export function DatabaseContainerGuide({ values }: GuideContext) {
@@ -56,6 +59,15 @@ export function DatabaseContainerGuide({ values }: GuideContext) {
         <Step title="To delete it later, use “Delete a database container”. The data goes only if you type the name again." />
       </Steps>
       <Note>MongoDB 5 and later need a CPU with AVX; very old or emulated VPS CPUs don't have it, and the job then fails and is undone.</Note>
+      <Note>
+        Elasticsearch and OpenSearch need 4 GB of RAM or more. They also need the kernel setting <code>vm.max_map_count</code> at
+        262144 or more: the preview shows it raised in <code>/etc/sysctl.d/60-panel-db-{name}.conf</code> when it is lower, and
+        undo puts it back. Their Java heap is half the container's memory.
+      </Note>
+      <Warning>
+        Cassandra's official image has no password setting: it accepts connections without a login, from this server only. Don't
+        run it on a server where you don't trust every account.
+      </Warning>
     </HelpGuide>
   );
 }

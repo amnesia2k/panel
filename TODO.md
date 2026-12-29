@@ -554,7 +554,12 @@ This covers this server's databases and any reached by a connection string. It c
   - memory capped at half the server's RAM
 
   Shown in Docker and Databases (marked as installed by the panel). Undo keeps the volume; `database-container-remove` deletes it only when the name is typed again. Engines: PostgreSQL 14–18, MySQL 8.4, MariaDB 10.11–11.8, Redis 7.4/8, Valkey 8, MongoDB 7/8, SQL Server 2022 (amd64), ClickHouse, CouchDB, InfluxDB 2, Neo4j
-- [ ] `database-container` for Elasticsearch, OpenSearch and Cassandra: they need host settings (`vm.max_map_count`) or heavy tuning, so they come with their 7.5 recipes
+- [x] `database-container` for Elasticsearch 9, OpenSearch 3 and Cassandra 5.0:
+  - `vm.max_map_count` raised to 262144 through `/etc/sysctl.d/60-panel-db-<name>.conf`, only when lower; undo and the remove recipe take it away
+  - the Java heap is half the container's memory cap; single-node discovery
+  - Elasticsearch with security on and the `elastic` password; OpenSearch with its admin password (it requires upper and lower case, a digit and a symbol)
+  - Cassandra with heap limits and no login: the official image has no password setting, and the preview and guide say so
+  - Elasticsearch and OpenSearch refused under 4 GB of RAM
 - [x] PostgreSQL recipe: choose a major version (14–18) from PostgreSQL's apt repository (PGDG), key built in; the distribution's package stays the default
 
 ### 7.5 More engines (v0.12.0)
@@ -565,7 +570,12 @@ This covers this server's databases and any reached by a connection string. It c
   - InfluxDB 2 (time-series model: buckets, measurements, Flux and InfluxQL, a chart of a result, writing points with line protocol, deleting a time range)
   - Each: http(s):// connection strings, the network guard, TLS, errors in the database-error shape, timeouts, Overview, the "database unreachable" alert, "Connect" from a database found on this server
   - Not yet: InfluxDB 3's SQL; not yet tried against a real server outside CI
-- [ ] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
+- [x] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
+  - each binds to 127.0.0.1 before its first start, turns logins on and sets the admin password typed or generated in the form (the panel doesn't keep it); undo leaves the data
+  - amd64 and arm64 on Debian 12/13 and Ubuntu 22.04/24.04, except Neo4j on Debian 12 (its packages need Java 21), refused with the container route offered
+  - Neo4j's signing key expires on 31 December 2026; from then the recipe is refused with the reason until a release ships the renewed key
+  - Not checked on a real server yet (CI runs them): Elasticsearch's password reset reading stdin, and Neo4j's first password change over HTTP. Elasticsearch prints its first generated password in the apt output; the recipe replaces it straight after
+  - Known limit: installing InfluxDB or Neo4j again over the data an undo kept fails at the password step (the old admin login is in the data) and is undone; the guide says so
 - [ ] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
   - `cassandra-driver`: Cassandra/ScyllaDB
   - `neo4j-driver`: Neo4j
@@ -592,7 +602,7 @@ This covers this server's databases and any reached by a connection string. It c
 - [x] The network guard refuses metadata, private and rebinding addresses
   - `network-guard.spec.ts`: metadata is never allowed, private addresses only when allowed for that connection, IPv4-mapped IPv6 is unwrapped, a name is refused if any of its addresses is, and the driver connects to the checked address with the name kept only for TLS (no second lookup to rebind)
 - [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
-  - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). `database-container` has plan tests only, and the 7.5 engines don't exist yet
+  - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). The 7.5 recipes are planned on all four, CouchDB and InfluxDB installed on all four, and one heavy engine on each (Elasticsearch on Debian 12, ClickHouse on Debian 13, Neo4j on Ubuntu 22.04, OpenSearch on Ubuntu 24.04), checking 127.0.0.1, the login and that no password is kept. `database-container` has plan tests only
 - [ ] Release check for native modules; memory budget measured with drivers loaded
   - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1). The memory budget with drivers loaded still needs a real server
 
