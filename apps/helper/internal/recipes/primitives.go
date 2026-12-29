@@ -46,6 +46,9 @@ func (s Step) validateMore(inputs map[string]*Input) error {
 	if isVendorEngineStep(s.Kind) {
 		return validateVendorEngine(s, inputs)
 	}
+	if isSSHAccessStep(s.Kind) {
+		return validateSSHAccess(s, inputs)
+	}
 	switch s.Kind {
 	case StepNginxSite:
 		return checkInputSet(inputs, siteInputTypes)

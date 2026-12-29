@@ -75,7 +75,7 @@ export function recommendedProgress(recipes: readonly RecipeSummary[]): { done: 
 
 /** Where a page about one recipe (its job, its form) goes back to. */
 export interface BackLink {
-  to: "/setup" | "/sites" | "/apps" | "/tools" | "/settings";
+  to: "/setup" | "/setup/ssh-access" | "/sites" | "/apps" | "/tools" | "/settings";
   label: string;
   /** For Settings: the tab to open. */
   settingsTab?: SettingsTab;

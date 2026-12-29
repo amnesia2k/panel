@@ -307,21 +307,13 @@ func grepFoundNothing(res execx.Result) bool {
 // keyLoginMarker starts the line sshd logs for a key login.
 const keyLoginMarker = "Accepted publickey for "
 
-// ParseKeyLogins finds users in "Accepted publickey for alice from ..." lines.
+// ParseKeyLogins finds users in "Accepted publickey for alice from ..."
+// lines, each once (ParseKeyLoginLines also reads the key's fingerprint).
 func ParseKeyLogins(out []byte) []string {
-	const marker = keyLoginMarker
 	var users []string
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
-	for sc.Scan() {
-		line := sc.Text()
-		i := strings.Index(line, marker)
-		if i < 0 {
-			continue
-		}
-		f := strings.Fields(line[i+len(marker):])
-		if len(f) > 0 && !slices.Contains(users, f[0]) {
-			users = append(users, f[0])
+	for _, l := range ParseKeyLoginLines(out) {
+		if !slices.Contains(users, l.User) {
+			users = append(users, l.User)
 		}
 	}
 	return users

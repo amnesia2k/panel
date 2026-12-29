@@ -15,6 +15,7 @@ import { MemcachedGuide, MongodbDatabaseGuide, MongodbGuide, RedisUserGuide, Sql
 import { ClickhouseGuide, CouchdbGuide, ElasticsearchGuide, InfluxdbGuide, Neo4jGuide, OpensearchGuide } from "./vendor-guides";
 import { BuildToolsGuide, DockerGuide, DockerSwitchGuide, EssentialsGuide, GoGuide, NodeGuide, Pm2Guide, PythonGuide, WebServerGuide } from "./software-guides";
 import { SiteGuide, SiteRemoveGuide, SiteRenewGuide } from "./site-guides";
+import { SshKeyAddGuide, SshKeyRemoveGuide, SshPasswordLoginGuide } from "./ssh-guides";
 import { PanelDomainGuide } from "./panel-guides";
 import {
   GitConfigGuide,
@@ -81,6 +82,9 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "site-remove": SiteRemoveGuide,
   "site-renew": SiteRenewGuide,
   "ssh-hardening": SshHardeningGuide,
+  "ssh-key-add": SshKeyAddGuide,
+  "ssh-key-remove": SshKeyRemoveGuide,
+  "ssh-password-login": SshPasswordLoginGuide,
   "ssh-port": SshPortGuide,
   sqlite: SqliteGuide,
   swap: SwapGuide,

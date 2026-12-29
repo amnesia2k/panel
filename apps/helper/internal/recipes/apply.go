@@ -330,6 +330,9 @@ func (a *Applier) Apply(ctx context.Context, c Change, out io.Writer) (Undo, err
 	if undo, ok, err := a.applyVendorEngine(ctx, c, out); ok {
 		return undo, err
 	}
+	if undo, ok, err := a.applySSHAccess(ctx, c, out); ok {
+		return undo, err
+	}
 	return Undo{}, fmt.Errorf("no executor for %q", c.Kind)
 }
 
