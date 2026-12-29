@@ -5,6 +5,7 @@ import {
   SshTunnelError,
 } from '../domain/ssh-tunnel';
 import { PostgresqlEngine } from '../engines/postgresql.engine';
+import { ed25519Key } from './ssh-keys.test-support';
 import {
   DatabaseTunnelsService,
   type TunnelSpec,
@@ -110,8 +111,7 @@ function spec(overrides: Partial<TunnelSpec> = {}): TunnelSpec {
     });
 
     it('refuses a key the jump host does not know, without echoing it', async () => {
-      const { utils } = await import('ssh2');
-      const stranger = utils.generateKeyPairSync('ed25519').private;
+      const stranger = ed25519Key().private;
       const error = await tunnels
         .open(spec({ privateKey: stranger }))
         .catch((caught: unknown) => caught);
