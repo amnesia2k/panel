@@ -274,6 +274,13 @@ var writablePrefixes = []string{
 	// logins and Memcached's memory, without editing the packages' files.
 	"/etc/systemd/system/mongod.service.d/",
 	"/etc/systemd/system/memcached.service.d/",
+	// Phase 7.5: the search engines' and InfluxDB's address (and start
+	// time) by drop-in, and ClickHouse's address and memory share in its
+	// own drop-in folder, never in the packages' files.
+	"/etc/systemd/system/elasticsearch.service.d/",
+	"/etc/systemd/system/opensearch.service.d/",
+	"/etc/systemd/system/influxdb.service.d/",
+	"/etc/clickhouse-server/config.d/",
 	"/etc/apt/keyrings/",
 	"/etc/apt/sources.list.d/",
 	"/etc/docker/",

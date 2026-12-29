@@ -1,6 +1,7 @@
 package recipes
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -369,4 +370,39 @@ func (e SystemExecutor) HTTPStatus(ctx context.Context, url, connectTo string, i
 	}
 	_ = res.Body.Close()
 	return res.StatusCode, nil
+}
+
+// enginePostPrefix: PostJSON only talks to engines on this server.
+const enginePostPrefix = "http://127.0.0.1:"
+
+var _ enginePoster = SystemExecutor{}
+
+// PostJSON sends one JSON request to an engine listening on 127.0.0.1,
+// with a basic-auth login when user isn't empty, and returns the status
+// and up to enginePostLimit bytes of the answer. No redirects: the login
+// must not follow the request anywhere else.
+func (e SystemExecutor) PostJSON(ctx context.Context, url, user, password string, body []byte) (int, []byte, error) {
+	if !strings.HasPrefix(url, enginePostPrefix) {
+		return 0, nil, errors.New("engine requests go to 127.0.0.1 only")
+	}
+	client := &http.Client{
+		Timeout:       httpCheckTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if user != "" {
+		req.SetBasicAuth(user, password)
+	}
+	res, err := client.Do(req) // #nosec G107 -- a fixed 127.0.0.1 URL from the helper.
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	answer, err := io.ReadAll(io.LimitReader(res.Body, enginePostLimit))
+	return res.StatusCode, answer, err
 }

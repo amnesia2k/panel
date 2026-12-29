@@ -322,7 +322,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; 7.4 added any engine and version through a container (section 5.9.6); later steps add ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB and Neo4j |
+| Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; 7.4 added any engine and version through a container (section 5.9.6); 7.5 added ClickHouse, Elasticsearch, OpenSearch, CouchDB, InfluxDB 2 and Neo4j from their vendors' apt repositories |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
@@ -361,13 +361,13 @@ People who set up a database through the panel still need a desktop client and a
 | Engine | Data model | Adapter | Install |
 |---|---|---|---|
 | Memcached | Key-value (no listing of keys by design; `lru_crawler metadump` where enabled) | Small text-protocol client in the API (no dependency) | Distribution package |
-| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | ClickHouse's apt repository |
-| Elasticsearch | Search | REST through `fetch` | Elastic's apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason |
-| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | OpenSearch's apt repository, with the same RAM check |
-| CouchDB | Document | REST through `fetch` | CouchDB's apt repository |
-| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | InfluxData's apt repository |
-| Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy) |
-| Neo4j | Graph | `neo4j-driver` (driver pack) | Neo4j's apt repository, or the container route |
+| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | Recipe `clickhouse` (7.5): ClickHouse's apt repository |
+| Elasticsearch | Search | REST through `fetch` | Recipe `elasticsearch` (7.5): Elastic's 9.x apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason; also `elasticsearch:9` in the container route |
+| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | Recipe `opensearch` (7.5): OpenSearch's 3.x apt repository, with the same RAM check; also `opensearch:3` in the container route |
+| CouchDB | Document | REST through `fetch` | Recipe `couchdb` (7.5): CouchDB's apt repository, standalone mode |
+| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | Recipe `influxdb` (7.5): InfluxDB 2 from InfluxData's apt repository |
+| Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy): `cassandra:5.0`, with no login, since the official image has no password setting |
+| Neo4j | Graph | `neo4j-driver` (driver pack) | Recipe `neo4j` (7.5): Neo4j's apt repository, except on Debian 12 (its packages need Java 21), or the container route |
 | Microsoft SQL Server | Relational | `tedious` (driver pack) | Container route; Microsoft's repository on Ubuntu amd64 only |
 | Oracle Database | Relational | `oracledb` in thin mode, which is pure JavaScript (driver pack, with its prebuilt thick-mode binaries stripped) | Connect only. No install: licensing and size |
 
@@ -493,7 +493,9 @@ It needs a fresh password. `redis-cli --rdb` can only write to a file, so the he
 - is refused with the reason where the vendor publishes nothing for that distribution or CPU, or the server has too little RAM
 - has a `<engine>-database` form like `postgres-database`: a database and a login for one app, with the connection string shown once. Undo leaves both in place, since they may hold data by then
 
-Vendor signing keys sit in `recipes/keys/` like `docker.asc`.
+Vendor signing keys sit in `recipes/keys/` like `docker.asc`. A key with an expiry date (Neo4j's) makes the recipe refuse once it has passed, with the reason, rather than letting apt fail mid-job. The 7.5 recipes don't have `<engine>-database` forms yet.
+
+**Search engines need a kernel setting.** Elasticsearch and OpenSearch in a container need `vm.max_map_count` of 262144 or more. The recipe writes a panel-owned `/etc/sysctl.d/60-panel-db-<name>.conf` only when the current value is lower, records it, and takes it away on undo or delete.
 
 **The container route.** One new recipe, `database-container`, covers any Tier A or B engine and **any version**. Examples: PostgreSQL 13 and 17 side by side, or SQL Server, Cassandra and Neo4j on a distribution without packages. It needs Docker (Phase 3). It writes `/srv/panel-databases/<name>/compose.yaml`, which uses:
 - the official image pinned by digest

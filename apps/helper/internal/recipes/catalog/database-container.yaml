@@ -6,9 +6,9 @@ instance: true
 inputs:
   - name: image
     label: Engine and version
-    help: Official images from Docker Hub (SQL Server from Microsoft's registry, amd64 servers only).
+    help: Official images from Docker Hub (SQL Server from Microsoft's registry, amd64 servers only). Elasticsearch and OpenSearch need 4 GB of RAM or more.
     type: choice
-    options: ["postgres:18", "postgres:17", "postgres:16", "postgres:15", "postgres:14", "mysql:8.4", "mariadb:11.8", "mariadb:11.4", "mariadb:10.11", "redis:8", "redis:7.4", "valkey:8", "mongo:8.0", "mongo:7.0", "mssql:2022", "clickhouse:25.8", "couchdb:3", "influxdb:2", "neo4j:5"]
+    options: ["postgres:18", "postgres:17", "postgres:16", "postgres:15", "postgres:14", "mysql:8.4", "mariadb:11.8", "mariadb:11.4", "mariadb:10.11", "redis:8", "redis:7.4", "valkey:8", "mongo:8.0", "mongo:7.0", "mssql:2022", "clickhouse:25.8", "couchdb:3", "influxdb:2", "neo4j:5", "elasticsearch:9", "opensearch:3", "cassandra:5.0"]
     default: "postgres:17"
   - name: name
     label: Name
@@ -23,7 +23,7 @@ inputs:
     default: 0
   - name: password
     label: Admin password
-    help: For the database's admin account. Save it in a password manager; the panel keeps it only in the container's root-only .env file.
+    help: For the database's admin account. Save it in a password manager; the panel keeps it only in the container's root-only .env file. OpenSearch needs upper and lower case, a digit and a symbol; Cassandra's image takes no password.
     type: password
 steps:
   - kind: database.container
