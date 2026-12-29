@@ -710,9 +710,9 @@ func (t *terminal) info() protocol.TerminalInfo {
 // end hangs the terminal up: a closing line to the tab, the master closed
 // (the kernel sends SIGHUP to the shell's session, as a dropped SSH
 // connection does), then SIGKILL to what is left of the session after
-// KillGrace. Programs that started a session of their own (a tmux server,
-// a setsid job) keep running, as after an SSH logout. It reports whether
-// this call ended it.
+// KillGrace. Once the shell has ended, systemd stops the rest of its unit,
+// a tmux server or a setsid job included (launch.go says why). It reports
+// whether this call ended it.
 func (s *Service) end(t *terminal, reason string) bool {
 	t.mu.Lock()
 	if t.ending {

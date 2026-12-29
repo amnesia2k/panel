@@ -626,7 +626,7 @@ func TestSystemdRunArgs(t *testing.T) {
 	for _, want := range []string{
 		"--wait", "--unit=panel-term-abc", "--property=User=alice", "--property=PAMName=panel-terminal",
 		"--property=TTYPath=/dev/pts/7", "--property=StandardInput=tty", "--property=UtmpIdentifier=pts/7",
-		"--property=WorkingDirectory=/srv/app", "--property=KillMode=process", "--setenv=TERM=xterm-256color",
+		"--property=WorkingDirectory=/srv/app", "--property=KillMode=control-group", "--property=TimeoutStopSec=5s", "--setenv=TERM=xterm-256color",
 		"-- /opt/panel/current/bin/panel-helper shell-exec 1000 1000 /bin/zsh",
 	} {
 		if !strings.Contains(args, want) {

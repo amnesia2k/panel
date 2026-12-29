@@ -589,9 +589,9 @@ terminal belongs to the panel login that opened it: logging out, ending the
 session in Settings › Sessions or changing the password ends it (`SIGHUP` to
 the shell's session, `SIGKILL` 5 s later); so do 30 minutes without typing
 (a setting, 5 to 30), 15 minutes with no tab showing it, and the login's
-12-hour limit. Typing counts as panel activity. Processes that started a
-session of their own (a tmux server, `setsid`) keep running, as after an SSH
-logout. Keystrokes are never recorded; with recording on (off by default),
+12-hour limit. Typing counts as panel activity. When the shell ends,
+systemd stops everything it started, a tmux server or `setsid` job too
+(`KillMode=control-group`, which systemd requires with a PAM session). Keystrokes are never recorded; with recording on (off by default),
 output goes to `/var/lib/panel/recordings/*.cast` (asciinema v2, root only,
 kept 30 days).
 

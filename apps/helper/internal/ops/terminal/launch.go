@@ -27,6 +27,9 @@ const (
 	// ends terminals at that point itself, this only catches a helper
 	// that lost track of one.
 	maxRuntime = "12h"
+	// stopTimeout is how long what the shell left behind has after
+	// SIGTERM before systemd sends SIGKILL: the helper's KillGrace.
+	stopTimeout = "5s"
 	// mainPIDWait is how long to look for the shell's pid after the unit
 	// started, so a later forced end can find its session.
 	mainPIDWait = 3 * time.Second
@@ -131,11 +134,14 @@ func (s *systemPTY) GiveTo(uid uint32) error {
 // session (logind, so loginctl lists it and XDG_RUNTIME_DIR is set);
 // UtmpMode=user puts it in `who`. The pty slave is the service's terminal.
 //
-// KillMode=process on purpose: when the shell ends, systemd doesn't kill
-// everything else in the unit, so a tmux server or a setsid job (the
-// guide's advice for work that must outlive the tab) keeps running, as it
-// would after an SSH logout. The helper ends the shell's own session
-// itself (hang-up, then SIGKILL after 5 s).
+// KillMode=control-group, because systemd refuses a unit with PAMName= and
+// any other mode ("Service has PAM enabled. Kill mode must be set to
+// 'control-group' or 'mixed'"): the PAM session's closing process lives in
+// the unit and must outlive the shell. So when the shell ends, everything
+// it started gets SIGTERM and SIGHUP, a tmux server or a setsid job too,
+// and SIGKILL after stopTimeout. Work that must outlive the terminal runs
+// over SSH (the guide says so). mixed would leave those programs for
+// stopTimeout and then kill them anyway, with the unit stuck stopping.
 func systemdRunArgs(s Spec) []string {
 	args := []string{
 		"--quiet", "--collect", "--wait",
@@ -150,7 +156,8 @@ func systemdRunArgs(s Spec) []string {
 		"--property=UtmpIdentifier=" + strings.TrimPrefix(s.TTY, "/dev/"),
 		"--property=UtmpMode=user",
 		"--property=WorkingDirectory=" + s.Dir,
-		"--property=KillMode=process",
+		"--property=KillMode=control-group",
+		"--property=TimeoutStopSec=" + stopTimeout,
 		"--property=SendSIGHUP=yes",
 		"--property=RuntimeMaxSec=" + maxRuntime,
 	}

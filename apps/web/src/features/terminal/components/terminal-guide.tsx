@@ -34,12 +34,12 @@ export function TerminalPageGuide() {
 
       <GuideHeading>Jobs that must keep running</GuideHeading>
       <p>
-        A reload or a dropped connection keeps the shell for 15 minutes. After that, or when you log out, the shell gets a hang-up, as when an
-        SSH connection drops, and what runs in it stops. For anything long, use tmux:
+        A reload or a dropped connection keeps the shell for 15 minutes. After that, or when you log out, the terminal closes and everything
+        started in it stops, tmux included. For a job that must keep running, connect over SSH and use tmux there:
       </p>
-      <Command text="tmux new -s work" label="Start a session named work" />
-      <Note>Detach with Ctrl+B, then D. It keeps running.</Note>
-      <Command text="tmux attach -t work" label="Back to it later, from any terminal" />
+      <Command text="tmux new -s work" label="Start a session named work (over SSH)" />
+      <Note>Detach with Ctrl+B, then D. It keeps running after you disconnect.</Note>
+      <Command text="tmux attach -t work" label="Back to it later, over SSH" />
 
       <GuideHeading>Prompt icons look like boxes?</GuideHeading>
       <p>
