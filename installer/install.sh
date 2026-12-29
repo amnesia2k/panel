@@ -38,6 +38,9 @@ readonly OPT_DIR=/opt/panel
 readonly ETC_DIR=/etc/panel
 readonly STATE_DIR=/var/lib/panel
 readonly API_DATA_DIR=/var/lib/panel/api
+# Database drivers fetched on first use (signed packs, PLAN.md 5.9.3); the
+# API writes here, so the panel user owns it.
+readonly DRIVER_PACKS_DIR=/var/lib/panel/driver-packs
 readonly MANIFEST="$STATE_DIR/install-manifest"
 readonly UNIT_DIR=/etc/systemd/system
 readonly PAM_FILE=/etc/pam.d/panel
@@ -334,6 +337,7 @@ print_plan() {
     $ETC_DIR/config.toml          port $PORT, base path $BASE_PATH
     $ETC_DIR/tls/                 self-signed certificate (P-256)
     $STATE_DIR/                   claim token, audit log, API database
+    $DRIVER_PACKS_DIR/   database drivers, only when an admin installs one
     $PAM_FILE                     login rules (reuses common-auth/common-account)
     $PAM_TERMINAL_FILE            browser terminal sessions (limits, env, logind; off until turned on)
     $UNIT_DIR/panel-helper.service, panel-api.service
@@ -592,6 +596,7 @@ CONFIG
 
 write_state() {
   make_dir "$STATE_DIR/api" 0700 "$PANEL_USER:$PANEL_USER"
+  make_dir "$DRIVER_PACKS_DIR" 0700 "$PANEL_USER:$PANEL_USER"
   local tmp="$WORK_DIR/claim-token"
   head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >"$tmp"
   put_file "$tmp" "$STATE_DIR/claim-token" 0600 root:root
@@ -869,6 +874,8 @@ do_upgrade() {
   SWITCHED=1
   switch_release "$VERSION"
   sync_system_files
+  # Installs from before driver packs have no folder for them yet.
+  make_dir "$DRIVER_PACKS_DIR" 0700 "$PANEL_USER:$PANEL_USER"
   restart_panel
   trap - ERR
   if ! panel_ready; then
@@ -890,6 +897,7 @@ do_repair() {
   make_dir "$ETC_DIR" 0750 root:"$PANEL_USER"
   make_dir "$ETC_DIR/tls" 0750 root:"$PANEL_USER"
   make_dir "$STATE_DIR/api" 0700 "$PANEL_USER:$PANEL_USER"
+  make_dir "$DRIVER_PACKS_DIR" 0700 "$PANEL_USER:$PANEL_USER"
   chown root:"$PANEL_USER" "$ETC_DIR/config.toml"
   chmod 0640 "$ETC_DIR/config.toml"
   if [ -f "$ETC_DIR/tls/cert.pem" ] && [ -f "$ETC_DIR/tls/key.pem" ]; then

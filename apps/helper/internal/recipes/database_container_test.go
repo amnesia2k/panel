@@ -65,7 +65,7 @@ func TestEveryContainerImageIsPinnedAndOffered(t *testing.T) {
 		if !slices.Contains(offered, key) {
 			t.Errorf("%s isn't offered in the recipe", key)
 		}
-		if img.Port == 0 || img.Data == "" || img.SecretEnv == "" || img.MinMemoryMiB == 0 || img.Engine == "" {
+		if img.Port == 0 || img.Data == "" || (img.SecretEnv == "" && !img.NoPassword) || img.MinMemoryMiB == 0 || img.Engine == "" {
 			t.Errorf("%s is incomplete: %+v", key, img)
 		}
 	}
@@ -305,5 +305,109 @@ func TestPostgresVersionChoice(t *testing.T) {
 	}
 	if !hasPostgres(map[string]bool{"postgresql-17": true}) || hasPostgres(map[string]bool{"postgresql-client": true}) {
 		t.Fatal("hasPostgres")
+	}
+}
+
+// searchContainerMachine is a container server with the kernel's default
+// vm.max_map_count and 8 GB of RAM.
+func searchContainerMachine() *containerMachine {
+	m := newContainerMachine()
+	m.mem = 8 << 30
+	m.files[maxMapCountPath] = "65530\n"
+	return m
+}
+
+func TestSearchContainersRaiseMaxMapCountAndSizeTheirHeap(t *testing.T) {
+	for _, image := range []string{"elasticsearch:9", "opensearch:3"} {
+		m := searchContainerMachine()
+		p, err := plan(t, "database-container", containerInputs(image), m)
+		if err != nil {
+			t.Fatalf("%s: %v", image, err)
+		}
+		if got := kinds(p); !slices.Equal(got, []StepKind{StepFileWrite, StepSysctlSet, StepDatabaseContainer}) {
+			t.Fatalf("%s: %v", image, got)
+		}
+		file := p.Changes[0]
+		if file.Path != "/etc/sysctl.d/60-panel-db-shop-db.conf" || !strings.Contains(file.Content, "vm.max_map_count = 262144\n") ||
+			!strings.HasPrefix(file.Content, "# Managed by Panel") {
+			t.Errorf("%s sysctl file: %+v", image, file)
+		}
+		if set := p.Changes[1]; set.Settings["vm.max_map_count"] != "262144" || set.FromSettings["vm.max_map_count"] != "65530" {
+			t.Errorf("%s sysctl: %+v", image, set)
+		}
+		cc := *p.Changes[2].Container
+		compose := renderCompose(cc, containerImages[image])
+		// 8 GB: the container gets 4096 MB, the heap half of that.
+		if !strings.Contains(compose, `"-Xms2048m -Xmx2048m"`) || !strings.Contains(compose, `discovery.type: "single-node"`) {
+			t.Errorf("%s compose.yaml:\n%s", image, compose)
+		}
+		// A higher value (Elastic's package sets 1048576) is kept.
+		m.files[maxMapCountPath] = "1048576\n"
+		p, _ = plan(t, "database-container", containerInputs(image), m)
+		if got := kinds(p); !slices.Equal(got, []StepKind{StepDatabaseContainer}) {
+			t.Errorf("%s with a higher max_map_count: %v", image, got)
+		}
+		m.mem = 2 << 30
+		var blocked *BlockedError
+		if _, err := plan(t, "database-container", containerInputs(image), m); !errors.As(err, &blocked) || !strings.Contains(blocked.Reason, "4 GB") {
+			t.Errorf("%s with 2 GB: %v", image, err)
+		}
+	}
+	in := containerInputs("opensearch:3")
+	in["password"] = "correcthorse1"
+	var bad InputErrors
+	if _, err := plan(t, "database-container", in, searchContainerMachine()); !errors.As(err, &bad) || bad[0].Field != "password" {
+		t.Errorf("OpenSearch's password rule: %v", err)
+	}
+	compose := renderCompose(ContainerChange{Name: "s", Image: "elasticsearch:9", Port: 9200, MemoryMiB: 4096}, containerImages["elasticsearch:9"])
+	if !strings.Contains(compose, `xpack.security.enabled: "true"`) {
+		t.Errorf("Elasticsearch without logins:\n%s", compose)
+	}
+	env := containerEnv(containerImages["elasticsearch:9"], containerPassword)
+	if !strings.Contains(env, "ELASTIC_PASSWORD="+containerPassword+"\n") {
+		t.Errorf(".env: %s", env)
+	}
+}
+
+func TestCassandraContainerHasNoPasswordAndSaysSo(t *testing.T) {
+	m := newContainerMachine()
+	p, err := plan(t, "database-container", containerInputs("cassandra:5.0"), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := p.Changes[0]
+	if c.Secret != "" || !strings.Contains(c.Summary, "no login") || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "without a login") {
+		t.Fatalf("plan: %+v %v", c, p.Warnings)
+	}
+	compose := renderCompose(*c.Container, containerImages["cassandra:5.0"])
+	if !strings.Contains(compose, `MAX_HEAP_SIZE: "1024M"`) || !strings.Contains(compose, `HEAP_NEWSIZE: "256M"`) {
+		t.Errorf("compose.yaml:\n%s", compose)
+	}
+	rec := &recorder{}
+	a := &Applier{Exec: rec, Probe: m}
+	if _, err := a.Apply(context.Background(), c, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if env := rec.files["/srv/panel-databases/shop-db/.env"]; strings.Contains(env, "=") {
+		t.Errorf(".env holds a value: %q", env)
+	}
+	// A password where the image takes none is a broken journal entry.
+	c.Secret = containerPassword
+	if _, err := a.Apply(context.Background(), c, io.Discard); err == nil {
+		t.Error("applied a password Cassandra can't use")
+	}
+}
+
+func TestRemovingASearchContainerDeletesItsSysctlFile(t *testing.T) {
+	m := newContainerMachine()
+	cc := ContainerChange{Name: "shop-db", Image: "elasticsearch:9", Port: 9200, MemoryMiB: 2048}
+	m.files[cc.dir()+"/"+containerComposeFile] = renderCompose(cc, containerImages["elasticsearch:9"])
+	m.files[containerSysctlFile("shop-db")] = FileContent(containerRecipeID, Step{}, "vm.max_map_count = 262144")
+	p, err := plan(t, "database-container-remove", map[string]any{"name": "shop-db"}, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(p); !slices.Equal(got, []StepKind{StepDatabaseContainerRemove, StepFileRemove}) || p.Changes[1].Path != containerSysctlFile("shop-db") {
+		t.Fatalf("remove: %v %+v", got, p.Changes)
 	}
 }

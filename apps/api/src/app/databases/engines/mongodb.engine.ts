@@ -12,6 +12,11 @@ import {
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { DatabaseError } from '../domain/database-error';
+import {
+  flavourLabel,
+  mongoFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
 import { classifyMongoOperation } from '../domain/destructive';
 import {
   commonFields,
@@ -32,6 +37,7 @@ import {
 import type { CallContext, ConnectionTarget } from './database-engine';
 import type { EndQueryMode, EngineActivity, EngineOverview } from './health';
 import { mongoActivity, mongoKillOp, mongoOverview } from './mongodb.health';
+import { FlavourCache } from './flavour-cache';
 import type {
   CollectionKind,
   DocCollection,
@@ -85,6 +91,7 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   };
 
   private mongo?: MongoModule;
+  private readonly flavours = new FlavourCache<MongoPool>();
 
   /** Loaded on first use: an idle panel pays no memory for the driver. */
   private async driver(): Promise<MongoModule> {
@@ -132,9 +139,14 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   }
 
   async version(pool: MongoPool): Promise<string> {
-    // buildInfo answers any client, logged in or not, with or without rights.
-    const info = await pool.client.db('admin').command({ buildInfo: 1 });
-    return `MongoDB ${String(info.version ?? '')}`.trim();
+    return flavourLabel(await this.flavour(pool));
+  }
+
+  /** buildInfo answers any client, logged in or not; FerretDB adds its own version to it. */
+  flavour(pool: MongoPool): Promise<EngineFlavour> {
+    return this.flavours.get(pool, async () =>
+      mongoFlavour(await pool.client.db('admin').command({ buildInfo: 1 })),
+    );
   }
 
   private async ejson(): Promise<MongoModule['BSON']['EJSON']> {
@@ -176,11 +188,18 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
     database: string,
   ): Promise<DocTree> {
     let databases: string[] = [];
+    // FerretDB refuses authorizedDatabases as an unknown field, which left
+    // its database list empty; it lists what the login may see without it.
+    const ferret = (await this.flavour(pool)).id === 'ferretdb';
     try {
       const listed = await pool.client
         .db('admin')
         .admin()
-        .listDatabases({ nameOnly: true, authorizedDatabases: true });
+        .listDatabases(
+          ferret
+            ? { nameOnly: true }
+            : { nameOnly: true, authorizedDatabases: true },
+        );
       databases = listed.databases.map((d) => d.name);
     } catch {
       // A login limited to one database can't list the others.
@@ -569,6 +588,20 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
   }
 
   async activity(pool: MongoPool): Promise<EngineActivity> {
+    const { unsupported } = await this.flavour(pool);
+    // FerretDB answers currentOp with nothing rather than an error: say
+    // why the list is empty instead of showing an idle server.
+    if (unsupported.activity)
+      return {
+        running: [],
+        slow: {
+          available: false,
+          source: '',
+          howToEnable: unsupported.slowQueries ?? unsupported.activity,
+          queries: [],
+        },
+        notes: [unsupported.activity],
+      };
     const EJSON = await this.ejson();
     return mongoActivity(pool.client, pool.database, (doc) =>
       EJSON.stringify(doc, { relaxed: true }),
@@ -586,6 +619,8 @@ export class MongodbEngine implements DocumentEngine<MongoPool> {
         'query_failed',
         "MongoDB stops an operation, not a client's connection: cancel it instead.",
       );
+    const refused = (await this.flavour(pool)).unsupported.endQuery;
+    if (refused) throw new DatabaseError('query_failed', refused);
     return mongoKillOp(pool.client, id);
   }
 }

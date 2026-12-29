@@ -1,11 +1,24 @@
 import { z } from "zod";
 
-/** Engines the API can open (7.1 SQL, 7.2 key-value and document). */
-export const ENGINES = ["postgresql", "mysql", "mariadb", "sqlite", "redis", "valkey", "mongodb", "memcached"] as const;
+/** Engines the API can open (7.1 SQL, 7.2 key-value and document, 7.5 the driver-pack engines). */
+export const ENGINES = [
+  "postgresql",
+  "mysql",
+  "mariadb",
+  "sqlite",
+  "redis",
+  "valkey",
+  "mongodb",
+  "memcached",
+  "mssql",
+  "oracle",
+  "cassandra",
+  "neo4j",
+] as const;
 export type Engine = (typeof ENGINES)[number];
 
 /** How an engine stores data: the connection page picks its screens by this, never by engine name. */
-export const DATA_MODELS = ["relational", "key-value", "document"] as const;
+export const DATA_MODELS = ["relational", "key-value", "document", "graph"] as const;
 export type DataModel = (typeof DATA_MODELS)[number];
 
 export const TLS_MODES = ["disable", "require", "verify"] as const;
@@ -17,6 +30,8 @@ const capabilitiesSchema = z.object({
   cancel: z.boolean(),
   explain: z.boolean(),
   listDatabases: z.boolean(),
+  /** Wide-column stores (Cassandra): Browse filters must name the whole partition key. */
+  partitionKeyFilters: z.boolean().optional(),
 });
 
 export const connectionSchema = z.object({
@@ -40,6 +55,11 @@ export const connectionSchema = z.object({
   authSource: z.string(),
   statementTimeoutMs: z.number(),
   local: z.boolean(),
+  /** Through a jump host (SSH tunnel); null for a direct connection. The key itself never comes back. */
+  ssh: z
+    .object({ host: z.string(), port: z.number(), user: z.string(), hasKey: z.boolean(), hasPassphrase: z.boolean(), hostKey: z.string() })
+    .nullable()
+    .default(null),
   capabilities: capabilitiesSchema,
   createdBy: z.string(),
   createdAt: z.number(),
@@ -79,6 +99,8 @@ export const testResultSchema = z.object({
   durationMs: z.number(),
   message: z.string(),
   code: z.number().nullable(),
+  /** The jump host's key fingerprint seen by this test ('' without a tunnel). */
+  sshHostKey: z.string().default(""),
 });
 export type TestResult = z.infer<typeof testResultSchema>;
 
@@ -109,6 +131,8 @@ export const tableInfoSchema = z.object({
     z.object({ name: z.string(), columns: z.array(z.string()), refSchema: z.string(), refTable: z.string(), refColumns: z.array(z.string()) }),
   ),
   ddl: z.string(),
+  /** Wide-column tables: which columns a filter must give, and in what order the rest narrow. */
+  wideColumn: z.object({ partitionKey: z.array(z.string()), clustering: z.array(z.string()) }).optional(),
 });
 export type TableInfo = z.infer<typeof tableInfoSchema>;
 
@@ -174,7 +198,27 @@ export interface ConnectionInput {
   sqlitePath?: string;
   authSource?: string;
   statementTimeoutMs?: number;
+  sshHost?: string;
+  sshPort?: number;
+  sshUser?: string;
+  sshPrivateKey?: string;
+  sshPassphrase?: string;
+  /** The fingerprint the admin checked, from Test. */
+  sshHostKey?: string;
+  clearSsh?: boolean;
 }
+
+/** Which engine answered a connection: CockroachDB through the PostgreSQL adapter, TiDB through MySQL's… */
+export const flavourSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  name: z.string(),
+  speaks: z.string(),
+  compatible: z.boolean(),
+  unsupported: z.array(z.object({ feature: z.string(), reason: z.string() })),
+  notes: z.array(z.string()),
+});
+export type Flavour = z.infer<typeof flavourSchema>;
 
 // Key-value stores (Redis, Valkey, Memcached). Keys are bytes: `ref` is the
 // key in base64 (what the page sends back), `name` only its display form.
@@ -321,3 +365,72 @@ export type DocChangeRequest = { database?: string; collection: string } & (
   | { kind: "document.insert"; documentJson: string }
   | { kind: "document.delete"; documentIds: string[] }
 );
+
+// Driver packs (Phase 7.5): drivers fetched from the release on first use.
+
+export const DRIVER_PACK_NAMES = ["sqlserver", "oracle", "cassandra", "neo4j"] as const;
+export type DriverPackName = (typeof DRIVER_PACK_NAMES)[number];
+
+const driverPackSchema = z.object({
+  name: z.enum(DRIVER_PACK_NAMES),
+  label: z.string(),
+  driver: z.string(),
+  installed: z.boolean(),
+  /** The download's size, once the release's list has been read. */
+  bytes: z.number().nullable(),
+  driverVersion: z.string().nullable(),
+});
+export type DriverPack = z.infer<typeof driverPackSchema>;
+
+export const driverPacksSchema = z.object({ version: z.string(), available: z.boolean(), packs: z.array(driverPackSchema) });
+export type DriverPacks = z.infer<typeof driverPacksSchema>;
+
+// Graph databases (Neo4j). Properties are cells, like a row's values.
+
+const graphCountSchema = z.object({ name: z.string(), count: z.number().nullable() });
+export const graphSchemaSchema = z.object({
+  databases: z.array(z.string()),
+  current: z.string(),
+  labels: z.array(graphCountSchema),
+  relationshipTypes: z.array(graphCountSchema),
+  propertyKeys: z.array(z.string()),
+});
+export type GraphSchema = z.infer<typeof graphSchemaSchema>;
+
+const graphNodeSchema = z.object({ id: z.string(), labels: z.array(z.string()), properties: z.record(z.string(), cellSchema) });
+export type GraphNode = z.infer<typeof graphNodeSchema>;
+
+const graphRelationshipSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  start: z.string(),
+  end: z.string(),
+  properties: z.record(z.string(), cellSchema),
+});
+export type GraphRelationship = z.infer<typeof graphRelationshipSchema>;
+
+export const graphItemsSchema = z.object({
+  nodes: z.array(graphNodeSchema),
+  relationships: z.array(graphRelationshipSchema),
+  /** The nodes at either end of the relationships listed. */
+  ends: z.array(graphNodeSchema),
+  hasMore: z.boolean(),
+});
+export type GraphItems = z.infer<typeof graphItemsSchema>;
+
+export const neighbourhoodSchema = z.object({
+  center: graphNodeSchema.nullable(),
+  nodes: z.array(graphNodeSchema),
+  relationships: z.array(graphRelationshipSchema),
+  truncated: z.boolean(),
+});
+export type Neighbourhood = z.infer<typeof neighbourhoodSchema>;
+
+export const cypherRunSchema = z.object({
+  ...queryResultShape,
+  nodes: z.array(graphNodeSchema),
+  relationships: z.array(graphRelationshipSchema),
+  durationMs: z.number(),
+  wrote: z.boolean(),
+});
+export type CypherRun = z.infer<typeof cypherRunSchema>;

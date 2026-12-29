@@ -1,6 +1,9 @@
 package recipes
 
-import "strconv"
+import (
+	"fmt"
+	"strconv"
+)
 
 // containerImage is one engine and version the database-container recipe
 // can start.
@@ -31,6 +34,17 @@ type containerImage struct {
 	// Complex: the engine refuses passwords without three kinds of
 	// character (SQL Server's policy).
 	Complex bool
+	// Strong: all four kinds, OpenSearch's rule (checkSearchPassword).
+	Strong bool
+	// NoPassword: the image has no setting for a password (Cassandra's),
+	// so none is written and the plan says so.
+	NoPassword bool
+	// MemoryEnv is environment sized from the container's memory cap: a
+	// Java engine's heap.
+	MemoryEnv func(memoryMiB int) [][2]string
+	// MaxMapCount is the vm.max_map_count the engine needs on the host
+	// (the kernel's setting is shared with containers), 0 for none.
+	MaxMapCount int
 }
 
 func (i containerImage) arches() []string {
@@ -41,11 +55,24 @@ func (i containerImage) arches() []string {
 }
 
 // Memory floors: what each engine needs to start and serve a small app.
+// The search engines share their packages' floor (searchMinMemoryMiB, a
+// "4 GB" server).
 const (
 	smallEngineMiB = 512
 	javaEngineMiB  = 1024
 	mssqlMiB       = 2048 // SQL Server refuses to start below 2 GB
+	cassandraMiB   = 2048
 )
+
+// searchMaxMapCount is the vm.max_map_count Elasticsearch and OpenSearch
+// document: they map their index files into memory, and the kernel's
+// default (65530) runs out on a real index.
+const searchMaxMapCount = 262144
+
+// containerHeapShare: a Java engine's heap is 1/containerHeapShare of the
+// container's memory cap; the rest is for the engine's own buffers and
+// the file cache its indexes read through.
+const containerHeapShare = 2
 
 // containerImages are the choices, by option. The digests are the images'
 // multi-arch indexes on the day they were pinned. To refresh one, run
@@ -101,6 +128,36 @@ var containerImages = map[string]containerImage{
 			{"DOCKER_INFLUXDB_INIT_ORG", "panel"}, {"DOCKER_INFLUXDB_INIT_BUCKET", "default"}},
 		Account: "admin", SecretEnv: "DOCKER_INFLUXDB_INIT_PASSWORD",
 	},
+	// Search engines and Cassandra (TODO.md 7.4): single node, the heap
+	// sized from the memory cap, and for the search engines the host's
+	// vm.max_map_count raised by a panel sysctl file.
+	"elasticsearch:9": {
+		Title: "Elasticsearch 9", Engine: "elasticsearch", Port: 9200, Data: "/usr/share/elasticsearch/data", MinMemoryMiB: searchMinMemoryMiB,
+		Ref: "elasticsearch:9.6.0@sha256:48b1ab981c4d6b5589eece05dcb26269fd4957105adcfadfca07a2c54b3f5b68",
+		// Logins on, plain HTTP: it is on 127.0.0.1 only, and apps then
+		// need no CA certificate (the same as Elastic's own start-local).
+		Env: [][2]string{{"discovery.type", "single-node"}, {"xpack.security.enabled", "true"},
+			{"xpack.security.http.ssl.enabled", "false"}, {"xpack.license.self_generated.type", "basic"}},
+		Account: "elastic", SecretEnv: "ELASTIC_PASSWORD",
+		MemoryEnv: javaHeapEnv("ES_JAVA_OPTS"), MaxMapCount: searchMaxMapCount,
+	},
+	"opensearch:3": {
+		Title: "OpenSearch 3", Engine: "opensearch", Port: 9200, Data: "/usr/share/opensearch/data", MinMemoryMiB: searchMinMemoryMiB,
+		Ref: "opensearchproject/opensearch:3.10.1@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108",
+		// The image's security plugin turns on logins and HTTPS (with its
+		// demo certificate) from this password.
+		Env:     [][2]string{{"discovery.type", "single-node"}},
+		Account: "admin", SecretEnv: "OPENSEARCH_INITIAL_ADMIN_PASSWORD", Strong: true,
+		MemoryEnv: javaHeapEnv("OPENSEARCH_JAVA_OPTS"), MaxMapCount: searchMaxMapCount,
+	},
+	"cassandra:5.0": {
+		Title: "Cassandra 5.0", Engine: "cassandra", Port: 9042, Data: "/var/lib/cassandra", MinMemoryMiB: cassandraMiB,
+		Ref:        "cassandra:5.0@sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f",
+		Env:        [][2]string{{"CASSANDRA_CLUSTER_NAME", "panel"}},
+		SecretEnv:  containerSecretEnv,
+		NoPassword: true,
+		MemoryEnv:  cassandraHeapEnv,
+	},
 	"neo4j:5": {
 		Title: "Neo4j 5 Community", Engine: "neo4j", Port: 7687, Data: "/data", MinMemoryMiB: javaEngineMiB,
 		Ref:     "neo4j:5-community@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5",
@@ -155,4 +212,26 @@ func redisImage(title, engine, ref, server string) containerImage {
 				"--maxmemory", maxMemory, "--maxmemory-policy", "noeviction"}
 		},
 	}
+}
+
+// containerHeapMiB is a Java engine's heap in a container capped at
+// memoryMiB.
+func containerHeapMiB(memoryMiB int) int {
+	return max(memoryMiB/containerHeapShare/containerMemoryRounds*containerMemoryRounds, containerMemoryRounds)
+}
+
+// javaHeapEnv sets the heap through the image's JVM options variable,
+// both ends alike so it never resizes.
+func javaHeapEnv(name string) func(int) [][2]string {
+	return func(memoryMiB int) [][2]string {
+		heap := containerHeapMiB(memoryMiB)
+		return [][2]string{{name, fmt.Sprintf("-Xms%dm -Xmx%dm", heap, heap)}}
+	}
+}
+
+// cassandraHeapEnv: Cassandra's start script wants both or neither; the
+// young generation is a quarter of the heap.
+func cassandraHeapEnv(memoryMiB int) [][2]string {
+	heap := containerHeapMiB(memoryMiB)
+	return [][2]string{{"MAX_HEAP_SIZE", strconv.Itoa(heap) + "M"}, {"HEAP_NEWSIZE", strconv.Itoa(heap/4) + "M"}}
 }

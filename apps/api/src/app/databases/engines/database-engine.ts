@@ -1,5 +1,7 @@
 import type { SupportedEngine, TlsMode } from '../databases.constants';
 import type { Cell } from '../domain/cells';
+import type { RowFilter } from '../domain/rows-query';
+import type { EngineFlavour } from '../domain/flavour';
 import type {
   EndQueryMode,
   EngineActivity,
@@ -13,7 +15,7 @@ import type {
  * Each model has its own interface (relational here, key-value and
  * document in their own files) on a shared EngineBase.
  */
-export type DataModel = 'relational' | 'key-value' | 'document';
+export type DataModel = 'relational' | 'key-value' | 'document' | 'graph';
 
 export interface EngineCapabilities {
   /** Has schemas inside a database (PostgreSQL); MySQL's "schema" is its database. */
@@ -25,6 +27,12 @@ export interface EngineCapabilities {
   explain: boolean;
   /** Can list other databases on the same server. */
   listDatabases: boolean;
+  /**
+   * Wide-column (Cassandra, ScyllaDB): rows are found by their partition
+   * key, so Browse filters only on the key (TableInfo.wideColumn) and
+   * nothing runs a full scan (ALLOW FILTERING).
+   */
+  partitionKeyFilters?: boolean;
 }
 
 /** Where and how to connect, after the network guard and with the secret decrypted. */
@@ -113,6 +121,11 @@ export interface TableInfo {
   foreignKeys: ForeignKeyInfo[];
   /** CREATE statement, as the engine gives it or rebuilt from its catalogs. */
   ddl: string;
+  /**
+   * Wide-column tables: the partition key (every column needed to find a
+   * partition) and the clustering columns (the order inside one), in order.
+   */
+  wideColumn?: { partitionKey: string[]; clustering: string[] };
 }
 
 export interface QueryRequest {
@@ -160,6 +173,16 @@ export interface ExplainNode {
   children: ExplainNode[];
 }
 
+/** Browse's page request, for engines with their own rowsPage. */
+export interface EngineRowsRequest {
+  sort?: string;
+  dir: 'asc' | 'desc';
+  filters: RowFilter[];
+  cursor?: string;
+  limit: number;
+  timeoutMs: number;
+}
+
 /** How an engine writes identifiers and parameters, for statements the API builds. */
 export interface SqlDialect {
   quoteIdent(name: string): string;
@@ -169,6 +192,12 @@ export interface SqlDialect {
   textMatch(column: string, placeholder: string): string;
   /** The table, qualified as the engine needs it. */
   qualify(ref: TableRef): string;
+  /**
+   * The paging clause after ORDER BY; LIMIT/OFFSET when absent. SQL
+   * Server and Oracle write OFFSET … FETCH, and SQL Server needs an
+   * ORDER BY for it (`ordered` says whether there is one).
+   */
+  page?(limit: number, offset: number, ordered: boolean): string;
 }
 
 /**
@@ -206,6 +235,13 @@ export interface EngineBase<Pool = unknown> extends HealthMethods<Pool> {
   open(target: ConnectionTarget): Promise<Pool>;
   close(pool: Pool): Promise<void>;
   version(pool: Pool, ctx: CallContext): Promise<string>;
+  /**
+   * Which engine answered, read from its version string after connecting
+   * (Tier C, domain/flavour.ts): CockroachDB through the PostgreSQL
+   * adapter, TiDB through MySQL's. Adapters without compatible engines
+   * (SQLite, Memcached) leave it out.
+   */
+  flavour?(pool: Pool, ctx: CallContext): Promise<EngineFlavour>;
 }
 
 /** A relational adapter: databases, schemas, tables and SQL. */
@@ -227,6 +263,17 @@ export interface DatabaseEngine<Pool = unknown> extends EngineBase<Pool> {
   ): Promise<ExplainNode[]>;
   /** Stops a running query; false when it had already finished. */
   cancel(pool: Pool, queryId: string): Promise<boolean>;
+
+  /**
+   * A page of rows the engine builds itself, instead of the shared
+   * buildRowsQuery (wide-column engines, whose rules and paging differ).
+   */
+  rowsPage?(
+    pool: Pool,
+    ctx: CallContext,
+    info: TableInfo,
+    request: EngineRowsRequest,
+  ): Promise<QueryResult & { nextCursor: string | null }>;
 }
 
 /** DI token for the list of adapters (every model). */

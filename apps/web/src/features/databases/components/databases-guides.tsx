@@ -8,6 +8,10 @@ export function DatabasesGuide() {
         Browse and query PostgreSQL, MySQL, MariaDB and SQLite, plus Redis, Valkey, Memcached and MongoDB, on this server or
         anywhere the server can reach. Every connection opens <strong>read-only</strong> unless you say otherwise.
       </p>
+      <p>
+        SQL Server, Oracle, Cassandra/ScyllaDB and Neo4j work too: their driver is downloaded the first time an admin opens one
+        (a few MB, checked against the release signature).
+      </p>
       <GuideHeading>Two ways in</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
@@ -34,7 +38,9 @@ export function ConnectionGuide() {
       <Steps>
         <Step title="Pick the engine and where it is">
           A database on this server is usually <code>127.0.0.1</code> (PostgreSQL port 5432, MySQL/MariaDB 3306, Redis/Valkey
-          6379, MongoDB 27017, Memcached 11211), or a socket such as <code>/run/mysqld/mysqld.sock</code>.
+          6379, MongoDB 27017, Memcached 11211, SQL Server 1433, Oracle 1521, Cassandra 9042, Neo4j 7687), or a socket such as{" "}
+          <code>/run/mysqld/mysqld.sock</code>. For Oracle, the database is the service name (<code>FREEPDB1</code>,{" "}
+          <code>ORCLPDB1</code>); for Cassandra, the keyspace.
         </Step>
         <Step title="Or paste a connection string">
           Your app&apos;s <code>DATABASE_URL</code> (or <code>REDIS_URL</code>, <code>MONGODB_URI</code>) works as is. The
@@ -43,6 +49,11 @@ export function ConnectionGuide() {
         </Step>
         <Step title="Test, then save">Test tries to log in and shows the server&apos;s version, or why it failed.</Step>
       </Steps>
+      <p>
+        Compatible engines connect with the protocol they speak: CockroachDB, YugabyteDB and TimescaleDB as PostgreSQL, TiDB as
+        MySQL, Dragonfly and KeyDB as Redis, FerretDB as MongoDB. The panel spots which one answered and hides what it
+        doesn&apos;t support, saying why.
+      </p>
       <GuideHeading>Read-only or read-write</GuideHeading>
       <p>
         Read-only is enforced by the database itself (a read-only transaction), so a stray <code>DELETE</code> fails instead of
@@ -57,6 +68,46 @@ export function ConnectionGuide() {
         Private addresses (10.x, 192.168.x, other machines on your network) are refused unless you tick <em>Allow private
         address</em>: it stops a connection being used to probe your network. Cloud metadata addresses are always refused.
       </Warning>
+    </HelpGuide>
+  );
+}
+
+/** The SSH tunnel part of the connection dialog: a key for the jump host, and checking its fingerprint. */
+export function TunnelGuide() {
+  return (
+    <HelpGuide title="Need help? Connecting through a jump host">
+      <p>
+        Use this when the database only accepts connections from another machine (a bastion or the app server). The panel logs
+        in to that machine over SSH with a key and reaches the database from there. Fill in the database host above as{" "}
+        <em>that machine</em> sees it, such as <code>127.0.0.1</code> or <code>db.internal</code>.
+      </p>
+      <Steps>
+        <Step title="Make a key just for the panel (on any computer)">
+          <Command text={'ssh-keygen -t ed25519 -f panel_tunnel -N "" -C panel-tunnel'} />
+          Paste the contents of <code>panel_tunnel</code> (the private key) here. It is stored encrypted and never shown again.
+        </Step>
+        <Step title="Let the key in on the jump host">
+          Add the one line in <code>panel_tunnel.pub</code> to the account&apos;s <code>~/.ssh/authorized_keys</code>:
+          <Command text="cat panel_tunnel.pub >> ~/.ssh/authorized_keys" />
+          To allow only this database, start the line with{" "}
+          <code>restrict,port-forwarding,permitopen=&quot;10.0.0.5:5432&quot; </code>
+          using the database&apos;s address, not its name: the panel looks the name up there (<code>getent hosts</code>) and
+          forwards to the address it checked.
+        </Step>
+        <Step title="Test, then check the fingerprint">
+          Test shows the jump host&apos;s key fingerprint. On the jump host, compare it with:
+          <Command text="ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" />
+          Tick <em>It matches</em> only if it is the same. The panel pins it and refuses to connect if it ever changes.
+        </Step>
+      </Steps>
+      <Warning>
+        A changed fingerprint means the jump host was reinstalled, or something is pretending to be it. Find out which before you
+        clear the tunnel and set it up again.
+      </Warning>
+      <Note>
+        The database address is checked on the jump host&apos;s side: cloud metadata addresses are always refused there, while its
+        private and loopback addresses are allowed (that is what a jump host is for).
+      </Note>
     </HelpGuide>
   );
 }
@@ -317,6 +368,113 @@ export function DocumentDatabaseGuide({ port }: { port: number }) {
         <code>mongodb://127.0.0.1:{where}/?directConnection=true</code>:
       </p>
       <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** The prompt to install an engine's driver pack. */
+export function DriverPackGuide() {
+  return (
+    <HelpGuide title="Need help? Database drivers">
+      <p>
+        SQL Server, Oracle, Cassandra/ScyllaDB and Neo4j need a driver the panel doesn&apos;t ship with, so the install stays small
+        for the servers that never use them. Installing one downloads a few MB from this panel&apos;s own GitHub release.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          It is checked against the release&apos;s signed checksum list with the key built into the panel, the same check as an
+          update. A download that doesn&apos;t match is refused and nothing is kept.
+        </li>
+        <li>
+          Drivers are plain JavaScript: nothing is compiled on your server and no install script runs. They are kept in{" "}
+          <code>/var/lib/panel/driver-packs</code>.
+        </li>
+        <li>After a panel update the driver is downloaded again for the new version the first time it is needed.</li>
+      </ul>
+      <Note>
+        The server needs to reach <code>github.com</code> (HTTPS). A panel set up with its own release mirror downloads from
+        there instead.
+      </Note>
+    </HelpGuide>
+  );
+}
+
+/** Browse for graph databases (Neo4j). */
+export function GraphGuide() {
+  return (
+    <HelpGuide title="Need help? Browsing a graph">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Labels</strong> group nodes (<code>Person</code>, <code>Order</code>); <strong>relationship types</strong>{" "}
+          name the links between them (<code>BOUGHT</code>). Pick one on the left to list its nodes or relationships, 100 at a
+          time. The counts come from Neo4j&apos;s own statistics, so they are instant.
+        </li>
+        <li>Click a node to see its neighbours drawn around it; click a neighbour to move there.</li>
+        <li>
+          Everything here runs in a <strong>read</strong> transaction, which Neo4j itself enforces: browsing can never change
+          the graph.
+        </li>
+      </ul>
+      <GuideHeading>Connecting</GuideHeading>
+      <p>
+        Use the Bolt port (7687), not the browser port (7474). The panel connects straight to the address you give, never
+        through cluster routing, so point it at the server that holds the database.
+      </p>
+      <Note>
+        TLS <strong>Verify</strong> needs a certificate that names the server&apos;s IP address. For a certificate issued for a
+        name only, use <strong>Require</strong> (encrypted, not checked) or connect through an SSH tunnel.
+      </Note>
+    </HelpGuide>
+  );
+}
+
+/** The Cypher editor. */
+export function CypherGuide() {
+  return (
+    <HelpGuide title="Need help? Cypher">
+      <p>
+        Write Cypher and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Rows show as a table; nodes and relationships in the result can
+        also be shown as a graph. Add a <code>LIMIT</code>: only the first rows are kept.
+      </p>
+      <Command text={"MATCH (p:Person)-[r:KNOWS]->(q) RETURN p, r, q LIMIT 25"} />
+      <GuideHeading>Changing data</GuideHeading>
+      <p>
+        On a <strong>read-write</strong> connection, admins can tick <em>Allow writes</em> to run <code>CREATE</code>,{" "}
+        <code>MERGE</code>, <code>SET</code> or <code>DELETE</code>, after typing their password. Without it, Neo4j refuses
+        any write.
+      </p>
+      <Warning>
+        <code>DETACH DELETE</code> or <code>DELETE</code> without a <code>WHERE</code>, and <code>DROP</code>, ask you to type
+        the database&apos;s name first. There is no undo: run the same <code>MATCH</code> with <code>RETURN count(*)</code>{" "}
+        first to see how much it would touch.
+      </Warning>
+    </HelpGuide>
+  );
+}
+
+/** Browse rules for wide-column tables (Cassandra, ScyllaDB). */
+export function WideColumnGuide() {
+  return (
+    <HelpGuide title="Need help? Cassandra tables">
+      <p>
+        Cassandra keeps each table&apos;s rows grouped by its <strong>partition key</strong> and can only find rows quickly
+        when it knows which partition to read. So Browse asks you to:
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          Give every partition-key column with <strong>=</strong> before filtering. With no filter it lists the first rows it
+          finds, page by page.
+        </li>
+        <li>
+          Then narrow by the clustering columns in order, left to right; only the last one you give may use{" "}
+          <code>&lt;</code> or <code>&gt;</code>.
+        </li>
+        <li>Sort only by the first clustering column, within one partition. Other columns can&apos;t be filtered here.</li>
+      </ul>
+      <Note>
+        The panel never adds <code>ALLOW FILTERING</code>: on a big table it reads every node in the cluster. For other
+        searches, write CQL in the Query tab.
+      </Note>
     </HelpGuide>
   );
 }

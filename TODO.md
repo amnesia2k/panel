@@ -554,7 +554,12 @@ This covers this server's databases and any reached by a connection string. It c
   - memory capped at half the server's RAM
 
   Shown in Docker and Databases (marked as installed by the panel). Undo keeps the volume; `database-container-remove` deletes it only when the name is typed again. Engines: PostgreSQL 14–18, MySQL 8.4, MariaDB 10.11–11.8, Redis 7.4/8, Valkey 8, MongoDB 7/8, SQL Server 2022 (amd64), ClickHouse, CouchDB, InfluxDB 2, Neo4j
-- [ ] `database-container` for Elasticsearch, OpenSearch and Cassandra: they need host settings (`vm.max_map_count`) or heavy tuning, so they come with their 7.5 recipes
+- [x] `database-container` for Elasticsearch 9, OpenSearch 3 and Cassandra 5.0:
+  - `vm.max_map_count` raised to 262144 through `/etc/sysctl.d/60-panel-db-<name>.conf`, only when lower; undo and the remove recipe take it away
+  - the Java heap is half the container's memory cap; single-node discovery
+  - Elasticsearch with security on and the `elastic` password; OpenSearch with its admin password (it requires upper and lower case, a digit and a symbol)
+  - Cassandra with heap limits and no login: the official image has no password setting, and the preview and guide say so
+  - Elasticsearch and OpenSearch refused under 4 GB of RAM
 - [x] PostgreSQL recipe: choose a major version (14–18) from PostgreSQL's apt repository (PGDG), key built in; the distribution's package stays the default
 
 ### 7.5 More engines (v0.12.0)
@@ -563,31 +568,44 @@ This covers this server's databases and any reached by a connection string. It c
   - Elasticsearch and OpenSearch (search model: indices, mapping, query DSL, document edits)
   - CouchDB (document model, Mango queries)
   - InfluxDB (time-series model: buckets, measurements, Flux/InfluxQL/SQL, a chart, writing a point)
-- [ ] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
-- [ ] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
+- [x] Recipes from vendor apt repositories (keys built in): `clickhouse`, `elasticsearch`, `opensearch` (both refused under 4 GB of RAM), `couchdb`, `influxdb`, `neo4j`
+  - each binds to 127.0.0.1 before its first start, turns logins on and sets the admin password typed or generated in the form (the panel doesn't keep it); undo leaves the data
+  - amd64 and arm64 on Debian 12/13 and Ubuntu 22.04/24.04, except Neo4j on Debian 12 (its packages need Java 21), refused with the container route offered
+  - Neo4j's signing key expires on 31 December 2026; from then the recipe is refused with the reason until a release ships the renewed key
+  - Not checked on a real server yet (CI runs them): Elasticsearch's password reset reading stdin, and Neo4j's first password change over HTTP. Elasticsearch prints its first generated password in the apt output; the recipe replaces it straight after
+  - Known limit: installing InfluxDB or Neo4j again over the data an undo kept fails at the password step (the old admin login is in the data) and is undone; the guide says so
+- [x] Driver packs, signed tarballs on the GitHub release, fetched and checked on first use:
   - `cassandra-driver`: Cassandra/ScyllaDB
   - `neo4j-driver`: Neo4j
   - `tedious`: SQL Server
   - `oracledb` thin mode, with the thick-mode binaries stripped: Oracle
-- [ ] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
-- [ ] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
+  - Built by `installer/release/build-driver-packs.mjs` (release job `driver-packs`), listed in the signed `SHA256SUMS`; an admin installs one from the connection page ("Install the SQL Server driver (3.4 MB)"). The API verifies the signature and checksum, refuses links, native modules and paths outside `node_modules`, and unpacks into `/var/lib/panel/driver-packs/<version>/<name>`. Tests: `driver-packs.service.spec.ts` (verify, refuse a wrong key, a checksum mismatch, an unlisted or native pack), and CI loads every driver from locally built packs
+  - The four engines have connection strings (JDBC-style `sqlserver://host;databaseName=…` too), the network guard, TLS, error mapping, read-only, time limits, an overview (so the database-down alert covers them) and destructive checks. Limits: SQL Server's read-only is a transaction that is always rolled back (a read-only login is the real boundary); Oracle TLS checks the certificate chain but not the host name (thin mode can't match it to an address); Neo4j "Verify" needs a certificate naming the address; no EXPLAIN for SQL Server, Oracle or Cassandra; no Cancel for Cassandra or Neo4j; no row edits from Browse for these engines yet (the Query tab changes data)
+- [x] Graph screens (labels, relationship types, Cypher, a neighbour graph) and wide-column rules (partition key required to filter) in the relational screens
+  - Not built: editing a node's properties or creating and deleting nodes from the graph screens (PLAN 5.9.2's graph editor); Cypher with *Allow writes* does it for now
+- [x] Tier C flavours picked from the version string, with their quirks covered by the contract suite:
   - PostgreSQL-compatible: CockroachDB, YugabyteDB, TimescaleDB
   - MySQL-compatible: TiDB
   - Redis-compatible: Dragonfly, KeyDB
   - MongoDB-compatible: FerretDB
-- [ ] SSH tunnel connections through a jump host with a key (`ssh2` without its native add-on)
+  - Detected once per pool after connecting (`domain/flavour.ts`, version-string fixtures in `flavour.spec.ts`); the page names the engine and lists what it hides, with why (`GET .../flavour`). CockroachDB: its own catalog for DDL, plans, running queries and `CANCEL QUERY`, and `autocommit_before_ddl` off inside each transaction so DDL can't escape read-only; TiDB: read-only runs reading statements only, under `tidb_snapshot`, where TiDB itself refuses writes and DDL (its `READ ONLY` is a no-op, and a stale-read transaction let DDL commit out of it; a fresh TiDB with no GC safe point yet gets a clear refusal, never a read without the snapshot), plus its plan table and statement summary; Timescale: hypertable row estimates; Dragonfly: database count from `CONFIG GET dbnum`; FerretDB: Activity says it has no `currentOp`, and ending an operation is refused; its database list and Overview skip `authorizedDatabases`, which it refuses
+  - All seven run against the real engine in the `database-flavours` CI job (`flavours.integration.spec.ts`); each case is one entry, ready to move onto the shared contract suite. CockroachDB and YugabyteDB start by `docker run` because a service container can't take a start command
+- [x] SSH tunnel connections through a jump host with a key (`ssh2` without its native add-on)
+  - The key and passphrase are encrypted like passwords and never returned, logged or put in an error. The jump host's fingerprint is shown by Test, confirmed by the admin and pinned; a changed key is refused with both fingerprints in the message. The jump host is checked by the network guard here, and the database address as the jump host resolves it (`getent hosts`); a name it can't resolve is forwarded as typed and only checked against metadata names (PLAN.md 5.9.5). Tunnels close with their pool
+  - The release build removes ssh2's add-on sources and `cpu-features`/`nan`/`buildcheck` before its native check; ssh2 falls back to Node's crypto
+  - Tests: `ssh-tunnel.spec.ts`, `database-tunnels.service.spec.ts` (ssh2's own server, keys made per run) and `ssh-tunnel.integration.spec.ts` through OpenSSH to PostgreSQL in the `database-ssh-tunnel` CI job
 
 ### Tests
 - [ ] CI service containers for every adapter, seeded with the same fixtures, running the contract suite
-  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture); the 7.5 engines don't exist yet
+  - In progress: PostgreSQL 17, MariaDB 11, SQLite, Redis 7, Valkey 8, MongoDB 8 and Memcached 1.6 run the shared contract suite in the `database-engines` CI job (same 250-item fixture). SQL Server 2022, Oracle Free 23 (gvenzl's slim image), Cassandra 5 and Neo4j 5 run in the same job with drivers loaded from packs built there (`pack-engines.integration.spec.ts`) and the shared contract suite too (no runaway-read check for Cassandra, no cancel check for Cassandra or Neo4j: their drivers can't stop a request). ScyllaDB isn't there: its image needs command-line flags a service container can't pass. The seven Tier C flavours run against their real engines in `database-flavours` (`flavours.integration.spec.ts`, not yet moved onto the contract suite). The HTTP engines don't yet
 - [x] No saved password in any response, log line, error, audit entry or query history
   - Tests cover responses, connection-test results and database errors (`databases.service.spec.ts`, `database-error.spec.ts`), literal values are replaced by `?` before the audit log and query history (`redact.spec.ts`), and every Nest logger and console line written during connect, test, query, export, audit and close failures is captured and checked (`databases.service.spec.ts`)
 - [x] The network guard refuses metadata, private and rebinding addresses
   - `network-guard.spec.ts`: metadata is never allowed, private addresses only when allowed for that connection, IPv4-mapped IPv6 is unwrapped, a name is refused if any of its addresses is, and the driver connects to the checked address with the name kept only for TLS (no second lookup to rebind)
 - [ ] Install recipes on the four distributions; heavy engines planned on all four, installed on one
-  - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). `database-container` has plan tests only, and the 7.5 engines don't exist yet
+  - In progress: the 7.2 recipes run in the setup container test on Debian 12 and 13 and Ubuntu 22.04 and 24.04 (MongoDB, its database form, Valkey, Redis users, MySQL, Memcached, SQLite, and the refusals). The 7.5 recipes are planned on all four, CouchDB and InfluxDB installed on all four, and one heavy engine on each (Elasticsearch on Debian 12, ClickHouse on Debian 13, Neo4j on Ubuntu 22.04, OpenSearch on Ubuntu 24.04), checking 127.0.0.1, the login and that no password is kept. `database-container` has plan tests only
 - [ ] Release check for native modules; memory budget measured with drivers loaded
-  - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1). The memory budget with drivers loaded still needs a real server
+  - In progress: the release build fails on any `.node` file or `binding.gyp` (7.1), and so does the driver-pack build (7.5). The memory budget with drivers loaded still needs a real server
 
 - [ ] **Exit:** on a server set up by the panel, find, read and change data in PostgreSQL, MySQL or MariaDB, SQLite, Redis or Valkey, and MongoDB, here and on a remote database through a connection string, without SSH or a desktop client; install one Tier B engine and browse it
 

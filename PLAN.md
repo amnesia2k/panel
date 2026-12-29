@@ -155,6 +155,7 @@ Notes:
 /etc/panel/config.toml           # port, path, allowed groups, root policy, IP allowlist
 /etc/panel/tls/                  # self-signed cert + key
 /var/lib/panel/                  # panel.db, manifest.json
+/var/lib/panel/driver-packs/     # database drivers fetched on first use (panel user, 0700)
 /var/log/panel/                  # panel's own logs (also in journald)
 /run/panel/helper.sock           # runtime socket (RuntimeDirectory=)
 /etc/systemd/system/panel-api.service
@@ -321,7 +322,7 @@ An **App** connects a repository to a running process and, optionally, a Site:
 | Web | Nginx, Certbot, Sites |
 | Runtimes | nvm + Node.js + npm (per user), Node.js system package (NodeSource) as an alternative, PM2, Python 3 + venv + pip, Go, build-essential, Git |
 | Containers | Docker Engine + Compose plugin (official Docker apt repo) |
-| Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; 7.4 added any engine and version through a container (section 5.9.6); later steps add ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB and Neo4j |
+| Databases | PostgreSQL (the distribution's, or a major version from PostgreSQL's repository), MariaDB, Redis, plus **create database + user** forms that show the connection string once. Phase 7.2 added MongoDB 9.0 (and its database form), MySQL (Ubuntu) and its database form, Valkey, Redis accounts, Memcached and the SQLite tool; 7.4 added any engine and version through a container (section 5.9.6); 7.5 added ClickHouse, Elasticsearch, OpenSearch, CouchDB, InfluxDB 2 and Neo4j from their vendors' apt repositories |
 | Security | UFW, fail2ban, unattended security upgrades, SSH hardening |
 | System | Updates, swap, timezone, hostname, sudo user + SSH key |
 
@@ -360,17 +361,17 @@ People who set up a database through the panel still need a desktop client and a
 | Engine | Data model | Adapter | Install |
 |---|---|---|---|
 | Memcached | Key-value (no listing of keys by design; `lru_crawler metadump` where enabled) | Small text-protocol client in the API (no dependency) | Distribution package |
-| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | ClickHouse's apt repository |
-| Elasticsearch | Search | REST through `fetch` | Elastic's apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason |
-| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | OpenSearch's apt repository, with the same RAM check |
-| CouchDB | Document | REST through `fetch` | CouchDB's apt repository |
-| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | InfluxData's apt repository |
-| Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy) |
-| Neo4j | Graph | `neo4j-driver` (driver pack) | Neo4j's apt repository, or the container route |
+| ClickHouse | Relational, read-mostly | HTTP interface through `fetch` (no dependency) | Recipe `clickhouse` (7.5): ClickHouse's apt repository |
+| Elasticsearch | Search | REST through `fetch` | Recipe `elasticsearch` (7.5): Elastic's 9.x apt repository. Needs 4 GB of RAM or more, so it is refused below that with the reason; also `elasticsearch:9` in the container route |
+| OpenSearch | Search | REST through `fetch` (same adapter, OpenSearch flavour) | Recipe `opensearch` (7.5): OpenSearch's 3.x apt repository, with the same RAM check; also `opensearch:3` in the container route |
+| CouchDB | Document | REST through `fetch` | Recipe `couchdb` (7.5): CouchDB's apt repository, standalone mode |
+| InfluxDB | Time series | REST through `fetch` (v2 Flux and InfluxQL; v3 SQL) | Recipe `influxdb` (7.5): InfluxDB 2 from InfluxData's apt repository |
+| Cassandra / ScyllaDB | Wide-column (relational screens with partition-key rules) | `cassandra-driver` (driver pack) | Container route only (Java, heavy): `cassandra:5.0`, with no login, since the official image has no password setting |
+| Neo4j | Graph | `neo4j-driver` (driver pack) | Recipe `neo4j` (7.5): Neo4j's apt repository, except on Debian 12 (its packages need Java 21), or the container route |
 | Microsoft SQL Server | Relational | `tedious` (driver pack) | Container route; Microsoft's repository on Ubuntu amd64 only |
 | Oracle Database | Relational | `oracledb` in thin mode, which is pure JavaScript (driver pack, with its prebuilt thick-mode binaries stripped) | Connect only. No install: licensing and size |
 
-**Tier C: compatible engines.** These work through a Tier A adapter. The API reads the server's version string, picks a flavour, and the flavour hides what that engine lacks (for example, CockroachDB has no `pg_stat_statements` and different system catalogs).
+**Tier C: compatible engines.** These work through a Tier A adapter. The API reads the server's version string, picks a flavour, and the flavour hides what that engine lacks (for example, CockroachDB has no `pg_stat_statements` and different system catalogs). The flavour is read once per pool; a hidden feature carries the reason the page shows. CockroachDB, YugabyteDB, TimescaleDB, TiDB, Dragonfly, KeyDB and FerretDB have flavours (7.5); the rest of the table answers as the engine it speaks until it gets one.
 
 | Speaks | Engines |
 |---|---|
@@ -426,7 +427,8 @@ web: features/databases ── REST /databases/... ──> api: app/databases
 | The **API** connects to databases, not the helper | Database traffic doesn't need root. Keeping a dozen drivers and their parsers out of the root helper keeps the code that runs as root small. The helper only does what needs root or another account: finding databases, creating the panel's access account, running SQLite and dumps as the right user, writing the audit log |
 | One `DatabaseEngine` interface; adapters are registered by id and declare a model and capabilities | Adding an engine is one folder in `engines/` plus a registry line. Screens and the guard never branch on engine names. Capabilities include `schemas`, `transactions`, `explain`, `cancel`, `listKeys`, `users`, `dump` and `ttl` |
 | Pure-JavaScript drivers only. The four everyday ones (`pg`, `mysql2`, `ioredis`, `mongodb` without its optional native add-ons) are in the release; the heavy, rarely used ones (`tedious`, `oracledb` thin, `cassandra-driver`, `neo4j-driver`) are **driver packs** | Nothing may compile or download a native module on a user's server. A CI check fails the release if any `.node` file or `binding.gyp` is in it. The packs keep the base release near its 150 MB disk budget (2.4): `tedious` alone pulls in Azure's identity libraries |
-| Driver packs are signed tarballs attached to the same GitHub release and checked with the release key before use | Fetched only when someone first connects to that engine, with the same signature check as updates (Phase 6). A server that never uses SQL Server never stores its driver |
+| Driver packs are signed tarballs attached to the same GitHub release and checked with the release key before use | Fetched only when an admin first installs that engine's driver, with the same signature check as updates (Phase 6). A server that never uses SQL Server never stores its driver |
+| How a pack is built, checked and loaded (7.5) | `driver-pack-<name>-<version>.tar.gz` is `pack.json` plus a flat `node_modules`, built by `installer/release/build-driver-packs.mjs` with bun's hoisted linker and `--ignore-scripts`; the build fails on a `.node` file, `binding.gyp` or link. `SHA256SUMS` lists the packs and `driver-packs.json` (names, sizes, driver versions), so one signature covers them. The API unpacks only plain files under `node_modules/` (no `..`, absolute paths or links) into `/var/lib/panel/driver-packs/<version>/<name>`, made by the installer and owned by the panel user, and loads the driver with `require` from there. An update fetches its own version's packs on first use and removes the old ones |
 | HTTP-speaking engines (ClickHouse, Elasticsearch/OpenSearch, CouchDB, InfluxDB) use `fetch`, no client library | Zero added dependencies and one code path for timeouts, TLS and the network guard |
 | Pools open on first use, close after 5 idle minutes, at most 3 connections per saved connection and 30 in total | The API stays inside its 150 MB budget and `MemoryMax=300M` with several databases open. Measured in the first PR and written into 2.4 |
 | Drivers are loaded with a lazy `require` inside the adapter | An idle panel pays no memory for drivers nobody uses |
@@ -469,7 +471,7 @@ It needs a fresh password. `redis-cli --rdb` can only write to a file, so the he
 |---|---|
 | A saved connection is: engine, host, port, database, user, TLS mode (with an optional CA certificate), read-only or read-write, and the private-address allowance. It can also be a pasted connection string (`postgres://`, `mysql://`, `redis://`/`rediss://`, `mongodb://`/`mongodb+srv://`, `clickhouse://`, `https://` for HTTP engines, `sqlserver://`, `neo4j://`/`bolt://`) | The string is parsed and checked before saving, and split into fields so the password never sits in a string that might be logged |
 | Passwords are encrypted at rest with AES-256-GCM. The key is a file only the `panel` account can read, outside the database. Passwords are never sent back to the browser and never put in a log line or an error | A copy of the panel's database alone doesn't give away the logins. The edit form shows "saved" and offers "replace", never the value |
-| **Read-only by default**, and enforced by the engine itself, not by reading the query: `BEGIN READ ONLY` (PostgreSQL), `START TRANSACTION READ ONLY` (MySQL), `readOnly` (SQLite), commands flagged `write` refused (Redis, using `COMMAND INFO`), only `find`/`aggregate` without `$out`/`$merge` (MongoDB), GET-only routes (HTTP engines). The panel's read-only access account backs this up | A regular expression over SQL can be fooled. The engine's own read-only mode can't. Viewers (non-admins) always get read-only |
+| **Read-only by default**, and enforced by the engine itself, not by reading the query: `BEGIN READ ONLY` (PostgreSQL; on CockroachDB with `autocommit_before_ddl` off so DDL stays inside it), `START TRANSACTION READ ONLY` (MySQL; on TiDB, whose `READ ONLY` is a no-op, `tidb_snapshot` with reading statements only), `readOnly` (SQLite), commands flagged `write` refused (Redis, using `COMMAND INFO`), only `find`/`aggregate` without `$out`/`$merge` (MongoDB), GET-only routes (HTTP engines). The panel's read-only access account backs this up | A regular expression over SQL can be fooled. The engine's own read-only mode can't. Viewers (non-admins) always get read-only |
 | Changing data needs a read-write connection, an admin, and the password within the last 5 minutes (the `auth.reauth` flow) | The same rule as the rest of the panel's risky actions |
 | Every change is previewed as the exact statement or command, and runs in a transaction where the engine has one | Structured edits (a cell, a row, a document) are built on the server as parameterized statements. The preview shows them with the values filled in |
 | Destructive statements need the database's name typed to confirm: `DROP`, `TRUNCATE`, `DELETE` or `UPDATE` without a `WHERE`, `ALTER ... DROP`, `FLUSHDB`, `FLUSHALL`, dropping a collection, index or database, deleting by time range | A small per-adapter tokenizer flags these. It is a confirmation step, not a security boundary (read-only mode is the boundary), so a false alarm only costs a typed name |
@@ -478,6 +480,9 @@ It needs a fresh password. `redis-cli --rdb` can only write to a file, so the he
 | Remote hosts need an admin. Names are resolved and the address is checked: private, loopback-but-not-this-server, link-local and cloud metadata (169.254.169.254, `fd00:ec2::254`) are refused unless the admin allows private addresses for that connection. The checked address is the one connected to | Otherwise a connection form is a way to probe the server's internal network. Connecting to the checked address stops a name from changing between the check and the connection (DNS rebinding) |
 | TLS is verified by default for remote hosts. "Require TLS, don't verify" is a per-connection choice with a warning | Managed databases often need a CA certificate, which can be uploaded |
 | SSH tunnel connections (reach a database through a jump host with a key) use `ssh2` in pure-JavaScript mode, with its optional native add-on excluded | A common way managed and private databases are reached. It comes last in the phase (5.9.7) |
+| The tunnel's private key and passphrase are encrypted like passwords and never sent back. The jump host's key fingerprint is shown by Test, confirmed by the admin, and pinned: a changed key is refused, naming both fingerprints | Trusting a new key on sight would hand the database login to whoever answers at that address |
+| The jump host goes through the network guard here. The database address is checked as the jump host sees it: the panel runs `getent hosts <name>` there and forwards to the address it got, refusing metadata, link-local and multicast addresses (private and loopback are allowed: reaching them is what a jump host is for). When `getent` is missing or can't resolve the name, the name is forwarded as typed and checked only against known metadata names | A trade-off: the jump host's resolver can't be checked from here, so a name it maps to a metadata address slips through in that fallback. The jump host is a machine the admin controls and logs in to with a key, so the risk is its own network, not this server's |
+| A tunnel is a listener on 127.0.0.1 with a random port, opened with the pool and closed with it (5 idle minutes), with SSH keep-alives and connect and lookup timeouts. Another account on this server could connect to that port while it is open, as with `ssh -L`, but still needs the database's own login | No Unix socket forwarding: every driver can dial a TCP port, not every one a socket |
 | A test-connection button says what failed in plain words: wrong password, host unreachable, TLS required, database missing, refused by the network guard | Each adapter maps its driver's errors to these codes |
 
 #### 5.9.6 Installing any engine: packages first, the container route for the rest
@@ -488,7 +493,9 @@ It needs a fresh password. `redis-cli --rdb` can only write to a file, so the he
 - is refused with the reason where the vendor publishes nothing for that distribution or CPU, or the server has too little RAM
 - has a `<engine>-database` form like `postgres-database`: a database and a login for one app, with the connection string shown once. Undo leaves both in place, since they may hold data by then
 
-Vendor signing keys sit in `recipes/keys/` like `docker.asc`.
+Vendor signing keys sit in `recipes/keys/` like `docker.asc`. A key with an expiry date (Neo4j's) makes the recipe refuse once it has passed, with the reason, rather than letting apt fail mid-job. The 7.5 recipes don't have `<engine>-database` forms yet.
+
+**Search engines need a kernel setting.** Elasticsearch and OpenSearch in a container need `vm.max_map_count` of 262144 or more. The recipe writes a panel-owned `/etc/sysctl.d/60-panel-db-<name>.conf` only when the current value is lower, records it, and takes it away on undo or delete.
 
 **The container route.** One new recipe, `database-container`, covers any Tier A or B engine and **any version**. Examples: PostgreSQL 13 and 17 side by side, or SQL Server, Cassandra and Neo4j on a distribution without packages. It needs Docker (Phase 3). It writes `/srv/panel-databases/<name>/compose.yaml`, which uses:
 - the official image pinned by digest

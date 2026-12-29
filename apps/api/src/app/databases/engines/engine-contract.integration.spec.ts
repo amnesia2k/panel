@@ -27,6 +27,17 @@ import { MariadbEngine } from './mysql.engine';
 import { PostgresqlEngine } from './postgresql.engine';
 import { RedisEngine, ValkeyEngine, type RedisPool } from './redis.engine';
 import { SqliteEngine } from './sqlite.engine';
+import { CassandraEngine } from './cassandra.engine';
+import {
+  installTestPacks,
+  removeTestPacks,
+  TEST_PACKS_DIR,
+  testPackLoader,
+} from './driver-packs.test-support';
+import type { GraphEngine } from './graph-engine';
+import { MssqlEngine } from './mssql.engine';
+import { Neo4jEngine } from './neo4j.engine';
+import { OracleEngine } from './oracle.engine';
 
 /**
  * The shared adapter contract (Phase 7.1, PLAN.md 5.9.8): every adapter,
@@ -49,6 +60,12 @@ import { SqliteEngine } from './sqlite.engine';
  *
  *   DB_TEST_PG_URL, DB_TEST_MYSQL_URL, DB_TEST_REDIS_URL,
  *   DB_TEST_VALKEY_URL, DB_TEST_MONGO_URL, DB_TEST_MEMCACHED
+ *
+ * The driver-pack engines (SQL Server, Oracle, Cassandra, Neo4j) also need
+ * DB_TEST_DRIVER_PACKS, the packs CI built: their drivers load from those
+ * packs, as on a server (driver-packs.test-support.ts).
+ *   DB_TEST_MSSQL_URL, DB_TEST_ORACLE_URL, DB_TEST_CASSANDRA_URL,
+ *   DB_TEST_NEO4J_URL
  */
 
 jest.setTimeout(90_000);
@@ -732,6 +749,279 @@ const mongoEntry = entry<DocumentEngine>({
   ],
 });
 
+// ─── The driver-pack engines (7.5) ───────────────
+
+/** A driver-pack engine's target, only when its packs were built too. */
+function packTarget(
+  url: string | undefined,
+  engine: ConnectionTarget['engine'],
+): ConnectionTarget | null {
+  return TEST_PACKS_DIR ? targetFrom(url, engine) : null;
+}
+
+const mssqlEntry = relational(
+  'SQL Server',
+  packTarget(process.env.DB_TEST_MSSQL_URL, 'mssql'),
+  () => new MssqlEngine(testPackLoader),
+  {
+    schema: () => 'dbo',
+    seed: [
+      'DROP TABLE IF EXISTS contract_items',
+      'CREATE TABLE contract_items (id int PRIMARY KEY, label nvarchar(50) NOT NULL)',
+      `INSERT INTO contract_items (id, label) SELECT TOP (${FIXTURE_ITEMS}) n, CONCAT('item ', n) FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects) AS numbers`,
+    ],
+    sleep: (s) => `WAITFOR DELAY '00:00:${String(s).padStart(2, '0')}'`,
+  },
+  {
+    // SQL Server's read-only is a transaction that is always rolled back,
+    // so a plain DELETE "runs" and is undone (the count check below still
+    // holds). What is refused outright is a batch that would end that
+    // transaction itself and keep its changes.
+    writeReadOnly: (engine, pool, t) =>
+      sql(engine, pool, t.database, 'DELETE FROM contract_items; COMMIT'),
+  },
+);
+
+/** Oracle has no sleep in a query: a cross join of the catalog outlasts any limit here. */
+const ORACLE_SLOW =
+  'SELECT COUNT(*) FROM all_objects a, all_objects b, all_objects c';
+
+// Quoted lower-case names, so the catalog holds them as the suite spells them.
+const oracleEntry = relational(
+  'Oracle',
+  packTarget(process.env.DB_TEST_ORACLE_URL, 'oracle'),
+  () => new OracleEngine(testPackLoader),
+  {
+    schema: (t) => t.username.toUpperCase(),
+    seed: [
+      'DROP TABLE IF EXISTS "contract_items"',
+      'CREATE TABLE "contract_items" ("id" NUMBER PRIMARY KEY, "label" VARCHAR2(50) NOT NULL)',
+      `INSERT INTO "contract_items" SELECT level, 'item ' || level FROM dual CONNECT BY level <= ${FIXTURE_ITEMS}`,
+      'COMMIT',
+    ],
+    sleep: () => ORACLE_SLOW,
+  },
+  {
+    async query(engine, pool, t) {
+      const r = await sql(
+        engine,
+        pool,
+        t.database,
+        'SELECT COUNT(*) FROM "contract_items"',
+      );
+      return Number(r.rows[0]?.[0]);
+    },
+    writeReadOnly: (engine, pool, t) =>
+      sql(engine, pool, t.database, 'DELETE FROM "contract_items"'),
+  },
+);
+
+const CASSANDRA_KEYSPACE = 'contract_ks';
+
+const cassandraEntry = entry<DatabaseEngine>({
+  name: 'Cassandra',
+  target: packTarget(process.env.DB_TEST_CASSANDRA_URL, 'cassandra'),
+  create: () => new CassandraEngine(testPackLoader),
+  async seed(engine, pool, t) {
+    const run = (cql: string, params: unknown[] = []) =>
+      engine.query(pool, ctx, {
+        database: t.database,
+        sql: cql,
+        params: params as never,
+        readOnly: false,
+        timeoutMs: 30_000,
+        maxRows: 1,
+        adHoc: false,
+      });
+    await run(
+      `CREATE KEYSPACE IF NOT EXISTS ${CASSANDRA_KEYSPACE} WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}`,
+    );
+    await run(`DROP TABLE IF EXISTS ${CASSANDRA_KEYSPACE}.contract_items`);
+    await run(
+      `CREATE TABLE ${CASSANDRA_KEYSPACE}.contract_items (id int PRIMARY KEY, label text)`,
+    );
+    for (const id of ids())
+      await run(
+        `INSERT INTO ${CASSANDRA_KEYSPACE}.contract_items (id, label) VALUES (?, ?)`,
+        [Number(id), `item ${id}`],
+      );
+  },
+  async browse(engine, pool) {
+    const tree = await engine.tree(pool, ctx, CASSANDRA_KEYSPACE);
+    return tree.schemas.flatMap((s) => s.tables.map((table) => table.name));
+  },
+  fixture: 'contract_items',
+  pageCap: RELATIONAL_PAGE,
+  // Browse's own path for wide-column tables: rowsPage with the driver's page state.
+  async readPage(engine, pool, _t, cursor) {
+    const info = await engine.table(pool, ctx, {
+      database: CASSANDRA_KEYSPACE,
+      schema: CASSANDRA_KEYSPACE,
+      table: 'contract_items',
+    });
+    if (!engine.rowsPage) throw new Error('Cassandra pages with rowsPage');
+    const page = await engine.rowsPage(pool, ctx, info, {
+      dir: 'asc',
+      filters: [],
+      cursor: cursor || undefined,
+      limit: RELATIONAL_PAGE,
+      timeoutMs: 10_000,
+    });
+    const id = page.columns.indexOf('id');
+    return {
+      items: page.rows.map((row) => String(row[id])),
+      next: page.nextCursor,
+    };
+  },
+  async query(engine, pool) {
+    const r = await engine.query(pool, ctx, {
+      database: '',
+      sql: `SELECT COUNT(*) FROM ${CASSANDRA_KEYSPACE}.contract_items`,
+      readOnly: true,
+      timeoutMs: 10_000,
+      maxRows: 1,
+      adHoc: true,
+    });
+    return Number(r.rows[0]?.[0]);
+  },
+  expected: FIXTURE_ITEMS,
+  writeReadOnly: (engine, pool) =>
+    engine.query(pool, ctx, {
+      database: '',
+      sql: `DELETE FROM ${CASSANDRA_KEYSPACE}.contract_items WHERE id = 1`,
+      readOnly: true,
+      timeoutMs: 10_000,
+      maxRows: 1,
+      adHoc: true,
+    }),
+  slow: "Cassandra serves a read from one partition or a paged scan; nothing on demand outlasts a second, and the driver's read timeout is the limit.",
+  cancel:
+    "The driver can't stop a request it has sent (capabilities.cancel is false); the read timeout ends it.",
+  errors: [
+    {
+      what: 'a port nothing listens on',
+      target: { host: '127.0.0.1', port: 1 },
+      kind: 'unreachable',
+    },
+  ],
+});
+
+const NEO4J_PAGE = 100;
+
+function cypherRead(
+  engine: GraphEngine,
+  pool: unknown,
+  database: string,
+  query: string,
+  readOnly = true,
+  timeoutMs = 10_000,
+) {
+  return engine.cypher(pool, ctx, {
+    database,
+    query,
+    readOnly,
+    timeoutMs,
+    maxRows: 10,
+  });
+}
+
+const neo4jTarget = packTarget(process.env.DB_TEST_NEO4J_URL, 'neo4j');
+const neo4jEntry = entry<GraphEngine>({
+  name: 'Neo4j',
+  target: neo4jTarget && {
+    ...neo4jTarget,
+    database: neo4jTarget.database || 'neo4j',
+  },
+  create: () => new Neo4jEngine(testPackLoader),
+  async seed(engine, pool, t) {
+    await cypherRead(
+      engine,
+      pool,
+      t.database,
+      'MATCH (n:ContractItem) DETACH DELETE n',
+      false,
+      30_000,
+    );
+    await cypherRead(
+      engine,
+      pool,
+      t.database,
+      `UNWIND range(1, ${FIXTURE_ITEMS}) AS i CREATE (:ContractItem {id: i, label: 'item ' + toString(i)})`,
+      false,
+      30_000,
+    );
+  },
+  async browse(engine, pool, t) {
+    const schema = await engine.schema(pool, ctx, t.database);
+    return schema.labels.map((l) => l.name);
+  },
+  fixture: 'ContractItem',
+  pageCap: NEO4J_PAGE,
+  async readPage(engine, pool, t, cursor) {
+    const skip = Number(cursor || 0);
+    const page = await engine.items(pool, ctx, {
+      database: t.database,
+      kind: 'nodes',
+      name: 'ContractItem',
+      skip,
+      limit: NEO4J_PAGE,
+      timeoutMs: 10_000,
+    });
+    return {
+      items: page.nodes.map((n) => String(n.properties.id)),
+      next: page.hasMore ? String(skip + NEO4J_PAGE) : null,
+    };
+  },
+  async query(engine, pool, t) {
+    const r = await cypherRead(
+      engine,
+      pool,
+      t.database,
+      'MATCH (n:ContractItem) RETURN count(n)',
+    );
+    return Number(r.rows[0]?.[0]);
+  },
+  expected: FIXTURE_ITEMS,
+  writeReadOnly: (engine, pool, t) =>
+    cypherRead(
+      engine,
+      pool,
+      t.database,
+      'MATCH (n:ContractItem) DETACH DELETE n',
+    ),
+  slow: (engine, pool, t, timeoutMs) =>
+    cypherRead(
+      engine,
+      pool,
+      t.database,
+      'UNWIND range(1, 2000000000) AS x WITH x WHERE x % 7 = 0 RETURN count(x)',
+      true,
+      timeoutMs,
+    ),
+  cancel:
+    "The driver can't stop another session's transaction (capabilities.cancel is false); the transaction time limit ends it.",
+  errors: [
+    {
+      what: 'a wrong password',
+      target: { password: WRONG_PASSWORD },
+      kind: 'wrong_password',
+    },
+    {
+      what: 'a port nothing listens on',
+      target: { host: '127.0.0.1', port: 1 },
+      kind: 'unreachable',
+    },
+  ],
+});
+
+const PACK_ENTRIES = [mssqlEntry, oracleEntry, cassandraEntry, neo4jEntry];
+
+// Before any engine connects: their drivers come from the packs.
+beforeAll(async () => {
+  if (PACK_ENTRIES.some((e) => e.target !== null)) await installTestPacks();
+});
+afterAll(removeTestPacks);
+
 // ─── The engines ───────────────
 
 /** Every adapter's way through the contract. Add an engine here. */
@@ -777,6 +1067,7 @@ const CONTRACT_ENGINES: ContractEntry[] = [
   ),
   mongoEntry,
   memcachedEntry,
+  ...PACK_ENTRIES,
 ];
 
 for (const c of CONTRACT_ENGINES) {

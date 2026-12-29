@@ -260,10 +260,68 @@ Shared data rules:
 > real worker per statement and kills it at the limit. A new engine (7.5)
 > joins by adding an entry and a service container to the CI job.
 >
+> Driver packs (7.5): SQL Server (`tedious`), Oracle (`oracledb` thin),
+> Cassandra/ScyllaDB (`cassandra-driver`) and Neo4j (`neo4j-driver`) are not
+> in the release. `installer/release/build-driver-packs.mjs` builds each
+> from `packages/driver-packs/<name>` (a workspace member with one pinned
+> dependency, installed hoisted with `--ignore-scripts`), strips what never
+> runs (oracledb's thick-mode binaries included) and fails on any `.node`
+> file, `binding.gyp` or link. The packs and `driver-packs.json` are listed
+> in the release's signed `SHA256SUMS`. `DriverPacksService` fetches them
+> through the `DRIVER_PACK_SOURCE` token (HTTP from the release; a folder in
+> CI), verifies the Ed25519 signature with the key in
+> `config/release-key.ts` (a test keeps it equal to `install.sh`'s), checks
+> the checksum, reads the tar itself (plain files under `node_modules/`
+> only) and unpacks to `/var/lib/panel/driver-packs/<version>/<name>`,
+> owned by the panel user (made by the installer; the API unit may write
+> there). Engines get their driver through the `DRIVER_LOADER` token, a
+> `require` from that folder; a missing pack is `DriverPackMissingError`,
+> which the page turns into an install button for admins.
+> A fourth model, `GraphEngine` (Neo4j), has schema, items, neighbours and
+> Cypher routes (`database-graph.service.ts`); it connects with `bolt://`
+> straight to the checked address, never cluster routing, so the network
+> guard still holds. Cassandra uses the relational screens with
+> `capabilities.partitionKeyFilters` and its own `rowsPage`
+> (`domain/wide-column-rows.ts`), which pages by the driver's page state and
+> refuses filters that would need `ALLOW FILTERING`.
+>
 > The helper's `database-container` recipe starts an engine from its
 > official image (pinned by digest in `recipes/database_images.go`) under
 > `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
 > `databases.discover` marks those containers `installedByPanel`.
+> Elasticsearch and OpenSearch containers raise `vm.max_map_count` through
+> a panel-owned `/etc/sysctl.d/60-panel-db-<name>.conf` (only when the
+> current value is lower; undo and `database-container-remove` take it
+> away), and every Java engine gets a heap sized from its memory cap.
+>
+> The vendor-repository recipes (7.5: `clickhouse`, `elasticsearch`,
+> `opensearch`, `couchdb`, `influxdb`, `neo4j`, in
+> `recipes/vendor_engines.go`) add the vendor's apt repository with its
+> signing key built in (`recipes/keys/`), bind the engine to 127.0.0.1
+> before it first starts, and set the admin password with two step kinds:
+> `engine.prepare` (RAM check, refusal when the package was installed some
+> other way, CouchDB's debconf answers) and `engine.admin`. The password
+> never reaches argv: it is hashed by the helper (ClickHouse, CouchDB),
+> sent on stdin (Elasticsearch, OpenSearch) or posted to the engine on
+> 127.0.0.1 (`SystemExecutor.PostJSON`: InfluxDB, Neo4j). Since the panel
+> can't read the engine's accounts to compare, a successful job writes a
+> record to `/var/lib/panel/engines/<id>` (no secret in it), and the plan
+> is `done` while it exists. Undo removes the record and the panel's admin
+> file and keeps the package's data.
+>
+> Compatible engines (7.5, Tier C) have no adapter of their own: an
+> adapter's optional `flavour()` reads the version string once per pool
+> (`engines/flavour-cache.ts`) and `domain/flavour.ts` names the engine and
+> the features it hides, each with a reason the page shows. The adapter
+> branches on the flavour only where the protocol's own way fails
+> (CockroachDB's catalog and `CANCEL QUERY` in `engines/cockroach.health.ts`,
+> TiDB's stale-read transaction for read-only). SSH tunnels
+> (`database-tunnels.service.ts`, `ssh2` with its native add-on removed in
+> the release build) are opened by the runner with the pool: the jump host
+> passes the network guard here, its host key is pinned, the target is
+> resolved on the jump host and checked there, and the driver connects to a
+> random port on 127.0.0.1. The pool's close closes the tunnel, and a tunnel
+> that drops closes the connection's pools.
 
 ## 4. Background work
 

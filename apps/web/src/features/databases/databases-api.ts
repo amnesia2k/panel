@@ -9,12 +9,18 @@ import {
   appliedChangeSchema,
   changePreviewSchema,
   connectionSchema,
+  cypherRunSchema,
+  driverPacksSchema,
+  graphItemsSchema,
+  graphSchemaSchema,
+  neighbourhoodSchema,
   docCollectionSchema,
   docPageSchema,
   docQueryRunSchema,
   docTreeSchema,
   dumpStartedSchema,
   explainNodeSchema,
+  flavourSchema,
   kvCommandRunSchema,
   kvDatabasesSchema,
   kvScanSchema,
@@ -32,6 +38,12 @@ import {
   type ChangePreview,
   type ChangeRequest,
   type Connection,
+  type CypherRun,
+  type DriverPackName,
+  type DriverPacks,
+  type GraphItems,
+  type GraphSchema,
+  type Neighbourhood,
   type DocChangeRequest,
   type KeyChangeRequest,
   type DumpStarted,
@@ -48,6 +60,7 @@ import {
   type KvScan,
   type KvValue,
   type ExplainNode,
+  type Flavour,
   type HistoryEntry,
   type QueryRun,
   type RowFilter,
@@ -84,6 +97,11 @@ export async function deleteConnection(id: string): Promise<void> {
 
 export function testConnection(input: ConnectionInput): Promise<TestResult> {
   return requestData(api.post<unknown>("/databases/connections/test", input, { timeout: 30_000 }), testResultSchema);
+}
+
+/** Which engine answered (CockroachDB, TiDB…): connects, so it has the health reads' longer limit. */
+export function getConnectionFlavour(id: string, signal?: AbortSignal): Promise<Flavour> {
+  return requestData(api.get<unknown>(`${connectionPath(id)}/flavour`, { signal, timeout: 30_000 }), flavourSchema);
 }
 
 export function testSavedConnection(id: string): Promise<TestResult> {
@@ -328,4 +346,50 @@ export function previewDocChange(id: string, change: DocChangeRequest, timeoutMs
 
 export function applyDocChange(id: string, change: DocChangeRequest & { confirm?: string }, timeoutMs: number): Promise<AppliedChange> {
   return requestData(api.post<unknown>(`${connectionPath(id)}/documents/changes`, change, { timeout: timeoutMs + QUERY_GRACE_MS }), appliedChangeSchema);
+}
+
+/** Which driver packs are installed, and each one's download size. */
+export function getDriverPacks(signal?: AbortSignal): Promise<DriverPacks> {
+  return requestData(api.get<unknown>("/databases/driver-packs", { signal, timeout: 30_000 }), driverPacksSchema);
+}
+
+/** Downloads, checks and unpacks one pack (admins; a few MB from the release). */
+export async function installDriverPack(name: DriverPackName): Promise<void> {
+  await requestData(api.post<unknown>(`/databases/driver-packs/${encodeURIComponent(name)}/install`, {}, { timeout: 180_000 }), z.unknown());
+}
+
+const graphPath = (id: string) => `${connectionPath(id)}/graph`;
+
+export function getGraphSchema(id: string, database: string, signal?: AbortSignal): Promise<GraphSchema> {
+  return requestData(api.get<unknown>(`${graphPath(id)}/schema`, { params: database ? { database } : {}, signal, timeout: 45_000 }), graphSchemaSchema);
+}
+
+export interface GraphItemsRequest {
+  database: string;
+  kind: "nodes" | "relationships";
+  name: string;
+  skip: number;
+}
+
+export function getGraphItems(id: string, request: GraphItemsRequest, timeoutMs: number, signal?: AbortSignal): Promise<GraphItems> {
+  const { database, ...rest } = request;
+  return requestData(
+    api.post<unknown>(`${graphPath(id)}/items`, { ...(database ? { database } : {}), ...rest }, { signal, timeout: timeoutMs + QUERY_GRACE_MS }),
+    graphItemsSchema,
+  );
+}
+
+export function getNeighbours(id: string, database: string, nodeId: string, timeoutMs: number, signal?: AbortSignal): Promise<Neighbourhood> {
+  return requestData(
+    api.post<unknown>(`${graphPath(id)}/neighbours`, { ...(database ? { database } : {}), nodeId }, { signal, timeout: timeoutMs + QUERY_GRACE_MS }),
+    neighbourhoodSchema,
+  );
+}
+
+export function runCypher(
+  id: string,
+  body: { database?: string; query: string; allowWrites?: boolean; confirm?: string },
+  timeoutMs: number,
+): Promise<CypherRun> {
+  return requestData(api.post<unknown>(`${graphPath(id)}/query`, body, { timeout: timeoutMs + QUERY_GRACE_MS }), cypherRunSchema);
 }

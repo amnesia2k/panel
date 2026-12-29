@@ -29,6 +29,11 @@ describe("connection strings", () => {
     expect(engineFromConnectionString("rediss://h")).toBe("redis");
     expect(engineFromConnectionString("mongodb+srv://h/d")).toBe("mongodb");
     expect(engineFromConnectionString("memcached://h")).toBeUndefined();
+    expect(engineFromConnectionString("sqlserver://h:1433;databaseName=app")).toBe("mssql");
+    expect(engineFromConnectionString("oracle://u:p@h:1521/FREEPDB1")).toBe("oracle");
+    expect(engineFromConnectionString("scylla://h/ks")).toBe("cassandra");
+    expect(engineFromConnectionString("neo4j+s://h")).toBe("neo4j");
+    expect(engineFromConnectionString("bolt://h")).toBe("neo4j");
   });
 });
 
