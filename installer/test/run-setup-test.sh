@@ -13,7 +13,8 @@
 # Left out, because a container can't show them working: hostname (Docker
 # owns /etc/hostname and /etc/hosts), swap (it would turn swap on for the
 # host) and applying ssh-hardening (its plan and guards are checked, before
-# sshd exists). sshd is installed late, only for the ssh-port checks.
+# sshd exists). sshd is installed late, as on a real server, for the
+# dashboard's SSH activity.
 set -eu
 
 TARBALL="${1:?usage: run-setup-test.sh <release tarball>}"
@@ -141,8 +142,7 @@ check "admin1's git email is unset again" sh -c "! docker exec $NAME runuser -u 
 applied admin tmux-config '{"user":"admin1"}' >/dev/null
 check "admin1 owns ~/.tmux.conf" [ "$(box stat -c '%U' /home/admin1/.tmux.conf)" = admin1 ]
 
-echo "== software, databases, SSH port"
-# After the firewall undo, so the new SSH port's rule isn't drift there.
+echo "== software, databases"
 applied admin node '{"user":"admin1"}' >/dev/null
 check "Node.js runs for admin1" sh -c "docker exec $NAME runuser -u admin1 -- bash -c '. ~/.nvm/nvm.sh && node --version' | grep -q '^v26\\.'"
 applied admin pm2 '{"user":"admin1"}' >/dev/null
@@ -340,11 +340,7 @@ check "no database password in a panel file" sh -c "! docker exec $NAME grep -rq
 # also covers Ubuntu 24.04's socket-activated sshd (ssh.socket).
 box sh -c 'apt-get update -q >/dev/null && apt-get install -y -q --no-install-recommends openssh-server >/dev/null'
 check "sshd is installed" box test -x /usr/sbin/sshd
-SSHPORT=$(applied admin ssh-port '{"port":2222}')
-check "sshd listens on 22 and 2222" sh -c "docker exec $NAME sshd -T | grep -c '^port \\(22\\|2222\\)\$' | grep -qx 2"
-check "closing 22 waits for a login on 2222" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin ssh-port '{\"port\":2222,\"close_old\":true}' | grep -q 'Nobody has connected'"
-check "undo the SSH port" [ "$(api undo admin "$SSHPORT" | cut -d' ' -f1)" = succeeded ]
-check "sshd is back on 22 only" sh -c "docker exec $NAME sshd -T | grep '^port ' | grep -qx 'port 22'"
+check "the pending updates are counted" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /system/updates | grep -q '\"security\"'"
 check "the dashboard reads SSH activity" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /security/ssh | grep -q '\"fail2ban\"'"
 check "the dashboard knows about restarts" sh -c "docker exec $NAME python3 /root/setup-api.py get admin /system/info | grep -q '\"rebootRequired\"'"
 

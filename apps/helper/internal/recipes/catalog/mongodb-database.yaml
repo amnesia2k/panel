@@ -1,7 +1,7 @@
 id: mongodb-database
 title: MongoDB database
 description: An account with readWrite on one MongoDB database, for one app. The panel logs in as MongoDB's admin to make it. Undo leaves the account in place, since the database may hold data by then.
-group: software
+group: databases
 # MongoDB only says whether an account exists after a login, so the
 # catalog can't judge this recipe's state without the admin password:
 # each run is its own, and an existing account is left as it is.

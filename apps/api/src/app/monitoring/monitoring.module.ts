@@ -13,6 +13,7 @@ import { MetricsSamplerService } from './services/metrics-sampler.service';
 import { ProcReaderService } from './services/proc-reader.service';
 import { ProcessesService } from './services/processes.service';
 import { SshSecurityService } from './services/ssh-security.service';
+import { ServerUpdatesService } from './services/server-updates.service';
 import { SystemInfoService } from './services/system-info.service';
 
 /**
@@ -36,6 +37,7 @@ import { SystemInfoService } from './services/system-info.service';
     MetricsRollupService,
     ProcessesService,
     SystemInfoService,
+    ServerUpdatesService,
     SshSecurityService,
   ],
   exports: [MetricsSamplerService, ProcessesService, METRICS_REPOSITORY],

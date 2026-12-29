@@ -1,9 +1,13 @@
 package recipes
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sync"
+	"time"
+
+	"panel/helper/internal/execx"
 )
 
 // aptStateFiles decide what `apt-get -s upgrade` answers: the installed
@@ -24,7 +28,7 @@ var aptStateFiles = []string{
 var upgradableCache struct {
 	sync.Mutex
 	stamp    string
-	packages []string
+	upgrades Upgrades
 }
 
 // aptStamp fingerprints aptStateFiles by size and modification time; ""
@@ -46,17 +50,48 @@ func (p SystemProber) aptStamp() string {
 	return stamp
 }
 
-func cachedUpgradable(stamp string) ([]string, bool) {
+func cachedUpgradable(stamp string) (Upgrades, bool) {
 	upgradableCache.Lock()
 	defer upgradableCache.Unlock()
 	if stamp == "" || stamp != upgradableCache.stamp {
-		return nil, false
+		return Upgrades{}, false
 	}
-	return upgradableCache.packages, true
+	return upgradableCache.upgrades, true
 }
 
-func storeUpgradable(stamp string, packages []string) {
+func storeUpgradable(stamp string, u Upgrades) {
 	upgradableCache.Lock()
 	defer upgradableCache.Unlock()
-	upgradableCache.stamp, upgradableCache.packages = stamp, packages
+	upgradableCache.stamp, upgradableCache.upgrades = stamp, u
+}
+
+// Upgrades is what `apt-get upgrade` would upgrade now.
+type Upgrades struct {
+	Packages []string
+	// Security are the packages among them with a security fix.
+	Security []string
+	// ListsAge is how long ago the package lists were refreshed; NoLists
+	// when there are none.
+	ListsAge time.Duration
+}
+
+// NoLists is the age of package lists that were never fetched.
+const NoLists = time.Duration(1<<62 - 1)
+
+// listsRefreshTimeout bounds the panel's own apt-get update: a few mirrors
+// on a slow line, not a hung one.
+const listsRefreshTimeout = 5 * time.Minute
+
+// RefreshLists runs apt-get update, which only fetches the package lists
+// (nothing is installed). It fails at once when apt is busy, rather than
+// waiting: the caller tries again later.
+func RefreshLists(ctx context.Context) error {
+	res, err := execx.Run(ctx, execx.Cmd{Path: aptGet, Args: []string{"-q", "update"}, Timeout: listsRefreshTimeout, MaxOutput: 1 << 20})
+	if err != nil {
+		return fmt.Errorf("apt-get update: %w", err)
+	}
+	if res.ExitCode != 0 {
+		return fmt.Errorf("apt-get update exited %d: %s", res.ExitCode, lastLine(res.Stderr))
+	}
+	return nil
 }

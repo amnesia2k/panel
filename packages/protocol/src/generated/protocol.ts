@@ -174,6 +174,23 @@ export interface SystemRebootResult {
   delaySeconds: number;
 }
 
+export interface SystemUpdatesParams {}
+
+export interface SystemUpdatesResult {
+  /**
+   * Packages `apt-get upgrade` would upgrade now, from the package lists already on the server (Ubuntu's phased updates left out, as the upgrade does).
+   */
+  packages: string[];
+  /**
+   * The ones among packages whose new version comes from a security pocket (noble-security, bookworm-security).
+   */
+  security: string[];
+  /**
+   * How long ago the package lists were last refreshed (by apt's daily timer, unattended-upgrades, a person, or the panel). Absent when there are no lists at all.
+   */
+  listsAgeSeconds?: number;
+}
+
 export interface SystemInfoParams {}
 
 export interface SystemInfoResult {
@@ -401,6 +418,10 @@ export interface RecipeSummary {
    * How the software is already on the server, when it was set up outside the panel (state is then done).
    */
   setUp?: string;
+  /**
+   * Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts it is already set up for, however it got there. The state is then done and setUp says what was found.
+   */
+  doneFor?: string[];
 }
 
 export interface RecipeInput {
@@ -425,6 +446,10 @@ export interface RecipeDetail {
   description: string;
   group: string;
   inputs: RecipeInput[];
+  /**
+   * Per-account recipes: the input that names the account, which the form fills with the logged-in person or an account it is already done for.
+   */
+  accountInput?: string;
 }
 
 export interface RecipeChange {
@@ -473,6 +498,10 @@ export interface RecipeGetResult {
    * How the software is already on the server, when it was set up outside the panel.
    */
   setUp?: string;
+  /**
+   * Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts it is already set up for, however it got there. The state is then done and setUp says what was found.
+   */
+  doneFor?: string[];
 }
 
 export interface RecipePlanParams {
@@ -3143,6 +3172,7 @@ export interface RpcMethods {
   "system.ping": { params: SystemPingParams; result: SystemPingResult };
   "system.info": { params: SystemInfoParams; result: SystemInfoResult };
   "system.reboot": { params: SystemRebootParams; result: SystemRebootResult };
+  "system.updates": { params: SystemUpdatesParams; result: SystemUpdatesResult };
   "sites.list": { params: SitesListParams; result: SitesListResult };
   "security.ssh": { params: SecuritySshParams; result: SecuritySshResult };
   "auth.status": { params: AuthStatusParams; result: AuthStatusResult };
@@ -3273,6 +3303,7 @@ export const METHODS = {
   "system.ping": { role: "public", destructive: false, setup: true },
   "system.info": { role: "viewer", destructive: false, setup: true },
   "system.reboot": { role: "admin", destructive: true, setup: false },
+  "system.updates": { role: "viewer", destructive: false, setup: false },
   "sites.list": { role: "viewer", destructive: false, setup: false },
   "security.ssh": { role: "viewer", destructive: false, setup: false },
   "auth.status": { role: "public", destructive: false, setup: true },

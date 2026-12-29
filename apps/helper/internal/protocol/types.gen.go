@@ -2566,6 +2566,10 @@ type RecipeChange struct {
 }
 
 type RecipeDetail struct {
+	// Per-account recipes: the input that names the account, which the form fills
+	// with the logged-in person or an account it is already done for.
+	AccountInput *string `json:"accountInput,omitempty"`
+
 	// Description corresponds to the JSON schema field "description".
 	Description string `json:"description"`
 
@@ -2596,6 +2600,11 @@ type RecipeGetParams struct {
 }
 
 type RecipeGetResult struct {
+	// Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts
+	// it is already set up for, however it got there. The state is then done and
+	// setUp says what was found.
+	DoneFor []string `json:"doneFor,omitempty"`
+
 	// The inputs of the last job that applied this recipe successfully, so the form
 	// starts from what is on the server rather than the defaults.
 	LastInputs map[string]interface{} `json:"lastInputs,omitempty"`
@@ -2795,6 +2804,11 @@ type RecipeSummary struct {
 
 	// Description corresponds to the JSON schema field "description".
 	Description string `json:"description"`
+
+	// Per-account recipes (Node.js, PM2, Docker without sudo): the people's accounts
+	// it is already set up for, however it got there. The state is then done and
+	// setUp says what was found.
+	DoneFor []string `json:"doneFor,omitempty"`
 
 	// Group corresponds to the JSON schema field "group".
 	Group string `json:"group"`
@@ -3293,6 +3307,21 @@ type SystemTimer struct {
 
 	// Unit corresponds to the JSON schema field "unit".
 	Unit string `json:"unit"`
+}
+
+type SystemUpdatesResult struct {
+	// How long ago the package lists were last refreshed (by apt's daily timer,
+	// unattended-upgrades, a person, or the panel). Absent when there are no lists at
+	// all.
+	ListsAgeSeconds *int `json:"listsAgeSeconds,omitempty"`
+
+	// Packages `apt-get upgrade` would upgrade now, from the package lists already on
+	// the server (Ubuntu's phased updates left out, as the upgrade does).
+	Packages []string `json:"packages"`
+
+	// The ones among packages whose new version comes from a security pocket
+	// (noble-security, bookworm-security).
+	Security []string `json:"security"`
 }
 
 type TerminalAttachParams struct {

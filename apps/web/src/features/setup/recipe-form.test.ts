@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialValues, toInputs } from "./recipe-form";
+import { accountStart, initialValues, toInputs } from "./recipe-form";
 import type { RecipeDetail } from "./setup-contracts";
 
 const RECIPE: RecipeDetail = {
@@ -75,5 +75,26 @@ describe("toInputs with a password", () => {
       username: "alice",
       ssh_key: "ssh-ed25519 AAAA x",
     });
+  });
+});
+
+describe("accountStart", () => {
+  const NODE: RecipeDetail = {
+    id: "node",
+    title: "Node.js",
+    description: "",
+    group: "software",
+    accountInput: "user",
+    inputs: [{ name: "user", label: "Account", help: "", type: "username" }],
+  };
+
+  it("starts from the person logged in, else an account it is done for", () => {
+    expect(accountStart(NODE, "sam", ["ola"])).toEqual({ user: "sam" });
+    expect(accountStart(NODE, "root", ["ola"])).toEqual({ user: "ola" });
+    expect(accountStart(NODE, undefined, [])).toBeUndefined();
+  });
+
+  it("leaves recipes that aren't per account alone", () => {
+    expect(accountStart(RECIPE, "sam", ["ola"])).toBeUndefined();
   });
 });

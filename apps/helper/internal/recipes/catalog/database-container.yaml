@@ -1,7 +1,7 @@
 id: database-container
 title: Database in a container
 description: Run a database engine and version of your choice in Docker, from its official image pinned by digest. For a version your distribution doesn't ship, two versions side by side, or an engine with no package here. It listens on 127.0.0.1 only, keeps its data in a named volume, and its memory is capped at half the server's RAM. Undo stops it and keeps the data.
-group: software
+group: databases
 instance: true
 inputs:
   - name: image

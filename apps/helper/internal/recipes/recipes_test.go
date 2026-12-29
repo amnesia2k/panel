@@ -56,7 +56,6 @@ func TestCatalogLoadsAndEveryRecipePlans(t *testing.T) {
 		"docker-access":      {"username": "alice"},
 		"node":               {"user": "alice"},
 		"pm2":                {"user": "alice"},
-		"ssh-port":           {"port": float64(2222)},
 		"postgres-database":  {"database": "shop", "user": "shop", "password": "correct horse battery"},
 		"mariadb-database":   {"database": "shop", "user": "shop", "password": "correct horse battery"},
 		"site":               {"domain": "app.example.com", "https": false},

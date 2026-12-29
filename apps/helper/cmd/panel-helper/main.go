@@ -295,6 +295,7 @@ func run() error {
 	go lspService.Run(ctx)
 	go terminalService.Run(ctx)
 	go explorerService.Run(ctx)
+	go recipeService.KeepListsFresh(ctx, recipes.RefreshLists, warmUpgradable, log.Warn)
 	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed(), "setup_mode", authService.Claim.SetupMode())
 	err = srv.Serve(ctx, ln)
 	_ = os.Remove(*socketPath)

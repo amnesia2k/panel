@@ -43,6 +43,7 @@ func (s *Service) Register(srv *rpc.Server) {
 	rpc.Register(srv, protocol.MethodJobGet, s.JobGet)
 	rpc.Register(srv, protocol.MethodJobList, s.JobList)
 	rpc.Register(srv, protocol.MethodJobUndo, s.Undo)
+	rpc.Register(srv, protocol.MethodSystemUpdates, s.Updates)
 }
 
 // listWorkers is how many recipes List plans at once. Each plan mostly
@@ -97,6 +98,18 @@ func summarize(ctx context.Context, r *recipes.Recipe, applied map[string]any, p
 		summary.State = protocol.RecipeStateNeedsInput
 		return summary, nil
 	}
+	// A per-account recipe is done when a person's account has it, however
+	// it got there; the note says who and what was found.
+	if r.PerPerson != nil {
+		people, note, err := recipes.DoneFor(ctx, r, probe)
+		if err != nil {
+			return summary, err
+		}
+		if len(people) > 0 {
+			summary.State, summary.SetUp, summary.DoneFor = protocol.RecipeStateDone, &note, people
+			return summary, nil
+		}
+	}
 	// Software set up outside the panel is done as it is: planning against
 	// it would only explain why the panel's own install can't go on top.
 	// Once the panel has applied the recipe, its plan is the better judge.
@@ -117,6 +130,10 @@ func summarize(ctx context.Context, r *recipes.Recipe, applied map[string]any, p
 		summary.State, summary.Blocked = protocol.RecipeStateBlocked, &blocked.Reason
 	case err != nil:
 		return summary, err
+	case state == protocol.RecipeStateNeedsInput && r.PerPerson != nil:
+		// Every account was checked and none has it: that is "not set
+		// up", not a question for the person.
+		summary.State = protocol.RecipeStateTodo
 	default:
 		summary.State = state
 	}
@@ -194,7 +211,20 @@ func (s *Service) Get(ctx context.Context, _ rpc.Caller, p protocol.RecipeGetPar
 			Default: in.Default, Options: in.Options, Min: in.Min, Max: in.Max,
 		})
 	}
+	if r.PerPerson != nil {
+		input := r.PerPerson.Input
+		detail.AccountInput = &input
+	}
 	out := protocol.RecipeGetResult{Recipe: detail, LastInputs: s.lastInputs()[r.ID]}
+	people, note, err := recipes.DoneFor(ctx, r, s.Probe)
+	if err != nil {
+		return out, err
+	}
+	if len(people) > 0 {
+		// The form starts from one of these accounts, and says the rest.
+		out.DoneFor, out.SetUp = people, &note
+		return out, nil
+	}
 	if out.LastInputs == nil {
 		setUp, err := recipes.AlreadySetUp(ctx, r, s.Probe)
 		if err != nil {

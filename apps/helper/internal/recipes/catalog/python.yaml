@@ -2,6 +2,11 @@ id: python
 title: Python
 description: The distribution's Python 3 with pip and venv, for scripts and Python apps.
 group: software
+# Debian and Ubuntu ship python3 on nearly every image: Python is there.
+# pip and venv often aren't; the note names them.
+set_up_when:
+  packages: [python3]
+  extras: [python3-pip, python3-venv]
 steps:
   - kind: apt.install
     packages: [python3, python3-pip, python3-venv]

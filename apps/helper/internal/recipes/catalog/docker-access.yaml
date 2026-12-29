@@ -2,9 +2,13 @@ id: docker-access
 title: Docker without sudo
 description: Let one user run docker commands without sudo. Membership of the docker group is as powerful as root, so only give it to an admin.
 group: software
+per_person:
+  input: username
+  check: docker-group
 inputs:
   - name: username
-    label: Username
+    label: Account
+    help: The account that may run docker without sudo. Accounts already in the docker group are listed above.
     type: username
 steps:
   - kind: user.groups

@@ -6,6 +6,7 @@ import { TerminalOffer } from "@/features/terminal/components/terminal-offer";
 import { SetupOverviewGuide } from "../guides/page-guides";
 import { useRecipes } from "../setup-hooks";
 import { nextRecipe, recommendedProgress } from "../setup-order";
+import { DatabaseCatalog } from "./database-catalog";
 import { JobHistory } from "./job-history";
 import { RecipeCatalog } from "./recipe-catalog";
 import { RootLoginSuggestion } from "./root-login-suggestion";
@@ -44,6 +45,7 @@ export function SetupOverview() {
       {/* The last offer of the wizard, once the recommended steps are done. */}
       {progress && !next && session.data?.role === "admin" && !session.data.setupOnly ? <TerminalOffer /> : null}
       <RecipeCatalog />
+      <DatabaseCatalog />
       {/* Job details can show file contents and package lists, so only admins see them. */}
       {session.data?.role === "admin" ? <JobHistory /> : null}
     </div>

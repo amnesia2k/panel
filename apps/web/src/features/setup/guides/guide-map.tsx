@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { AppGuide, AppRemoveGuide } from "./app-guides";
-import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide, SshPortGuide } from "./access-guides";
+import { AdminUserGuide, DockerAccessGuide, Fail2banGuide, FirewallGuide, SshHardeningGuide } from "./access-guides";
 import { DatabaseContainerGuide, DatabaseContainerRemoveGuide } from "./container-guides";
 import {
   MariadbDatabaseGuide,
@@ -85,7 +85,6 @@ export const GUIDES: Record<string, ComponentType<GuideContext>> = {
   "ssh-key-add": SshKeyAddGuide,
   "ssh-key-remove": SshKeyRemoveGuide,
   "ssh-password-login": SshPasswordLoginGuide,
-  "ssh-port": SshPortGuide,
   sqlite: SqliteGuide,
   swap: SwapGuide,
   "system-upgrade": SystemUpgradeGuide,

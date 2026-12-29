@@ -12,6 +12,18 @@ export function initialValues(recipe: RecipeDetail, last: Record<string, unknown
   return Object.fromEntries(recipe.inputs.map((input) => [input.name, initialValue(input, last[input.name])]));
 }
 
+/**
+ * Where a per-account recipe's form starts when nothing was applied yet: the
+ * person logged in (the account they most likely want it for), else an
+ * account it is already done for. Root is never suggested: these recipes
+ * refuse it.
+ */
+export function accountStart(recipe: RecipeDetail, me: string | undefined, doneFor: readonly string[] = []): Record<string, unknown> | undefined {
+  if (!recipe.accountInput) return undefined;
+  const account = me && me !== "root" ? me : doneFor[0];
+  return account ? { [recipe.accountInput]: account } : undefined;
+}
+
 function initialValue(input: RecipeInput, saved?: unknown): FieldValue {
   return asField(input, saved) ?? asField(input, input.default) ?? emptyField(input);
 }

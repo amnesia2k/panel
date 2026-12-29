@@ -1,6 +1,8 @@
 id: system-upgrade
 title: Install updates
-description: Bring every installed package up to date. The first thing to do on a new server, and worth repeating now and then.
-group: base
+description: Bring every installed package up to date. Worth doing on a new server and whenever updates are waiting.
+# Not a setup step: updates keep coming, so this lives on Settings > Server
+# updates, which the top bar links to when some are waiting.
+group: updates
 steps:
   - kind: apt.upgrade

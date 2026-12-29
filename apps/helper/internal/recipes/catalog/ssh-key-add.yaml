@@ -1,7 +1,7 @@
 id: ssh-key-add
 title: Add an SSH key
 description: Let a computer log in over SSH with its key instead of a password. The key goes into the account's authorized_keys; nothing else changes.
-group: access
+group: ssh
 instance: true
 inputs:
   - name: username

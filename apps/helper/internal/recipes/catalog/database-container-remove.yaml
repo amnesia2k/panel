@@ -1,7 +1,7 @@
 id: database-container-remove
 title: Delete a database container
 description: Stop and remove a database container the panel started, and delete its folder. Its data volume is kept unless you type the name again.
-group: software
+group: databases
 instance: true
 no_verify: true
 inputs:

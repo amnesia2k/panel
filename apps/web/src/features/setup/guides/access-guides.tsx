@@ -1,5 +1,4 @@
-import { Command, GuideHeading, HelpGuide, Note, Output, PlatformTabs, Step, Steps, Warning } from "@/components/help/help-guide";
-import { openTerminal } from "@/components/help/platform";
+import { Command, GuideHeading, HelpGuide, Note, Output, Step, Steps, Warning } from "@/components/help/help-guide";
 import { type GuideContext, valueOr } from "./guide-context";
 
 /** Where to turn when SSH stops letting you in. */
@@ -72,68 +71,6 @@ export function SshHardeningGuide({ host, me }: GuideContext) {
         </li>
         <li>With passwords off, only computers whose key is on the server can log in. A new laptop needs its key added first.</li>
         <li>Your sudo password and the panel login are unchanged.</li>
-      </ul>
-      <LockedOut />
-    </HelpGuide>
-  );
-}
-
-export function SshPortGuide({ host, me, values }: GuideContext) {
-  const port = valueOr(values, "port", "2222");
-  return (
-    <HelpGuide title="Need help? The full two-step process">
-      <p>
-        Moving SSH off port 22 doesn't stop a determined attacker, but it removes almost all of the automated noise from
-        your logs. It is done in two applies, so there is never a moment when SSH isn't reachable.
-      </p>
-      <Warning>
-        Many providers (AWS, Google Cloud, Azure, Oracle, Hetzner and DigitalOcean firewalls) filter traffic before it
-        reaches the server. If yours does, allow TCP port {port} in the provider's control panel <strong>before step 2</strong>,
-        or the new port will time out even though the server listens on it.
-      </Warning>
-      <PlatformTabs>
-        {(platform) => (
-          <Steps>
-            <Step title={`First apply: enter ${port} as the port, leave "close the old port" off, preview, and apply.`}>
-              <Note>SSH now listens on both 22 and {port}, and the server firewall lets {port} in. Nothing else changes yet.</Note>
-            </Step>
-            <Step title={`${openTerminal(platform)} Keep any SSH session you already have open, and log in on the new port:`}>
-              <Command text={`ssh -p ${port} ${me}@${host}`} />
-              <Note>
-                Logged in? Go on. If it hangs and then says <code>Connection timed out</code>, a firewall in front of the
-                server is blocking {port} (see the warning above). <code>Connection refused</code> means the first apply
-                didn't finish: check its job page.
-              </Note>
-            </Step>
-            <Step
-              title={`Optional but handy: save the port so plain "ssh myserver" works. Add this to ${
-                platform === "windows" ? "%USERPROFILE%\\.ssh\\config" : "~/.ssh/config"
-              } (create the file if it doesn't exist):`}
-            >
-              <Command text={`Host myserver\n  HostName ${host}\n  User ${me}\n  Port ${port}`} />
-              {platform === "windows" ? <Command label="Opens the file in Notepad:" text="notepad $env:USERPROFILE\.ssh\config" /> : null}
-            </Step>
-            <Step title={"Second apply: come back here, turn on \"close the old port\", preview and apply."}>
-              <Note>
-                The panel only allows it after it has seen a login on {port}. SSH then listens on {port} only, and port 22
-                is closed in the firewall.
-              </Note>
-            </Step>
-            <Step title="Check from your computer: the new port works and the old one doesn't.">
-              <Command text={`ssh -p ${port} ${me}@${host}`} />
-              <Command text={`ssh ${me}@${host}`} />
-              <Note>The second one should fail with "Connection refused" or time out.</Note>
-            </Step>
-          </Steps>
-        )}
-      </PlatformTabs>
-      <GuideHeading>Things that use SSH and need the new port too</GuideHeading>
-      <ul className="flex list-disc flex-col gap-1 pl-5">
-        <li>
-          <code>scp</code> takes it with a capital P: <code>scp -P {port} file.txt {me}@{host}:</code>
-        </li>
-        <li>Deploy tools, CI pipelines (GitHub Actions secrets), SFTP apps such as FileZilla or WinSCP, and VS Code Remote-SSH.</li>
-        <li>If you use fail2ban, it watches the SSH log, not a port, so it keeps working.</li>
       </ul>
       <LockedOut />
     </HelpGuide>

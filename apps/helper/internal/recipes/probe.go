@@ -35,6 +35,8 @@ type Prober interface {
 	// Upgradable returns what `apt-get upgrade` would upgrade now, and how
 	// old the package lists are.
 	Upgradable(ctx context.Context) (packages []string, listsAge time.Duration, err error)
+	// PendingUpgrades is Upgradable with the security updates picked out.
+	PendingUpgrades(ctx context.Context) (Upgrades, error)
 	// User looks a local account up; Exists is false if there is none.
 	User(ctx context.Context, name string) (UserInfo, error)
 	// AdminUsers lists the non-root members of the admin groups.
@@ -68,9 +70,6 @@ type Prober interface {
 	// DatabaseHas reports whether engine ("postgres", "mariadb") has a
 	// database or an account (kind "database", "user") of that name.
 	DatabaseHas(ctx context.Context, engine, kind, name string) (bool, error)
-	// SSHConnectionsOnPort counts SSH connections made to this server's
-	// port in the last 7 days (logged at LogLevel VERBOSE).
-	SSHConnectionsOnPort(ctx context.Context, port int) (int, error)
 	// Readlink reads a symlink; exists is true (and target "") for a
 	// path that is something else.
 	Readlink(ctx context.Context, path string) (target string, exists bool, err error)

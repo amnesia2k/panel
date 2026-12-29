@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
 import { SETTINGS_TAB_LABEL, activeSettingsTab, visibleSettingsTabs, type SettingsTab } from "../settings-tabs";
+import { ServerUpdatesPanel } from "@/features/server-updates/components/server-updates-panel";
 import { BrowserTerminalPanel } from "@/features/terminal/components/browser-terminal-panel";
 import { AccountPanel } from "./account-panel";
 import { AllowlistPanel } from "./allowlist-panel";
@@ -28,7 +29,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab }) {
   const active = activeSettingsTab(tab, tabs);
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
-      <PageHeader title="Settings" description="Your account and terminal, who can reach the panel, the audit log, and updates." />
+      <PageHeader title="Settings" description="Your account and terminal, who can reach the panel, the audit log, and updates for the server and the panel." />
       {/* Scrolls sideways on a phone instead of wrapping into a second row. */}
       <nav aria-label="Settings sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
         {tabs.map((t) => (
@@ -63,6 +64,7 @@ export function SettingsPage({ tab }: { tab: SettingsTab }) {
         </>
       ) : null}
       {active === "audit" ? <AuditPanel /> : null}
+      {active === "server-updates" ? <ServerUpdatesPanel /> : null}
       {active === "updates" ? <UpdatesPanel /> : null}
     </div>
   );

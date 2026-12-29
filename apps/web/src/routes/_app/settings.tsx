@@ -6,7 +6,7 @@ import { SETTINGS_TABS } from "@/features/settings/settings-tabs";
 import { updateOverviewQueryOptions } from "@/features/settings/updates-hooks";
 import { inBackground } from "@/lib/prefetch";
 
-/** ?tab=account|terminal|accounts|access|audit|updates (Your account when absent). */
+/** ?tab=account|terminal|accounts|access|audit|server-updates|updates (Your account when absent). */
 const searchSchema = z.object({
   tab: z.enum(SETTINGS_TABS).catch("account"),
 });

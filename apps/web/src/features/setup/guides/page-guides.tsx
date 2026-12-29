@@ -18,14 +18,25 @@ export function SetupOverviewGuide() {
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li><strong>Not set up</strong>: nothing from this recipe is on the server yet.</li>
         <li><strong>Partly done</strong>: some of it is already there (perhaps set up by hand); applying adds only the rest.</li>
-        <li><strong>Done</strong>: everything is in place. Applying again changes nothing.</li>
-        <li><strong>Needs your input</strong>: it can't tell what you want until you fill in its settings (a username, a port).</li>
+        <li>
+          <strong>Done</strong>: everything is in place, whether the panel did it or it was there already (the line under the
+          step says what was found). For Node.js, PM2 and Docker without sudo, done means done for the accounts it names;
+          open the step to set it up for another account too.
+        </li>
+        <li><strong>Needs your input</strong>: it can't tell what you want until you fill in its settings (a name, a password).</li>
         <li><strong>Blocked</strong>: something on the server must be dealt with first. The recipe says what, and why.</li>
       </ul>
       <GuideHeading>A brand-new server</GuideHeading>
       <p>
-        Follow the order of the list, or the “Next step” link above it: the admin user, updates, the firewall, then the
-        software your apps need. A typical Node.js server takes about 15 minutes.
+        Follow the order of the list, or the “Next step” link above it: the admin user, the firewall, then the software your
+        apps need. A typical Node.js server takes about 15 minutes. Install the waiting updates too: the top bar links to
+        Settings › Server updates whenever there are some.
+      </p>
+      <GuideHeading>Databases</GuideHeading>
+      <p>
+        Optional, so they don't count towards the progress above. Install only the engines your apps use; the ones already on
+        the server are shown as installed. To create a database and an account for one app, use that engine's row in
+        Databases.
       </p>
       <GuideHeading>A server already running apps</GuideHeading>
       <p>

@@ -118,3 +118,10 @@ export const USER_NAMES_CACHE_MS = 60_000;
  * numbers barely move in a minute.
  */
 export const SSH_SECURITY_CACHE_MS = 60_000;
+
+/**
+ * How long the pending-updates count (system.updates) is reused. Every open
+ * tab's top bar asks; the helper's own answer only changes when apt's state
+ * does. Short, so the count drops soon after the updates are installed.
+ */
+export const SERVER_UPDATES_CACHE_MS = 30_000;

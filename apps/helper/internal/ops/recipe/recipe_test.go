@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,5 +235,162 @@ func TestDockerSetUpOutsideThePanelIsDone(t *testing.T) {
 	}
 	if got := summary(&dockerProber{}); got.State == protocol.RecipeStateDone || got.SetUp != nil {
 		t.Fatalf("no docker: %+v", got)
+	}
+}
+
+// peopleProber is a server with people's accounts and what is in their
+// homes, set up outside the panel.
+type peopleProber struct {
+	countingProber
+	packages map[string]bool
+	users    map[string]recipes.UserInfo
+	dirs     map[string][]string
+	files    map[string]string
+	upgrades recipes.Upgrades
+}
+
+func (p *peopleProber) InstalledPackages(context.Context) (map[string]bool, error) {
+	return p.packages, nil
+}
+func (p *peopleProber) People(context.Context) ([]recipes.Person, error) {
+	var out []recipes.Person
+	for name := range p.users {
+		out = append(out, recipes.Person{Name: name})
+	}
+	return out, nil
+}
+func (p *peopleProber) User(_ context.Context, name string) (recipes.UserInfo, error) {
+	return p.users[name], nil
+}
+func (p *peopleProber) ListDir(_ context.Context, path string) ([]string, error) {
+	return p.dirs[path], nil
+}
+func (p *peopleProber) ReadFile(_ context.Context, path string) ([]byte, fs.FileMode, bool, error) {
+	content, ok := p.files[path]
+	return []byte(content), 0o644, ok, nil
+}
+func (p *peopleProber) PendingUpgrades(context.Context) (recipes.Upgrades, error) {
+	return p.upgrades, nil
+}
+
+func summaries(t *testing.T, p recipes.Prober) map[string]protocol.RecipeSummary {
+	t.Helper()
+	res, err := newService(t, p).List(context.Background(), rpc.Caller{}, rpc.NoParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]protocol.RecipeSummary{}
+	for _, r := range res.Recipes {
+		out[r.ID] = r
+	}
+	return out
+}
+
+// The owner's server: ola is in the docker group and has Node.js and PM2
+// through nvm, none of it applied by the panel. Every per-account step
+// used to say "Needs your input" without looking.
+func TestPerAccountStepsAreDoneForWhoeverHasThem(t *testing.T) {
+	p := &peopleProber{
+		packages: map[string]bool{},
+		users: map[string]recipes.UserInfo{
+			"ola": {Exists: true, Home: "/home/ola", Groups: []string{"docker", "ola", "sudo"}},
+			"sam": {Exists: true, Home: "/home/sam", Groups: []string{"sam"}},
+		},
+		dirs: map[string][]string{"/home/ola/.nvm/versions/node": {"v22.4.0", "v24.11.0", "garbage"}},
+		files: map[string]string{
+			"/home/ola/.nvm/versions/node/v22.4.0/lib/node_modules/pm2/package.json": `{"version":"7.1.4"}`,
+		},
+	}
+	got := summaries(t, p)
+	want := map[string]string{
+		"node":          "Done for ola (Node.js 24.11.0 through nvm).",
+		"pm2":           "Done for ola (PM2 7.1.4).",
+		"docker-access": "Done for ola (in the docker group).",
+	}
+	for id, note := range want {
+		s := got[id]
+		if s.State != protocol.RecipeStateDone || s.SetUp == nil || *s.SetUp != note || len(s.DoneFor) != 1 || s.DoneFor[0] != "ola" {
+			t.Fatalf("%s: %+v", id, s)
+		}
+	}
+
+	// Nobody has it: not set up, rather than a question for the person.
+	empty := summaries(t, &peopleProber{packages: map[string]bool{}, users: map[string]recipes.UserInfo{
+		"sam": {Exists: true, Home: "/home/sam", Groups: []string{"sam"}},
+	}})
+	for id := range want {
+		if s := empty[id]; s.State != protocol.RecipeStateTodo || s.DoneFor != nil {
+			t.Fatalf("%s with nobody: %+v", id, s)
+		}
+	}
+
+	// The form starts from the account it is done for.
+	detail, err := newService(t, p).Get(context.Background(), rpc.Caller{}, protocol.RecipeGetParams{ID: "node"})
+	if err != nil || len(detail.DoneFor) != 1 || detail.DoneFor[0] != "ola" || detail.SetUp == nil ||
+		detail.Recipe.AccountInput == nil || *detail.Recipe.AccountInput != "user" {
+		t.Fatalf("get: %+v %v", detail, err)
+	}
+}
+
+// Go and Python already on the server count as done, with a plain note of
+// what is there, instead of "Partly done" against the panel's own install.
+func TestToolchainsAlreadyThereAreDone(t *testing.T) {
+	cases := []struct {
+		name string
+		p    *peopleProber
+		id   string
+		note string
+	}{
+		{"apt's Go", &peopleProber{packages: map[string]bool{"golang-go": true}}, "go", "package golang-go"},
+		{"Go by hand", &peopleProber{packages: map[string]bool{}, files: map[string]string{"/usr/local/go/VERSION": "go1.25.3\ntime 2026-01-01"}}, "go", "go1.25.3 in /usr/local/go"},
+		{"Python without pip", &peopleProber{packages: map[string]bool{"python3": true, "python3-venv": true}}, "python", "Not installed yet: python3-pip;"},
+		{"Node.js for everyone", &peopleProber{packages: map[string]bool{"nodejs": true}}, "node", "package nodejs"},
+		{"PM2 for everyone", &peopleProber{packages: map[string]bool{}, files: map[string]string{"/usr/lib/node_modules/pm2/package.json": "{}"}}, "pm2", "/usr/lib/node_modules/pm2)"},
+	}
+	for _, c := range cases {
+		s := summaries(t, c.p)[c.id]
+		if s.State != protocol.RecipeStateDone || s.SetUp == nil || !strings.Contains(*s.SetUp, c.note) {
+			t.Fatalf("%s: %+v", c.name, s)
+		}
+	}
+	if s := summaries(t, &peopleProber{packages: map[string]bool{}})["go"]; s.State == protocol.RecipeStateDone {
+		t.Fatalf("no Go: %+v", s)
+	}
+}
+
+func TestUpdatesCountsWhatWaits(t *testing.T) {
+	p := &peopleProber{upgrades: recipes.Upgrades{Packages: []string{"openssl", "htop"}, Security: []string{"openssl"}, ListsAge: 3 * time.Hour}}
+	res, err := newService(t, p).Updates(context.Background(), rpc.Caller{}, rpc.NoParams{})
+	if err != nil || len(res.Packages) != 2 || len(res.Security) != 1 || res.ListsAgeSeconds == nil || *res.ListsAgeSeconds != 3*3600 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	none, err := newService(t, &peopleProber{upgrades: recipes.Upgrades{ListsAge: recipes.NoLists}}).Updates(context.Background(), rpc.Caller{}, rpc.NoParams{})
+	if err != nil || none.Packages == nil || none.Security == nil || none.ListsAgeSeconds != nil {
+		t.Fatalf("no lists: %+v %v", none, err)
+	}
+}
+
+// staleProber answers Upgradable with lists of a given age.
+type staleProber struct {
+	countingProber
+	age time.Duration
+}
+
+func (p *staleProber) Upgradable(context.Context) ([]string, time.Duration, error) {
+	return nil, p.age, nil
+}
+
+func TestListsAreRefreshedOnlyWhenNothingElseDoes(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	fresh := &Service{Probe: &staleProber{age: 13 * time.Hour}}
+	if fresh.listsNeedRefresh(context.Background(), time.Time{}, now) {
+		t.Fatal("lists apt's timer refreshed this morning were refreshed again")
+	}
+	stale := &Service{Probe: &staleProber{age: 3 * 24 * time.Hour}}
+	if !stale.listsNeedRefresh(context.Background(), time.Time{}, now) {
+		t.Fatal("three-day-old lists weren't refreshed")
+	}
+	if stale.listsNeedRefresh(context.Background(), now.Add(-time.Hour), now) {
+		t.Fatal("refreshed again an hour after the last try")
 	}
 }

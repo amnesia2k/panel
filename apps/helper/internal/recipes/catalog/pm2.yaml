@@ -2,10 +2,17 @@ id: pm2
 title: PM2
 description: PM2 keeps Node.js apps running and restarts them when they crash. Installed under the user's default Node.js, with log rotation, and started at boot as that user.
 group: software
+per_person:
+  input: user
+  check: pm2
+# PM2 installed for everyone with sudo npm install -g pm2.
+set_up_when:
+  files: [/usr/lib/node_modules/pm2/package.json, /usr/local/lib/node_modules/pm2/package.json]
+  note: Apps the panel deploys run under the account's own PM2 (through nvm), so apply this for the account that runs them before deploying one.
 inputs:
   - name: user
-    label: For the user
-    help: The user Node.js was set up for. Apps run as this user, never as root.
+    label: Account
+    help: The account Node.js was set up for. PM2 runs as this account, with its apps, never as root. To run apps as several accounts, apply this once for each.
     type: username
 steps:
   - kind: pm2.install

@@ -1,7 +1,7 @@
 id: redis-user
 title: Redis account
 description: A Redis or Valkey account with its own password, for one app. It can't run admin or dangerous commands (CONFIG, FLUSHALL, KEYS...), and can be kept to its own keys.
-group: software
+group: databases
 inputs:
   - name: user
     label: Account name

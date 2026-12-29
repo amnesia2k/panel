@@ -56,6 +56,8 @@ export const recipeSummarySchema = z.object({
   blocked: z.string().optional(),
   /** How the software got here without the panel; state is done then. */
   setUp: z.string().optional(),
+  /** Per-account recipes: the accounts it is already done for. */
+  doneFor: z.array(z.string()).optional(),
 });
 export type RecipeSummary = z.infer<typeof recipeSummarySchema>;
 
@@ -77,6 +79,8 @@ export const recipeDetailSchema = z.object({
   description: z.string(),
   group: z.string(),
   inputs: z.array(recipeInputSchema),
+  /** Per-account recipes: the input that names the account. */
+  accountInput: z.string().optional(),
 });
 export type RecipeDetail = z.infer<typeof recipeDetailSchema>;
 
@@ -143,6 +147,8 @@ export const recipeResultSchema = z.object({
   lastInputs: z.record(z.string(), z.unknown()).optional(),
   /** How the software got here without the panel, if it did. */
   setUp: z.string().optional(),
+  /** Per-account recipes: the accounts it is already done for. */
+  doneFor: z.array(z.string()).optional(),
 });
 export type RecipeWithLastInputs = z.infer<typeof recipeResultSchema>;
 export const jobResultSchema = z.object({ job: jobSchema });
