@@ -2356,6 +2356,545 @@ export interface LspStopResult {
   stopped: boolean;
 }
 
+/**
+ * Whose eyes the explorer uses: self is the logged-in account (the kernel checks its permissions, as for ls over SSH); root needs View as root switched on (files.rootOn) or a root login.
+ */
+export type FilesMode = "self" | "root";
+
+/**
+ * What a name is, as lstat sees it (a link is not followed). other is a socket, FIFO or device.
+ */
+export type FilesKind = "dir" | "file" | "link" | "other";
+
+/**
+ * The kernel said Permission denied: ls -ld of the closest folder the account couldn't open, so the page can say why.
+ */
+export interface FilesDenied {
+  path: string;
+  owner: string;
+  group: string;
+  /**
+   * Mode bits (st_mode & 07777).
+   */
+  perm: number;
+  /**
+   * The account the call ran as.
+   */
+  as: string;
+}
+
+export interface FilesLsParams {
+  /**
+   * An absolute path. Links are followed as cd follows them.
+   */
+  path: string;
+  mode: FilesMode;
+  /**
+   * Skip this many entries of the sorted listing (paging through a big folder).
+   */
+  offset: number;
+  limit: number;
+}
+
+export interface FilesLsEntry {
+  name: string;
+  kind: FilesKind;
+  /**
+   * For other: socket, fifo, char device or block device. Empty otherwise.
+   */
+  type: string;
+  size: number;
+  /**
+   * Mode bits (st_mode & 07777).
+   */
+  perm: number;
+  /**
+   * User name, or the number when it has none.
+   */
+  owner: string;
+  group: string;
+  modified: string;
+  /**
+   * Where a link points, as written (readlink). Empty for anything else.
+   */
+  target: string;
+  /**
+   * A link whose target doesn't exist (or can't be reached).
+   */
+  broken: boolean;
+  /**
+   * A link to a folder: opening it lists that folder.
+   */
+  targetDir: boolean;
+  /**
+   * One of Panel's own secrets: listed but never read, even as root.
+   */
+  locked: boolean;
+  /**
+   * Likely holds passwords or keys: reading it needs the password again and is audited.
+   */
+  secret: boolean;
+}
+
+export interface FilesLsResult {
+  /**
+   * The path as asked (cleaned).
+   */
+  path: string;
+  /**
+   * Where it really is, after links.
+   */
+  realPath: string;
+  /**
+   * The account the listing ran as.
+   */
+  as: string;
+  entries: FilesLsEntry[];
+  /**
+   * Names in the folder (up to the name cap).
+   */
+  total: number;
+  offset: number;
+  /**
+   * The folder has more names than the helper reads (100,000).
+   */
+  truncated: boolean;
+  /**
+   * Something to know about this folder (the helper's private /tmp), or empty.
+   */
+  note: string;
+  denied?: FilesDenied;
+}
+
+export interface FilesPathParams {
+  path: string;
+  mode: FilesMode;
+}
+
+export interface FilesStatResult {
+  path: string;
+  /**
+   * Where it really is, after links: a write lands there.
+   */
+  realPath: string;
+  kind: FilesKind;
+  type: string;
+  size: number;
+  perm: number;
+  owner: string;
+  group: string;
+  uid: number;
+  gid: number;
+  modified: string;
+  accessed: string;
+  changed: string;
+  target: string;
+  broken: boolean;
+  /**
+   * What the content is, as file(1) would say it in short: "UTF-8 text", "PNG image", "gzip archive".
+   */
+  description: string;
+  /**
+   * The Debian package that owns it (dpkg -S), or empty.
+   */
+  package: string;
+  /**
+   * The id in Panel's marker comment (# Managed by Panel — id: ...), or empty.
+   */
+  panelId: string;
+  /**
+   * The app folder it is in (the Apps page), or empty.
+   */
+  appFolder: string;
+  secret: boolean;
+  locked: boolean;
+  /**
+   * Why a change here needs care (typed confirmation), or empty.
+   */
+  protected: string;
+  /**
+   * The account a change here would be made as, for this caller and mode.
+   */
+  writeAs: string;
+  /**
+   * The test run before a save here is kept (sshd -t, nginx -t), or empty.
+   */
+  check: string;
+  denied?: FilesDenied;
+}
+
+export interface FilesCatResult {
+  path: string;
+  /**
+   * A folder (or a link to one): list it instead.
+   */
+  folder: boolean;
+  /**
+   * The whole file's size (0 for most /proc files, which are read up to the cap).
+   */
+  size: number;
+  binary: boolean;
+  truncated: boolean;
+  /**
+   * Text, the first 1 MB. Empty for binary files and images.
+   */
+  content: string;
+  /**
+   * An image's bytes in base64 (PNG, JPEG, GIF, WebP, SVG), at most 4 MiB; drawn as an image, never as markup.
+   */
+  image: string;
+  mime: string;
+  /**
+   * A whole UTF-8 text file's version, to save it back with files.save.
+   */
+  sha256?: string;
+  denied?: FilesDenied;
+}
+
+export interface FilesCompleteResult {
+  /**
+   * The folder the last name is completed in.
+   */
+  dir: string;
+  matches: {
+    name: string;
+    /**
+     * A folder, or a link to one.
+     */
+    dir: boolean;
+  }[];
+  /**
+   * The longest start every match shares, as bash completes to.
+   */
+  common: string;
+  truncated: boolean;
+}
+
+export interface FilesSearchParams {
+  path: string;
+  mode: FilesMode;
+  /**
+   * A name pattern as find -iname takes (*.conf), or plain text matched anywhere in the name.
+   */
+  query: string;
+}
+
+export interface FilesSearchResult {
+  results: {
+    path: string;
+    kind: FilesKind;
+  }[];
+  /**
+   * Stopped at 1,000 results.
+   */
+  truncated: boolean;
+  /**
+   * Stopped after 10 seconds.
+   */
+  timedOut: boolean;
+  /**
+   * Folders the account couldn't open.
+   */
+  skipped: number;
+}
+
+export interface FilesJobStarted {
+  jobId: string;
+}
+
+export interface FilesJobParams {
+  jobId: string;
+}
+
+export interface FilesSize {
+  name: string;
+  kind: FilesKind;
+  /**
+   * Bytes on disk, as du counts them.
+   */
+  size: number;
+}
+
+export interface FilesJobResult {
+  id: string;
+  kind: "sizes" | "copy" | "move" | "remove" | "chmod" | "chown" | "upload" | "compress" | "extract" | "download";
+  state: "running" | "succeeded" | "failed" | "cancelled";
+  /**
+   * Entries handled so far.
+   */
+  done: number;
+  /**
+   * Entries to handle, when known (0: unknown).
+   */
+  total: number;
+  bytes: number;
+  /**
+   * What happened, in a sentence, once it ended.
+   */
+  message: string;
+  error: string;
+  /**
+   * Folder sizes, biggest first.
+   */
+  sizes: FilesSize[];
+  /**
+   * What the job made (the copy, the archive, the uploaded file).
+   */
+  path: string;
+}
+
+export interface FilesJobCancelResult {
+  cancelled: boolean;
+}
+
+export interface FilesSaveParams {
+  path: string;
+  mode: FilesMode;
+  content: string;
+  baseSha256: string;
+  /**
+   * A protected path's name, typed. Empty elsewhere.
+   */
+  confirm: string;
+}
+
+export interface FilesSaveResult {
+  sha256: string;
+  /**
+   * Where the previous version was kept, or empty for a new file.
+   */
+  backup: string;
+  /**
+   * The test that passed before the save was kept, or empty.
+   */
+  check: string;
+  checkOutput: string;
+}
+
+export interface FilesMakeParams {
+  path: string;
+  mode: FilesMode;
+  kind: "file" | "dir";
+  confirm: string;
+}
+
+export interface FilesMoveParams {
+  from: string;
+  to: string;
+  mode: FilesMode;
+  confirm: string;
+}
+
+export interface FilesChangeResult {
+  path: string;
+  /**
+   * Set when the change runs as a job (between filesystems, a folder, -R): follow it with files.job.
+   */
+  jobId: string;
+  /**
+   * Where a deleted file was kept, or empty.
+   */
+  backup: string;
+  /**
+   * Entries changed, when done at once.
+   */
+  changed: number;
+}
+
+export interface FilesPreviewResult {
+  kind: FilesKind;
+  files: number;
+  folders: number;
+  bytes: number;
+  largest: {
+    path: string;
+    size: number;
+  }[];
+  /**
+   * Counting stopped (100,000 entries or 10 seconds): there is at least this much.
+   */
+  truncated: boolean;
+  protected: string;
+  /**
+   * Deleting it keeps a backup (a file up to 10 MB).
+   */
+  backup: boolean;
+  /**
+   * A folder with nothing in it.
+   */
+  empty: boolean;
+}
+
+export interface FilesConfirmParams {
+  path: string;
+  mode: FilesMode;
+  /**
+   * The name, typed: for a folder that isn't empty, and for a protected path.
+   */
+  confirm: string;
+}
+
+export interface FilesChmodParams {
+  path: string;
+  mode: FilesMode;
+  perm: number;
+  /**
+   * chmod -R: everything inside a folder too (links are never followed).
+   */
+  recursive: boolean;
+  confirm: string;
+}
+
+export interface FilesChownParams {
+  path: string;
+  mode: FilesMode;
+  owner: string;
+  group: string;
+  recursive: boolean;
+  confirm: string;
+}
+
+export interface FilesUploadStartParams {
+  /**
+   * The folder it goes in.
+   */
+  dir: string;
+  /**
+   * The file's name, or a path inside dir for a folder upload (site/css/app.css).
+   */
+  name: string;
+  size: number;
+  mode: FilesMode;
+  /**
+   * Replace a file already there (the page asked first).
+   */
+  replace: boolean;
+}
+
+export interface FilesUploadStartResult {
+  uploadId: string;
+  chunkSize: number;
+}
+
+export interface FilesUploadChunkParams {
+  uploadId: string;
+  /**
+   * Chunks arrive in order, from 0.
+   */
+  index: number;
+  /**
+   * At most 1 MiB, base64.
+   */
+  data: string;
+}
+
+export interface FilesUploadChunkResult {
+  received: number;
+}
+
+export interface FilesUploadIdParams {
+  uploadId: string;
+}
+
+export interface FilesDownloadStartParams {
+  path: string;
+  mode: FilesMode;
+  /**
+   * file for a file; a folder as an archive.
+   */
+  format: "file" | "tar.gz" | "zip";
+}
+
+export interface FilesDownloadStartResult {
+  downloadId: string;
+  /**
+   * The file name to save it as.
+   */
+  name: string;
+  /**
+   * A file's size; 0 for an archive, which is written while it is read.
+   */
+  size: number;
+}
+
+export interface FilesDownloadReadParams {
+  downloadId: string;
+  offset: number;
+}
+
+export interface FilesDownloadReadResult {
+  /**
+   * The next part, base64, at most 512 KiB before encoding. Empty while an archive is still being written.
+   */
+  data: string;
+  done: boolean;
+  error: string;
+}
+
+export interface FilesDownloadEndParams {
+  downloadId: string;
+}
+
+export interface FilesCompressParams {
+  dir: string;
+  /**
+   * @minItems 1
+   * @maxItems 1000
+   */
+  names: [string, ...string[]];
+  mode: FilesMode;
+  /**
+   * The archive's name, made in dir.
+   */
+  name: string;
+  format: "tar.gz" | "zip";
+}
+
+export interface FilesExtractParams {
+  /**
+   * A .tar.gz, .tgz, .tar or .zip file.
+   */
+  path: string;
+  mode: FilesMode;
+  /**
+   * The folder to extract into (made if missing).
+   */
+  dest: string;
+}
+
+export interface FilesAccountsParams {}
+
+export interface FilesAccount {
+  name: string;
+  uid: number;
+  home: string;
+}
+
+export interface FilesAccountsResult {
+  me: FilesAccount;
+  users: FilesAccount[];
+  groups: {
+    name: string;
+    gid: number;
+  }[];
+  uploadMaxBytes: number;
+  uploadKeepFreeBytes: number;
+}
+
+export interface FilesRootParams {}
+
+export interface FilesRootStatusResult {
+  on: boolean;
+  /**
+   * Until View as root turns itself off.
+   */
+  secondsLeft: number;
+  /**
+   * The account is root: everything already happens as root.
+   */
+  always: boolean;
+}
+
 export type Role = "public" | "viewer" | "admin";
 
 export interface RpcMethods {
@@ -2447,6 +2986,35 @@ export interface RpcMethods {
   "databases.dumpStart": { params: DatabasesDumpStartParams; result: DatabasesDumpStartResult };
   "databases.dumpRead": { params: DatabasesDumpReadParams; result: DatabasesDumpReadResult };
   "databases.dumpDelete": { params: DatabasesDumpDeleteParams; result: DatabasesDumpDeleteResult };
+  "files.ls": { params: FilesLsParams; result: FilesLsResult };
+  "files.stat": { params: FilesPathParams; result: FilesStatResult };
+  "files.cat": { params: FilesPathParams; result: FilesCatResult };
+  "files.complete": { params: FilesPathParams; result: FilesCompleteResult };
+  "files.search": { params: FilesSearchParams; result: FilesSearchResult };
+  "files.sizes": { params: FilesPathParams; result: FilesJobStarted };
+  "files.job": { params: FilesJobParams; result: FilesJobResult };
+  "files.jobCancel": { params: FilesJobParams; result: FilesJobCancelResult };
+  "files.preview": { params: FilesPathParams; result: FilesPreviewResult };
+  "files.save": { params: FilesSaveParams; result: FilesSaveResult };
+  "files.make": { params: FilesMakeParams; result: FilesChangeResult };
+  "files.move": { params: FilesMoveParams; result: FilesChangeResult };
+  "files.copy": { params: FilesMoveParams; result: FilesChangeResult };
+  "files.remove": { params: FilesConfirmParams; result: FilesChangeResult };
+  "files.chmod": { params: FilesChmodParams; result: FilesChangeResult };
+  "files.chown": { params: FilesChownParams; result: FilesChangeResult };
+  "files.uploadStart": { params: FilesUploadStartParams; result: FilesUploadStartResult };
+  "files.uploadChunk": { params: FilesUploadChunkParams; result: FilesUploadChunkResult };
+  "files.uploadFinish": { params: FilesUploadIdParams; result: FilesJobStarted };
+  "files.uploadCancel": { params: FilesUploadIdParams; result: FilesJobCancelResult };
+  "files.downloadStart": { params: FilesDownloadStartParams; result: FilesDownloadStartResult };
+  "files.downloadRead": { params: FilesDownloadReadParams; result: FilesDownloadReadResult };
+  "files.downloadEnd": { params: FilesDownloadEndParams; result: FilesJobCancelResult };
+  "files.compress": { params: FilesCompressParams; result: FilesJobStarted };
+  "files.extract": { params: FilesExtractParams; result: FilesJobStarted };
+  "files.accounts": { params: FilesAccountsParams; result: FilesAccountsResult };
+  "files.rootOn": { params: FilesRootParams; result: FilesRootStatusResult };
+  "files.rootOff": { params: FilesRootParams; result: FilesRootStatusResult };
+  "files.rootStatus": { params: FilesRootParams; result: FilesRootStatusResult };
 }
 
 export type RpcMethodName = keyof RpcMethods;
@@ -2540,4 +3108,33 @@ export const METHODS = {
   "databases.dumpStart": { role: "admin", destructive: true, setup: false },
   "databases.dumpRead": { role: "admin", destructive: false, setup: false },
   "databases.dumpDelete": { role: "admin", destructive: false, setup: false },
+  "files.ls": { role: "viewer", destructive: false, setup: false },
+  "files.stat": { role: "viewer", destructive: false, setup: false },
+  "files.cat": { role: "viewer", destructive: false, setup: false },
+  "files.complete": { role: "viewer", destructive: false, setup: false },
+  "files.search": { role: "viewer", destructive: false, setup: false },
+  "files.sizes": { role: "viewer", destructive: false, setup: false },
+  "files.job": { role: "viewer", destructive: false, setup: false },
+  "files.jobCancel": { role: "viewer", destructive: false, setup: false },
+  "files.preview": { role: "viewer", destructive: false, setup: false },
+  "files.save": { role: "admin", destructive: false, setup: false },
+  "files.make": { role: "admin", destructive: false, setup: false },
+  "files.move": { role: "admin", destructive: false, setup: false },
+  "files.copy": { role: "admin", destructive: false, setup: false },
+  "files.remove": { role: "admin", destructive: true, setup: false },
+  "files.chmod": { role: "admin", destructive: false, setup: false },
+  "files.chown": { role: "admin", destructive: false, setup: false },
+  "files.uploadStart": { role: "admin", destructive: false, setup: false },
+  "files.uploadChunk": { role: "admin", destructive: false, setup: false },
+  "files.uploadFinish": { role: "admin", destructive: false, setup: false },
+  "files.uploadCancel": { role: "admin", destructive: false, setup: false },
+  "files.downloadStart": { role: "viewer", destructive: false, setup: false },
+  "files.downloadRead": { role: "viewer", destructive: false, setup: false },
+  "files.downloadEnd": { role: "viewer", destructive: false, setup: false },
+  "files.compress": { role: "admin", destructive: false, setup: false },
+  "files.extract": { role: "admin", destructive: false, setup: false },
+  "files.accounts": { role: "viewer", destructive: false, setup: false },
+  "files.rootOn": { role: "admin", destructive: true, setup: false },
+  "files.rootOff": { role: "admin", destructive: false, setup: false },
+  "files.rootStatus": { role: "viewer", destructive: false, setup: false },
 } as const satisfies Record<RpcMethodName, { role: Role; destructive: boolean; setup: boolean }>;

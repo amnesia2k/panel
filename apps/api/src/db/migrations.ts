@@ -195,4 +195,20 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE database_connections ADD COLUMN ssh_host_key TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    id: 8,
+    name: 'file explorer pins',
+    // Folders each account pinned in the file explorer's side list
+    // (TODO.md › Phase 8.3). Only the path: access is checked by the helper
+    // every time one is opened, as the account.
+    sql: `
+      CREATE TABLE file_pins (
+        server_id  TEXT NOT NULL,
+        account    TEXT NOT NULL,
+        path       TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (server_id, account, path)
+      ) STRICT;
+    `,
+  },
 ];

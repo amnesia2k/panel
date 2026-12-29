@@ -616,6 +616,209 @@
       "role": "admin",
       "destructive": false,
       "setup": false
+    },
+    "files.ls": {
+      "params": "FilesLsParams",
+      "result": "FilesLsResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.stat": {
+      "params": "FilesPathParams",
+      "result": "FilesStatResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.cat": {
+      "params": "FilesPathParams",
+      "result": "FilesCatResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.complete": {
+      "params": "FilesPathParams",
+      "result": "FilesCompleteResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.search": {
+      "params": "FilesSearchParams",
+      "result": "FilesSearchResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.sizes": {
+      "params": "FilesPathParams",
+      "result": "FilesJobStarted",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.job": {
+      "params": "FilesJobParams",
+      "result": "FilesJobResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.jobCancel": {
+      "params": "FilesJobParams",
+      "result": "FilesJobCancelResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.preview": {
+      "params": "FilesPathParams",
+      "result": "FilesPreviewResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.save": {
+      "params": "FilesSaveParams",
+      "result": "FilesSaveResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.make": {
+      "params": "FilesMakeParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.move": {
+      "params": "FilesMoveParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.copy": {
+      "params": "FilesMoveParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.remove": {
+      "params": "FilesConfirmParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "files.chmod": {
+      "params": "FilesChmodParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.chown": {
+      "params": "FilesChownParams",
+      "result": "FilesChangeResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.uploadStart": {
+      "params": "FilesUploadStartParams",
+      "result": "FilesUploadStartResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.uploadChunk": {
+      "params": "FilesUploadChunkParams",
+      "result": "FilesUploadChunkResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.uploadFinish": {
+      "params": "FilesUploadIdParams",
+      "result": "FilesJobStarted",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.uploadCancel": {
+      "params": "FilesUploadIdParams",
+      "result": "FilesJobCancelResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.downloadStart": {
+      "params": "FilesDownloadStartParams",
+      "result": "FilesDownloadStartResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.downloadRead": {
+      "params": "FilesDownloadReadParams",
+      "result": "FilesDownloadReadResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.downloadEnd": {
+      "params": "FilesDownloadEndParams",
+      "result": "FilesJobCancelResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.compress": {
+      "params": "FilesCompressParams",
+      "result": "FilesJobStarted",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.extract": {
+      "params": "FilesExtractParams",
+      "result": "FilesJobStarted",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.accounts": {
+      "params": "FilesAccountsParams",
+      "result": "FilesAccountsResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
+    },
+    "files.rootOn": {
+      "params": "FilesRootParams",
+      "result": "FilesRootStatusResult",
+      "role": "admin",
+      "destructive": true,
+      "setup": false
+    },
+    "files.rootOff": {
+      "params": "FilesRootParams",
+      "result": "FilesRootStatusResult",
+      "role": "admin",
+      "destructive": false,
+      "setup": false
+    },
+    "files.rootStatus": {
+      "params": "FilesRootParams",
+      "result": "FilesRootStatusResult",
+      "role": "viewer",
+      "destructive": false,
+      "setup": false
     }
   }
 }

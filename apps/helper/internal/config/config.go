@@ -47,16 +47,38 @@ type Server struct {
 	BasePath string `toml:"base_path"`
 }
 
+// Files is the [files] table: the file explorer's upload limits.
+type Files struct {
+	// UploadMaxMB is the biggest file one upload may be.
+	UploadMaxMB int `toml:"upload_max_mb"`
+	// UploadKeepFreeMB is the free space an upload must leave on the disk,
+	// so a big upload never fills the disk a production app writes to.
+	UploadKeepFreeMB int `toml:"upload_keep_free_mb"`
+}
+
+// Upload limit defaults and bounds (megabytes). 100 GB is far past what a
+// browser upload should carry; scp or rsync is the tool for that.
+const (
+	DefaultUploadMaxMB      = 1024
+	DefaultUploadKeepFreeMB = 1024
+	maxUploadMB             = 100 * 1024
+)
+
 // Config is what the helper reads.
 type Config struct {
 	Auth   Auth   `toml:"auth"`
 	Server Server `toml:"server"`
+	Files  Files  `toml:"files"`
 }
 
 // Load reads path. A missing file gives the defaults, so the helper still
 // starts in development without a config.
 func Load(path string) (Config, error) {
-	cfg := Config{Auth: Auth{AllowRoot: DefaultAllowRoot, AdminGroups: DefaultAdminGroups}, Server: Server{Port: DefaultPort}}
+	cfg := Config{
+		Auth:   Auth{AllowRoot: DefaultAllowRoot, AdminGroups: DefaultAdminGroups},
+		Server: Server{Port: DefaultPort},
+		Files:  Files{UploadMaxMB: DefaultUploadMaxMB, UploadKeepFreeMB: DefaultUploadKeepFreeMB},
+	}
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return cfg, nil
@@ -68,6 +90,12 @@ func Load(path string) (Config, error) {
 	}
 	if cfg.Server.BasePath != "" && !basePath.MatchString(cfg.Server.BasePath) {
 		return Config{}, fmt.Errorf("server.base_path: %q must look like /p-7f3a9c", cfg.Server.BasePath)
+	}
+	if cfg.Files.UploadMaxMB < 1 || cfg.Files.UploadMaxMB > maxUploadMB {
+		return Config{}, fmt.Errorf("files.upload_max_mb: %d must be 1 to %d", cfg.Files.UploadMaxMB, maxUploadMB)
+	}
+	if cfg.Files.UploadKeepFreeMB < 0 || cfg.Files.UploadKeepFreeMB > maxUploadMB {
+		return Config{}, fmt.Errorf("files.upload_keep_free_mb: %d must be 0 to %d", cfg.Files.UploadKeepFreeMB, maxUploadMB)
 	}
 	if len(cfg.Auth.AdminGroups) == 0 {
 		return Config{}, errors.New("auth.admin_groups must list at least one group")

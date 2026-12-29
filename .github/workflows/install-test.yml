@@ -214,6 +214,27 @@ jobs:
           BASE: ${{ matrix.base }}
         run: sh installer/test/run-ssh-access-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
 
+  # Phase 8.3: the file explorer. Browsing as a non-admin, View as root,
+  # an upload in chunks, editing /etc/nginx with nginx -t, deleting with a
+  # backup, downloads.
+  files:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        base: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-amd64
+          path: dist/ci
+      - name: Files test on ${{ matrix.base }}
+        env:
+          BASE: ${{ matrix.base }}
+        run: sh installer/test/run-files-test.sh "$(find dist/ci -name 'panel-*.tar.gz' | head -n 1)"
+
   # Updating from the browser: the built release is published by a local
   # HTTPS release server signed with a test key (config keys release_url,
   # release_pubkey, latest_url), updated to through the API, then a broken

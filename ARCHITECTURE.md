@@ -323,6 +323,31 @@ Shared data rules:
 > random port on 127.0.0.1. The pool's close closes the tunnel, and a tunnel
 > that drops closes the connection's pools.
 
+> **Panel: the file explorer (Phase 8.3).** The helper's
+> `internal/ops/explorer` package does the work and holds every rule
+> (`rules.go`: never-shown, secret, protected, Panel's own folders, which
+> config check a save needs), so a page or a compromised API can't skip
+> them; the API (`app/files/controllers/explorer.controller.ts`) only maps
+> routes to `files.*` calls with the session's ticket. Paths are absolute
+> and opened from a cached `/` with `openat2(RESOLVE_IN_ROOT |
+> RESOLVE_NO_MAGICLINKS)` (`beneath/rootfs_linux.go`). Each call runs as
+> the logged-in account: `beneath.As` locks the OS thread, sets
+> `setgroups`/`setfsgid`/`setfsuid` for the call and puts root's back in a
+> deferred restore that also runs on a panic, so the kernel, not Panel,
+> decides what an account may see. View as root is a 15-minute lease per
+> helper ticket, kept in the helper's memory and audited on and off.
+> Long work (copies across filesystems, recursive deletes and chmods,
+> folder sizes, archives, upload finishing) runs as in-memory jobs with a
+> cancel and a panic guard, at most a few per account. Uploads are staged
+> in `/var/lib/panel/uploads/` (root only, cleaned hourly, covered by the
+> uninstaller's removal of the state folder) and moved into place as the
+> target account. Downloads stream over their own helper connection
+> (`HELPER_RPC_CONNECT`, `explorer-downloads.service.ts`), because the
+> shared connection answers calls in order and a large download would hold
+> up every page. Helper messages may be up to 4 MiB, for 1 MiB upload
+> chunks in base64. Pinned folders are the only API-side state
+> (`file_pins`, migration 8, `repositories/sqlite-file-pins.repository.ts`).
+
 ## 4. Background work
 
 | Need | Use |

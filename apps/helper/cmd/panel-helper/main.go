@@ -258,6 +258,8 @@ func run() error {
 		Audit:      auditLog.Record,
 	}
 	lspService.Register(srv)
+	explorerService := newExplorer(*stateDir, cfg, auditLog.Record, recipeService.Probe)
+	explorerService.Register(srv)
 	if err := srv.CheckComplete(); err != nil {
 		return err
 	}
@@ -265,6 +267,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go lspService.Run(ctx)
+	go explorerService.Run(ctx)
 	log.Info("panel-helper listening", "socket", *socketPath, "version", version, "client_user", *clientUser, "allow_root", cfg.Auth.AllowRoot, "claimed", authService.Claim.Claimed(), "setup_mode", authService.Claim.SetupMode())
 	err = srv.Serve(ctx, ln)
 	_ = os.Remove(*socketPath)

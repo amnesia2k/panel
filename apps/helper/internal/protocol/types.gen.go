@@ -1049,6 +1049,182 @@ const FileEntryKindFile FileEntryKind = "file"
 const FileEntryKindLink FileEntryKind = "link"
 const FileEntryKindOther FileEntryKind = "other"
 
+type FilesAccount struct {
+	// Home corresponds to the JSON schema field "home".
+	Home string `json:"home"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Uid corresponds to the JSON schema field "uid".
+	Uid int `json:"uid"`
+}
+
+type FilesAccountsResult struct {
+	// Groups corresponds to the JSON schema field "groups".
+	Groups []FilesAccountsResultGroupsElem `json:"groups"`
+
+	// Me corresponds to the JSON schema field "me".
+	Me FilesAccount `json:"me"`
+
+	// UploadKeepFreeBytes corresponds to the JSON schema field "uploadKeepFreeBytes".
+	UploadKeepFreeBytes int `json:"uploadKeepFreeBytes"`
+
+	// UploadMaxBytes corresponds to the JSON schema field "uploadMaxBytes".
+	UploadMaxBytes int `json:"uploadMaxBytes"`
+
+	// Users corresponds to the JSON schema field "users".
+	Users []FilesAccount `json:"users"`
+}
+
+type FilesAccountsResultGroupsElem struct {
+	// Gid corresponds to the JSON schema field "gid".
+	Gid int `json:"gid"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type FilesCatResult struct {
+	// Binary corresponds to the JSON schema field "binary".
+	Binary bool `json:"binary"`
+
+	// Text, the first 1 MB. Empty for binary files and images.
+	Content string `json:"content"`
+
+	// Denied corresponds to the JSON schema field "denied".
+	Denied *FilesDenied `json:"denied,omitempty"`
+
+	// A folder (or a link to one): list it instead.
+	Folder bool `json:"folder"`
+
+	// An image's bytes in base64 (PNG, JPEG, GIF, WebP, SVG), at most 4 MiB; drawn as
+	// an image, never as markup.
+	Image string `json:"image"`
+
+	// Mime corresponds to the JSON schema field "mime".
+	Mime string `json:"mime"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// A whole UTF-8 text file's version, to save it back with files.save.
+	Sha256 *string `json:"sha256,omitempty"`
+
+	// The whole file's size (0 for most /proc files, which are read up to the cap).
+	Size int `json:"size"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated bool `json:"truncated"`
+}
+
+type FilesChangeResult struct {
+	// Where a deleted file was kept, or empty.
+	Backup string `json:"backup"`
+
+	// Entries changed, when done at once.
+	Changed int `json:"changed"`
+
+	// Set when the change runs as a job (between filesystems, a folder, -R): follow
+	// it with files.job.
+	JobID string `json:"jobId"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesChmodParams struct {
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm string `json:"confirm"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Perm corresponds to the JSON schema field "perm".
+	Perm int `json:"perm"`
+
+	// chmod -R: everything inside a folder too (links are never followed).
+	Recursive bool `json:"recursive"`
+}
+
+type FilesChownParams struct {
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm string `json:"confirm"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner string `json:"owner"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Recursive corresponds to the JSON schema field "recursive".
+	Recursive bool `json:"recursive"`
+}
+
+type FilesCompleteResult struct {
+	// The longest start every match shares, as bash completes to.
+	Common string `json:"common"`
+
+	// The folder the last name is completed in.
+	Dir string `json:"dir"`
+
+	// Matches corresponds to the JSON schema field "matches".
+	Matches []FilesCompleteResultMatchesElem `json:"matches"`
+
+	// Truncated corresponds to the JSON schema field "truncated".
+	Truncated bool `json:"truncated"`
+}
+
+type FilesCompleteResultMatchesElem struct {
+	// A folder, or a link to one.
+	Dir bool `json:"dir"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type FilesCompressParams struct {
+	// Dir corresponds to the JSON schema field "dir".
+	Dir string `json:"dir"`
+
+	// Format corresponds to the JSON schema field "format".
+	Format FilesCompressParamsFormat `json:"format"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// The archive's name, made in dir.
+	Name string `json:"name"`
+
+	// Names corresponds to the JSON schema field "names".
+	Names []string `json:"names"`
+}
+
+type FilesCompressParamsFormat string
+
+const FilesCompressParamsFormatTarGz FilesCompressParamsFormat = "tar.gz"
+const FilesCompressParamsFormatZip FilesCompressParamsFormat = "zip"
+
+type FilesConfirmParams struct {
+	// The name, typed: for a folder that isn't empty, and for a protected path.
+	Confirm string `json:"confirm"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type FilesCreateParams struct {
 	// The app's folder, as the Apps page lists it.
 	Dir string `json:"dir"`
@@ -1089,6 +1265,89 @@ type FilesDeleteResult struct {
 	Deleted bool `json:"deleted"`
 }
 
+// The kernel said Permission denied: ls -ld of the closest folder the account
+// couldn't open, so the page can say why.
+type FilesDenied struct {
+	// The account the call ran as.
+	As string `json:"as"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner string `json:"owner"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Mode bits (st_mode & 07777).
+	Perm int `json:"perm"`
+}
+
+type FilesDownloadEndParams struct {
+	// DownloadID corresponds to the JSON schema field "downloadId".
+	DownloadID string `json:"downloadId"`
+}
+
+type FilesDownloadReadParams struct {
+	// DownloadID corresponds to the JSON schema field "downloadId".
+	DownloadID string `json:"downloadId"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+}
+
+type FilesDownloadReadResult struct {
+	// The next part, base64, at most 512 KiB before encoding. Empty while an archive
+	// is still being written.
+	Data string `json:"data"`
+
+	// Done corresponds to the JSON schema field "done".
+	Done bool `json:"done"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error string `json:"error"`
+}
+
+type FilesDownloadStartParams struct {
+	// file for a file; a folder as an archive.
+	Format FilesDownloadStartParamsFormat `json:"format"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesDownloadStartParamsFormat string
+
+const FilesDownloadStartParamsFormatFile FilesDownloadStartParamsFormat = "file"
+const FilesDownloadStartParamsFormatTarGz FilesDownloadStartParamsFormat = "tar.gz"
+const FilesDownloadStartParamsFormatZip FilesDownloadStartParamsFormat = "zip"
+
+type FilesDownloadStartResult struct {
+	// DownloadID corresponds to the JSON schema field "downloadId".
+	DownloadID string `json:"downloadId"`
+
+	// The file name to save it as.
+	Name string `json:"name"`
+
+	// A file's size; 0 for an archive, which is written while it is read.
+	Size int `json:"size"`
+}
+
+type FilesExtractParams struct {
+	// The folder to extract into (made if missing).
+	Dest string `json:"dest"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// A .tar.gz, .tgz, .tar or .zip file.
+	Path string `json:"path"`
+}
+
 type FilesGitHeadParams struct {
 	// The app's folder, as the Apps page lists it.
 	Dir string `json:"dir"`
@@ -1127,6 +1386,80 @@ type FilesGitResult struct {
 	Truncated bool `json:"truncated"`
 }
 
+type FilesJobCancelResult struct {
+	// Cancelled corresponds to the JSON schema field "cancelled".
+	Cancelled bool `json:"cancelled"`
+}
+
+type FilesJobParams struct {
+	// JobID corresponds to the JSON schema field "jobId".
+	JobID string `json:"jobId"`
+}
+
+type FilesJobResult struct {
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// Entries handled so far.
+	Done int `json:"done"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error string `json:"error"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesJobResultKind `json:"kind"`
+
+	// What happened, in a sentence, once it ended.
+	Message string `json:"message"`
+
+	// What the job made (the copy, the archive, the uploaded file).
+	Path string `json:"path"`
+
+	// Folder sizes, biggest first.
+	Sizes []FilesSize `json:"sizes"`
+
+	// State corresponds to the JSON schema field "state".
+	State FilesJobResultState `json:"state"`
+
+	// Entries to handle, when known (0: unknown).
+	Total int `json:"total"`
+}
+
+type FilesJobResultKind string
+
+const FilesJobResultKindChmod FilesJobResultKind = "chmod"
+const FilesJobResultKindChown FilesJobResultKind = "chown"
+const FilesJobResultKindCompress FilesJobResultKind = "compress"
+const FilesJobResultKindCopy FilesJobResultKind = "copy"
+const FilesJobResultKindDownload FilesJobResultKind = "download"
+const FilesJobResultKindExtract FilesJobResultKind = "extract"
+const FilesJobResultKindMove FilesJobResultKind = "move"
+const FilesJobResultKindRemove FilesJobResultKind = "remove"
+const FilesJobResultKindSizes FilesJobResultKind = "sizes"
+const FilesJobResultKindUpload FilesJobResultKind = "upload"
+
+type FilesJobResultState string
+
+const FilesJobResultStateCancelled FilesJobResultState = "cancelled"
+const FilesJobResultStateFailed FilesJobResultState = "failed"
+const FilesJobResultStateRunning FilesJobResultState = "running"
+const FilesJobResultStateSucceeded FilesJobResultState = "succeeded"
+
+type FilesJobStarted struct {
+	// JobID corresponds to the JSON schema field "jobId".
+	JobID string `json:"jobId"`
+}
+
+type FilesKind string
+
+const FilesKindDir FilesKind = "dir"
+const FilesKindFile FilesKind = "file"
+const FilesKindLink FilesKind = "link"
+const FilesKindOther FilesKind = "other"
+
 type FilesListParams struct {
 	// The app's folder, as the Apps page lists it.
 	Dir string `json:"dir"`
@@ -1150,6 +1483,174 @@ type FilesListResult struct {
 
 	// The folder has more entries than are listed.
 	Truncated bool `json:"truncated"`
+}
+
+type FilesLsEntry struct {
+	// A link whose target doesn't exist (or can't be reached).
+	Broken bool `json:"broken"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesKind `json:"kind"`
+
+	// One of Panel's own secrets: listed but never read, even as root.
+	Locked bool `json:"locked"`
+
+	// Modified corresponds to the JSON schema field "modified".
+	Modified time.Time `json:"modified"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// User name, or the number when it has none.
+	Owner string `json:"owner"`
+
+	// Mode bits (st_mode & 07777).
+	Perm int `json:"perm"`
+
+	// Likely holds passwords or keys: reading it needs the password again and is
+	// audited.
+	Secret bool `json:"secret"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Where a link points, as written (readlink). Empty for anything else.
+	Target string `json:"target"`
+
+	// A link to a folder: opening it lists that folder.
+	TargetDir bool `json:"targetDir"`
+
+	// For other: socket, fifo, char device or block device. Empty otherwise.
+	Type string `json:"type"`
+}
+
+type FilesLsParams struct {
+	// Limit corresponds to the JSON schema field "limit".
+	Limit int `json:"limit"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Skip this many entries of the sorted listing (paging through a big folder).
+	Offset int `json:"offset"`
+
+	// An absolute path. Links are followed as cd follows them.
+	Path string `json:"path"`
+}
+
+type FilesLsResult struct {
+	// The account the listing ran as.
+	As string `json:"as"`
+
+	// Denied corresponds to the JSON schema field "denied".
+	Denied *FilesDenied `json:"denied,omitempty"`
+
+	// Entries corresponds to the JSON schema field "entries".
+	Entries []FilesLsEntry `json:"entries"`
+
+	// Something to know about this folder (the helper's private /tmp), or empty.
+	Note string `json:"note"`
+
+	// Offset corresponds to the JSON schema field "offset".
+	Offset int `json:"offset"`
+
+	// The path as asked (cleaned).
+	Path string `json:"path"`
+
+	// Where it really is, after links.
+	RealPath string `json:"realPath"`
+
+	// Names in the folder (up to the name cap).
+	Total int `json:"total"`
+
+	// The folder has more names than the helper reads (100,000).
+	Truncated bool `json:"truncated"`
+}
+
+type FilesMakeParams struct {
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm string `json:"confirm"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesMakeParamsKind `json:"kind"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesMakeParamsKind string
+
+const FilesMakeParamsKindDir FilesMakeParamsKind = "dir"
+const FilesMakeParamsKindFile FilesMakeParamsKind = "file"
+
+type FilesMode string
+
+const FilesModeRoot FilesMode = "root"
+const FilesModeSelf FilesMode = "self"
+
+type FilesMoveParams struct {
+	// Confirm corresponds to the JSON schema field "confirm".
+	Confirm string `json:"confirm"`
+
+	// From corresponds to the JSON schema field "from".
+	From string `json:"from"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// To corresponds to the JSON schema field "to".
+	To string `json:"to"`
+}
+
+type FilesPathParams struct {
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesPreviewResult struct {
+	// Deleting it keeps a backup (a file up to 10 MB).
+	Backup bool `json:"backup"`
+
+	// Bytes corresponds to the JSON schema field "bytes".
+	Bytes int `json:"bytes"`
+
+	// A folder with nothing in it.
+	Empty bool `json:"empty"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files int `json:"files"`
+
+	// Folders corresponds to the JSON schema field "folders".
+	Folders int `json:"folders"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesKind `json:"kind"`
+
+	// Largest corresponds to the JSON schema field "largest".
+	Largest []FilesPreviewResultLargestElem `json:"largest"`
+
+	// Protected corresponds to the JSON schema field "protected".
+	Protected string `json:"protected"`
+
+	// Counting stopped (100,000 entries or 10 seconds): there is at least this much.
+	Truncated bool `json:"truncated"`
+}
+
+type FilesPreviewResultLargestElem struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
 }
 
 type FilesReadParams struct {
@@ -1198,6 +1699,217 @@ type FilesRenameParams struct {
 type FilesRenameResult struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+}
+
+type FilesRootStatusResult struct {
+	// The account is root: everything already happens as root.
+	Always bool `json:"always"`
+
+	// On corresponds to the JSON schema field "on".
+	On bool `json:"on"`
+
+	// Until View as root turns itself off.
+	SecondsLeft int `json:"secondsLeft"`
+}
+
+type FilesSaveParams struct {
+	// BaseSha256 corresponds to the JSON schema field "baseSha256".
+	BaseSha256 string `json:"baseSha256"`
+
+	// A protected path's name, typed. Empty elsewhere.
+	Confirm string `json:"confirm"`
+
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesSaveResult struct {
+	// Where the previous version was kept, or empty for a new file.
+	Backup string `json:"backup"`
+
+	// The test that passed before the save was kept, or empty.
+	Check string `json:"check"`
+
+	// CheckOutput corresponds to the JSON schema field "checkOutput".
+	CheckOutput string `json:"checkOutput"`
+
+	// Sha256 corresponds to the JSON schema field "sha256".
+	Sha256 string `json:"sha256"`
+}
+
+type FilesSearchParams struct {
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// A name pattern as find -iname takes (*.conf), or plain text matched anywhere in
+	// the name.
+	Query string `json:"query"`
+}
+
+type FilesSearchResult struct {
+	// Results corresponds to the JSON schema field "results".
+	Results []FilesSearchResultResultsElem `json:"results"`
+
+	// Folders the account couldn't open.
+	Skipped int `json:"skipped"`
+
+	// Stopped after 10 seconds.
+	TimedOut bool `json:"timedOut"`
+
+	// Stopped at 1,000 results.
+	Truncated bool `json:"truncated"`
+}
+
+type FilesSearchResultResultsElem struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesKind `json:"kind"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
+type FilesSize struct {
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesKind `json:"kind"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Bytes on disk, as du counts them.
+	Size int `json:"size"`
+}
+
+type FilesStatResult struct {
+	// Accessed corresponds to the JSON schema field "accessed".
+	Accessed time.Time `json:"accessed"`
+
+	// The app folder it is in (the Apps page), or empty.
+	AppFolder string `json:"appFolder"`
+
+	// Broken corresponds to the JSON schema field "broken".
+	Broken bool `json:"broken"`
+
+	// Changed corresponds to the JSON schema field "changed".
+	Changed time.Time `json:"changed"`
+
+	// The test run before a save here is kept (sshd -t, nginx -t), or empty.
+	Check string `json:"check"`
+
+	// Denied corresponds to the JSON schema field "denied".
+	Denied *FilesDenied `json:"denied,omitempty"`
+
+	// What the content is, as file(1) would say it in short: "UTF-8 text", "PNG
+	// image", "gzip archive".
+	Description string `json:"description"`
+
+	// Gid corresponds to the JSON schema field "gid".
+	Gid int `json:"gid"`
+
+	// Group corresponds to the JSON schema field "group".
+	Group string `json:"group"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind FilesKind `json:"kind"`
+
+	// Locked corresponds to the JSON schema field "locked".
+	Locked bool `json:"locked"`
+
+	// Modified corresponds to the JSON schema field "modified".
+	Modified time.Time `json:"modified"`
+
+	// Owner corresponds to the JSON schema field "owner".
+	Owner string `json:"owner"`
+
+	// The Debian package that owns it (dpkg -S), or empty.
+	Package string `json:"package"`
+
+	// The id in Panel's marker comment (# Managed by Panel — id: ...), or empty.
+	PanelID string `json:"panelId"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Perm corresponds to the JSON schema field "perm".
+	Perm int `json:"perm"`
+
+	// Why a change here needs care (typed confirmation), or empty.
+	Protected string `json:"protected"`
+
+	// Where it really is, after links: a write lands there.
+	RealPath string `json:"realPath"`
+
+	// Secret corresponds to the JSON schema field "secret".
+	Secret bool `json:"secret"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+
+	// Target corresponds to the JSON schema field "target".
+	Target string `json:"target"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type string `json:"type"`
+
+	// Uid corresponds to the JSON schema field "uid".
+	Uid int `json:"uid"`
+
+	// The account a change here would be made as, for this caller and mode.
+	WriteAs string `json:"writeAs"`
+}
+
+type FilesUploadChunkParams struct {
+	// At most 1 MiB, base64.
+	Data string `json:"data"`
+
+	// Chunks arrive in order, from 0.
+	Index int `json:"index"`
+
+	// UploadID corresponds to the JSON schema field "uploadId".
+	UploadID string `json:"uploadId"`
+}
+
+type FilesUploadChunkResult struct {
+	// Received corresponds to the JSON schema field "received".
+	Received int `json:"received"`
+}
+
+type FilesUploadIDParams struct {
+	// UploadID corresponds to the JSON schema field "uploadId".
+	UploadID string `json:"uploadId"`
+}
+
+type FilesUploadStartParams struct {
+	// The folder it goes in.
+	Dir string `json:"dir"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode FilesMode `json:"mode"`
+
+	// The file's name, or a path inside dir for a folder upload (site/css/app.css).
+	Name string `json:"name"`
+
+	// Replace a file already there (the page asked first).
+	Replace bool `json:"replace"`
+
+	// Size corresponds to the JSON schema field "size".
+	Size int `json:"size"`
+}
+
+type FilesUploadStartResult struct {
+	// ChunkSize corresponds to the JSON schema field "chunkSize".
+	ChunkSize int `json:"chunkSize"`
+
+	// UploadID corresponds to the JSON schema field "uploadId".
+	UploadID string `json:"uploadId"`
 }
 
 type FilesWriteParams struct {

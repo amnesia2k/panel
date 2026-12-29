@@ -55,12 +55,17 @@ func (r *Root) open(rel string, flags int) (int, error) {
 
 // openat2 opens name beneath the folder dirfd.
 func openat2(dirfd int, name string, flags int) (int, error) {
+	return openat2How(dirfd, name, flags, resolveBeneath|resolveNoMagiclinks)
+}
+
+// openat2How is openat2 with the RESOLVE_* flags given.
+func openat2How(dirfd int, name string, flags int, resolve uint64) (int, error) {
 	p, err := syscall.BytePtrFromString(name)
 	if err != nil {
 		return -1, ErrOutside
 	}
 	// #nosec G115 -- flags are the package's own O_* constants, never negative.
-	how := openHow{flags: uint64(flags | syscall.O_CLOEXEC), resolve: resolveBeneath | resolveNoMagiclinks}
+	how := openHow{flags: uint64(flags | syscall.O_CLOEXEC), resolve: resolve}
 	for {
 		// #nosec G103 -- openat2 has no wrapper in syscall: it takes pointers to
 		// the path and to struct open_how, both alive for the whole call.
@@ -209,6 +214,8 @@ func explain(err error) error {
 		return ErrUnsupported
 	case syscall.EACCES, syscall.EPERM:
 		return ErrDenied
+	case syscall.EROFS:
+		return ErrReadOnly
 	}
 	return err
 }

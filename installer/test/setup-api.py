@@ -13,6 +13,7 @@ else to install.
   setup-api.py plan NAME RECIPE INPUTS_JSON              prints the plan JSON
   setup-api.py wait NAME JOB                             waits for a running job: "<state> <job id>"
   setup-api.py call NAME METHOD PATH [BODY_JSON]         any route: prints "<status> <data JSON>"
+  setup-api.py raw NAME PATH                             GET a download: its bytes to stdout
 
 NAME keeps one session per user (cookie, CSRF token, password for re-auth)
 in /root/setup-test-NAME.json.
@@ -49,7 +50,11 @@ def save(name, data):
 
 def request(method, path, body=None, session=None):
     """Returns (HTTP status, response JSON, headers)."""
-    headers = {"content-type": "application/json", "origin": ORIGIN}
+    headers = {"origin": ORIGIN}
+    # Only with a body: Fastify answers 400 to a JSON content type with an
+    # empty body, which a body-less POST or DELETE would otherwise send.
+    if body is not None:
+        headers["content-type"] = "application/json"
     if session:
         headers["cookie"] = session["cookie"]
         headers["x-csrf-token"] = session["csrf"]
@@ -185,6 +190,14 @@ def main(argv):
         body = json.loads(rest[2]) if len(rest) > 2 else None
         status, payload = call(name, rest[0], rest[1], body)
         print(status, json.dumps((payload or {}).get("data")))
+    elif cmd == "raw":
+        session = load(name)
+        req = urllib.request.Request(BASE + rest[0], headers={"cookie": session["cookie"], "origin": ORIGIN})
+        try:
+            with urllib.request.urlopen(req, context=TLS, timeout=60) as resp:
+                sys.stdout.buffer.write(resp.read())
+        except urllib.error.HTTPError as err:
+            fail(f"GET {rest[0]}: {err.code}")
     else:
         fail(f"unknown command {cmd}")
 
