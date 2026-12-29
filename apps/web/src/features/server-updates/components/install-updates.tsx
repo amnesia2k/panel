@@ -8,7 +8,7 @@ import { JobOutput } from "@/features/setup/components/job-output";
 import { JobSteps } from "@/features/setup/components/job-steps";
 import { PlanPreview } from "@/features/setup/components/plan-preview";
 import type { RecipePlan } from "@/features/setup/setup-contracts";
-import { useApplyRecipe, useJobOutput, usePlanRecipe } from "@/features/setup/setup-hooks";
+import { useApplyRecipe, useJobOutput, useJobs, usePlanRecipe } from "@/features/setup/setup-hooks";
 import { JOB_STATE_LABELS } from "@/features/setup/setup-labels";
 import { API_ERROR_CODES } from "@/lib/api/error-codes";
 import { ApiRequestError } from "@/lib/api/request";
@@ -29,6 +29,14 @@ export function InstallUpdates() {
   const [jobId, setJobId] = useState<string>();
   const [error, setError] = useState<string>();
   const [askPassword, setAskPassword] = useState(false);
+  const jobs = useJobs(true);
+
+  // An install started earlier (before leaving the page, or in another tab)
+  // is still going: follow it instead of offering to start another.
+  const runningJob = jobs.data?.find((job) => job.recipeId === UPGRADE_RECIPE && job.state === "running");
+  // "Done" on a job the list still calls running (not refetched yet) must not bring it back.
+  const [dismissed, setDismissed] = useState<string>();
+  const followed = jobId ?? (runningJob && runningJob.id !== dismissed ? runningJob.id : undefined);
 
   const check = async () => {
     setError(undefined);
@@ -61,7 +69,13 @@ export function InstallUpdates() {
     }
   };
 
-  if (jobId) return <InstallProgress jobId={jobId} onClose={() => setJobId(undefined)} />;
+  if (followed) {
+    const close = () => {
+      setDismissed(followed);
+      setJobId(undefined);
+    };
+    return <InstallProgress jobId={followed} onClose={close} />;
+  }
 
   const changes = plan?.changes.length ?? 0;
   return (

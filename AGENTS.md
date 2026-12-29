@@ -60,6 +60,13 @@ the guide for the stack you are touching.
     and the page shows its own loading state. Some reads ask the server to
     inspect the machine and take seconds; awaiting them froze the old page
     on every click.
+  - Nobody leaves a page while their work is still going.
+    `components/layout/navigation-guard.tsx` blocks in-app navigation (and
+    warns on reload) while any mutation is pending or anything holds
+    `useNavigationLock` (`lib/navigation-lock.ts`); `useJobOutput` holds it
+    while a job runs. A page that starts long work must also find that
+    work again when it mounts (Install updates looks for a running
+    `system-upgrade` job), because a reload can't be stopped outright.
 
 - **Every screen ships its how-to guide, brief by default.** Panel exists
   to make server setup easy for people who don't know the commands. Each
