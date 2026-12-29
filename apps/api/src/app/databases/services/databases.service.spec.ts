@@ -1,4 +1,4 @@
-import { HttpException } from '@nestjs/common';
+import { HttpException, Logger, type LoggerService } from '@nestjs/common';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,6 +68,9 @@ class FakeEngine implements DatabaseEngine<{ password: string }> {
   };
   readonly queries: QueryRequest[] = [];
   failWith?: Error;
+  /** Streams (exports) get their columns, then failWith: a failure part way. */
+  failAfterColumns = false;
+  closeFailWith?: Error;
   /** What the next query answers (and the guard reads), instead of EMPTY. */
   nextResult?: QueryResult;
 
@@ -77,7 +80,9 @@ class FakeEngine implements DatabaseEngine<{ password: string }> {
   }
   readonly openedHosts: string[] = [];
   close() {
-    return Promise.resolve();
+    return this.closeFailWith
+      ? Promise.reject(this.closeFailWith)
+      : Promise.resolve();
   }
   version() {
     if (this.failWith) return Promise.reject(this.failWith);
@@ -101,6 +106,13 @@ class FakeEngine implements DatabaseEngine<{ password: string }> {
   }
   query(_pool: unknown, _ctx: unknown, request: QueryRequest) {
     this.queries.push(request);
+    if (this.failWith && this.failAfterColumns && request.onColumns) {
+      request.onColumns(['a']);
+      const failure = this.failWith;
+      return new Promise<never>((_, reject) =>
+        setImmediate(() => reject(failure)),
+      );
+    }
     if (this.failWith) return Promise.reject(this.failWith);
     const result = this.nextResult ?? EMPTY;
     // Like the real engines: a change that touched too many rows throws
@@ -407,6 +419,92 @@ describe('Databases services', () => {
       code: ErrorCodes.DATABASE_WRONG_PASSWORD,
     });
     expect(JSON.stringify(result)).not.toContain(PASSWORD);
+  });
+
+  it('never writes a saved password to a log line, on connect, test, query, export, audit or close failures', async () => {
+    const lines: string[] = [];
+    const capture = (...args: unknown[]) => {
+      lines.push(
+        args
+          .map((a) =>
+            a instanceof Error
+              ? `${a.message} ${a.stack ?? ''}`
+              : typeof a === 'string'
+                ? a
+                : JSON.stringify(a),
+          )
+          .join(' '),
+      );
+    };
+    const logger: LoggerService = {
+      log: capture,
+      error: capture,
+      warn: capture,
+      debug: capture,
+      verbose: capture,
+      fatal: capture,
+    };
+    Logger.overrideLogger(logger);
+    const consoles = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+      (method) => jest.spyOn(console, method).mockImplementation(capture),
+    );
+    // Drivers do echo these: a refused login, or a connection string.
+    const leaky = () =>
+      Object.assign(
+        new Error(
+          `password authentication failed for "${PASSWORD}" (postgres://app:${PASSWORD}@db.example.com/app)`,
+        ),
+        { code: '28P01' },
+      );
+    try {
+      const view = await save({ readOnly: false });
+      engine.failWith = leaky();
+      await connections
+        .test(admin, {
+          name: 'Try',
+          engine: 'postgresql',
+          host: 'db.example.com',
+          username: 'u',
+          password: PASSWORD,
+        })
+        .catch(() => undefined);
+      await browser
+        .query(admin, view.id, { sql: 'SELECT 1' })
+        .catch(() => undefined);
+
+      // An export that fails after it started streaming is logged.
+      engine.failAfterColumns = true;
+      const file = await browser.export(admin, view.id, {
+        sql: 'SELECT 1',
+        format: 'csv',
+      });
+      await new Promise<void>((resolve) => {
+        const stream = file.getStream();
+        stream.on('error', () => resolve());
+        stream.on('end', () => resolve());
+        stream.resume();
+      });
+
+      // A change whose audit record fails is logged with its statement.
+      engine.failWith = undefined;
+      engine.failAfterColumns = false;
+      helper.fail('audit.record', 'internal', 'audit log unavailable');
+      await browser.query(admin, view.id, {
+        sql: `UPDATE users SET note = '${PASSWORD}' WHERE id = 1`,
+        allowWrites: true,
+      });
+
+      // A pool that fails to close, with the password in its error.
+      engine.closeFailWith = leaky();
+      await pools.onModuleDestroy();
+      engine.closeFailWith = undefined;
+    } finally {
+      Logger.overrideLogger(false);
+      for (const spy of consoles) spy.mockRestore();
+    }
+    // The capture saw the export, audit and pool lines: it isn't empty.
+    expect(lines.join('\n')).toMatch(/export|audit log|close/i);
+    for (const line of lines) expect(line).not.toContain(PASSWORD);
   });
 
   it("saves the panel's own login from the helper without showing it", async () => {

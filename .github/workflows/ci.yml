@@ -109,6 +109,19 @@ jobs:
           DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
           DB_TEST_MEMCACHED: 127.0.0.1:11211
         run: bunx jest src/app/databases/engines/nosql.integration.spec.ts --forceExit
+      # The same eight checks for every adapter (PLAN.md 5.9.8), SQLite
+      # included through its worker. A 7.5 engine joins with one entry in
+      # the spec's CONTRACT_ENGINES and its service container above.
+      - name: Shared adapter contract (every engine)
+        working-directory: apps/api
+        env:
+          DB_TEST_PG_URL: postgres://panel:panel-test@127.0.0.1:5432/panel_test
+          DB_TEST_MYSQL_URL: mysql://panel:panel-test@127.0.0.1:3306/panel_test
+          DB_TEST_REDIS_URL: redis://127.0.0.1:6379
+          DB_TEST_VALKEY_URL: redis://127.0.0.1:6380
+          DB_TEST_MONGO_URL: mongodb://panel:panel-test@127.0.0.1:27017/panel_test?authSource=admin
+          DB_TEST_MEMCACHED: 127.0.0.1:11211
+        run: bunx jest src/app/databases/engines/engine-contract.integration.spec.ts --forceExit
 
   # Tier C flavours (Phase 7.5): each through its protocol's adapter, so a
   # quirk the flavour code covers is checked against the real engine.

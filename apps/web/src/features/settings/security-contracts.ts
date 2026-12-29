@@ -34,6 +34,14 @@ export const totpDisabledSchema = z.object({ disabled: z.boolean() });
 export const allowlistSchema = z.object({ entries: z.array(z.string()), yourIp: z.string() });
 export type Allowlist = z.infer<typeof allowlistSchema>;
 
+/** GET /access/root-login */
+export const rootLoginSchema = z.object({ allowRoot: z.boolean(), rootSessions: z.number().int().nonnegative() });
+export type RootLogin = z.infer<typeof rootLoginSchema>;
+
+/** PUT /access/root-login */
+export const rootLoginChangeSchema = z.object({ allowRoot: z.boolean(), endedSessions: z.number().int().nonnegative() });
+export type RootLoginChange = z.infer<typeof rootLoginChangeSchema>;
+
 export const auditEventSchema = z.object({
   time: z.string(),
   action: z.string(),

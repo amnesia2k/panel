@@ -27,22 +27,28 @@ Reviewers: the design, trust boundaries and where to look first are in [docs/sec
 
 ## Root login
 
-Root can't log in to the panel, except in **setup mode** on a fresh server
-(below).
-`sudo panelctl allow-root on` turns it on (recorded in the audit log, and it
-logs everyone out). We chose this default because:
+Root may log in to the panel by default (`allow_root = true`, written by the
+installer since Phase 8.2), so a server that only has root, or someone who
+works as root, can use the panel without extra steps. Installs made before
+that keep the `allow_root = false` their installer wrote: updates never
+change it.
 
-1. **The panel is on the internet as soon as it's installed.** Bots try
-   `root` with common passwords on every login page they find. Every Linux
-   server has `root`, so blocking it means an attacker must also guess a
-   username.
-2. **A web login is a bigger target than SSH.** Many people already turn off
-   SSH root login (`PermitRootLogin no`) for this reason; allowing root
-   through the panel would quietly reopen that door.
-3. **Accountability.** A named sudo user means the audit log says *who* did
-   something, not just "root".
-4. **Safe by default.** The installer changes as little as possible; letting
-   root into a web page would go against that.
+Root is a big target: bots try `root` with common passwords on every login
+page they find, and a named sudo user makes the audit log say *who* did
+something. So, while root may log in:
+
+1. **The claim token** guards the first login on a fresh install.
+2. **Login rate limits and lockout** slow password guessing, per account.
+3. **Two-step login** (TOTP) is there for root as for anyone.
+4. **A switch to turn it off**: Settings › Access, "Allow root to log in to
+   the panel" (re-auth, audited). It is refused unless another admin account
+   can log in (in an admin group, with a usable password), and it ends root's
+   open panel sessions. After the wizard creates an admin user, Server setup
+   suggests it; the panel never turns it off by itself.
+   `sudo panelctl allow-root on|off` is the way back in over SSH.
+
+This is the panel only. SSH root login is `PermitRootLogin`, turned off by
+the Secure SSH recipe; each is its own choice.
 
 **Setup mode.** A fresh VPS often has only `root`. When the installer finds
 no account besides root in `sudo`, `admin` or `wheel` that has a password
@@ -53,8 +59,9 @@ with the claim token, and that session can only create the admin account
 (the helper refuses every other change). When the account exists (its job
 succeeds, or any admin logs in), the helper deletes the marker and the claim
 token and logs root's setup sessions out; from then on root is refused like
-on any other server. A server that already has an admin account never
-enters setup mode.
+on any other server where root login is off. A server that already has an
+admin account never enters setup mode. Setup mode's limits only apply while
+root login is off: with it on, root's session is a normal admin one.
 
 ## Design rules we hold ourselves to
 

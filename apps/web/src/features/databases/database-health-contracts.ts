@@ -5,6 +5,8 @@ export const healthTabsSchema = z.object({
   overview: z.boolean(),
   activity: z.boolean(),
   endQuery: z.boolean(),
+  /** How a running query can be stopped: Redis only ends a client, MongoDB only cancels an operation. */
+  endModes: z.array(z.enum(["cancel", "terminate"])),
   users: z.boolean(),
 });
 export type HealthTabs = z.infer<typeof healthTabsSchema>;
@@ -21,7 +23,8 @@ export type HealthFigure = z.infer<typeof healthFigureSchema>;
 export const engineOverviewSchema = z.object({
   version: z.string(),
   uptimeSeconds: z.number().nullable(),
-  databases: z.array(z.object({ name: z.string(), bytes: z.number().nullable() })),
+  /** items: keys or documents, for engines that count those instead of bytes (Redis). */
+  databases: z.array(z.object({ name: z.string(), bytes: z.number().nullable(), items: z.number().nullable().optional() })),
   connections: z.object({ used: z.number(), max: z.number().nullable() }).nullable(),
   health: z.array(healthFigureSchema),
   replication: z.object({
@@ -30,6 +33,10 @@ export const engineOverviewSchema = z.object({
     replicas: z.array(z.object({ name: z.string(), state: z.string(), lagSeconds: z.number().nullable() })),
   }),
   notes: z.array(z.string()),
+  /** A newer package of an engine the panel installed (apt's candidate), or null. */
+  update: z
+    .object({ package: z.string(), installed: z.string(), candidate: z.string(), sameMajor: z.boolean() })
+    .nullable(),
 });
 export type EngineOverview = z.infer<typeof engineOverviewSchema>;
 
