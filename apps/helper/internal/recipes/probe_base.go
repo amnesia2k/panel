@@ -111,3 +111,19 @@ func (BaseProber) AppFolderInfo(context.Context, string) (AppFolder, error) { re
 
 // People: nobody.
 func (BaseProber) People(context.Context) ([]Person, error) { return nil, nil }
+
+// PasswordUsable finds no password.
+func (BaseProber) PasswordUsable(context.Context, string) (bool, error) { return false, nil }
+
+// SSHEffective is OpenSSH's defaults on port 22: password login on.
+func (BaseProber) SSHEffective(context.Context, string) (SSHSettings, error) {
+	return SSHSettings{"port": {"22"}, "passwordauthentication": {"yes"}, "kbdinteractiveauthentication": {"no"}}, nil
+}
+
+// KeyLoginsOf finds none.
+func (BaseProber) KeyLoginsOf(context.Context, string, time.Time) ([]KeyLogin, error) {
+	return nil, nil
+}
+
+// PanelAddedKeys finds none.
+func (BaseProber) PanelAddedKeys(context.Context, string) ([]string, error) { return nil, nil }

@@ -100,6 +100,18 @@ type Prober interface {
 	// People lists the accounts that belong to people (UID 1000 to
 	// 59999, not root or a service), sorted, admins marked.
 	People(ctx context.Context) ([]Person, error)
+	// PasswordUsable reports whether an account has a password PAM can
+	// log in with (passwd -S shows P).
+	PasswordUsable(ctx context.Context, user string) (bool, error)
+	// SSHEffective is sshd's settings in force: `sshd -T`, or for one
+	// account `sshd -T -C user=<user>,...`, which applies Match blocks.
+	SSHEffective(ctx context.Context, user string) (SSHSettings, error)
+	// KeyLoginsOf lists an account's SSH key logins since a time (zero: as
+	// far back as the journal goes), with the key's fingerprint.
+	KeyLoginsOf(ctx context.Context, user string, since time.Time) ([]KeyLogin, error)
+	// PanelAddedKeys lists the keys (type and body) the panel added to an
+	// account's authorized_keys, from the change journal.
+	PanelAddedKeys(ctx context.Context, user string) ([]string, error)
 }
 
 // ListeningPort is one listening TCP socket.
@@ -189,6 +201,9 @@ type SystemProber struct {
 	PanelBase string
 	// AdminGroups are the groups whose members are admins.
 	AdminGroups []string
+	// AddedKeys lists the SSH keys the panel added to an account (from
+	// the change journal), for PanelAddedKeys.
+	AddedKeys func(user string) ([]string, error)
 }
 
 // InstalledPackages asks dpkg. "install ok installed" is the only status

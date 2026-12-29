@@ -40,6 +40,8 @@ import { Route as AppDockerContainersIdRouteImport } from './routes/_app/docker_
 import { Route as AppSettingsTerminalRecipeIdRouteImport } from './routes/_app/settings_/terminal/$recipeId'
 import { Route as AppSetupJobsJobIdRouteImport } from './routes/_app/setup/jobs/$jobId'
 import { Route as AppSetupRecipesRecipeIdRouteImport } from './routes/_app/setup/recipes/$recipeId'
+import { Route as AppSetupSshAccessIndexRouteImport } from './routes/_app/setup/ssh-access/index'
+import { Route as AppSetupSshAccessRecipeIdRouteImport } from './routes/_app/setup/ssh-access/$recipeId'
 import { Route as AppSitesDeleteDomainRouteImport } from './routes/_app/sites/delete/$domain'
 import { Route as AppSitesEditDomainRouteImport } from './routes/_app/sites/edit/$domain'
 import { Route as AppSitesLogsDomainRouteImport } from './routes/_app/sites/logs/$domain'
@@ -204,6 +206,17 @@ const AppSetupRecipesRecipeIdRoute = AppSetupRecipesRecipeIdRouteImport.update({
   path: '/setup/recipes/$recipeId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppSetupSshAccessIndexRoute = AppSetupSshAccessIndexRouteImport.update({
+  id: '/setup/ssh-access/',
+  path: '/setup/ssh-access/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSetupSshAccessRecipeIdRoute =
+  AppSetupSshAccessRecipeIdRouteImport.update({
+    id: '/setup/ssh-access/$recipeId',
+    path: '/setup/ssh-access/$recipeId',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSitesDeleteDomainRoute = AppSitesDeleteDomainRouteImport.update({
   id: '/sites/delete/$domain',
   path: '/sites/delete/$domain',
@@ -279,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
+  '/setup/ssh-access/$recipeId': typeof AppSetupSshAccessRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
@@ -289,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name/': typeof AppAppsNameIndexRoute
+  '/setup/ssh-access/': typeof AppSetupSshAccessIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
@@ -319,6 +334,7 @@ export interface FileRoutesByTo {
   '/settings/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
+  '/setup/ssh-access/$recipeId': typeof AppSetupSshAccessRecipeIdRoute
   '/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/sites/logs/$domain': typeof AppSitesLogsDomainRoute
@@ -329,6 +345,7 @@ export interface FileRoutesByTo {
   '/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/apps/$name': typeof AppAppsNameIndexRoute
+  '/setup/ssh-access': typeof AppSetupSshAccessIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -362,6 +379,7 @@ export interface FileRoutesById {
   '/_app/settings_/terminal/$recipeId': typeof AppSettingsTerminalRecipeIdRoute
   '/_app/setup/jobs/$jobId': typeof AppSetupJobsJobIdRoute
   '/_app/setup/recipes/$recipeId': typeof AppSetupRecipesRecipeIdRoute
+  '/_app/setup/ssh-access/$recipeId': typeof AppSetupSshAccessRecipeIdRoute
   '/_app/sites/delete/$domain': typeof AppSitesDeleteDomainRoute
   '/_app/sites/edit/$domain': typeof AppSitesEditDomainRoute
   '/_app/sites/logs/$domain': typeof AppSitesLogsDomainRoute
@@ -372,6 +390,7 @@ export interface FileRoutesById {
   '/_app/tools/remove/$toolId': typeof AppToolsRemoveToolIdRoute
   '/_app/tools/settings/$toolId': typeof AppToolsSettingsToolIdRoute
   '/_app/apps/$name/': typeof AppAppsNameIndexRoute
+  '/_app/setup/ssh-access/': typeof AppSetupSshAccessIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -404,6 +423,7 @@ export interface FileRouteTypes {
     | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
+    | '/setup/ssh-access/$recipeId'
     | '/sites/delete/$domain'
     | '/sites/edit/$domain'
     | '/sites/logs/$domain'
@@ -414,6 +434,7 @@ export interface FileRouteTypes {
     | '/tools/remove/$toolId'
     | '/tools/settings/$toolId'
     | '/apps/$name/'
+    | '/setup/ssh-access/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -444,6 +465,7 @@ export interface FileRouteTypes {
     | '/settings/terminal/$recipeId'
     | '/setup/jobs/$jobId'
     | '/setup/recipes/$recipeId'
+    | '/setup/ssh-access/$recipeId'
     | '/sites/delete/$domain'
     | '/sites/edit/$domain'
     | '/sites/logs/$domain'
@@ -454,6 +476,7 @@ export interface FileRouteTypes {
     | '/tools/remove/$toolId'
     | '/tools/settings/$toolId'
     | '/apps/$name'
+    | '/setup/ssh-access'
   id:
     | '__root__'
     | '/_app'
@@ -486,6 +509,7 @@ export interface FileRouteTypes {
     | '/_app/settings_/terminal/$recipeId'
     | '/_app/setup/jobs/$jobId'
     | '/_app/setup/recipes/$recipeId'
+    | '/_app/setup/ssh-access/$recipeId'
     | '/_app/sites/delete/$domain'
     | '/_app/sites/edit/$domain'
     | '/_app/sites/logs/$domain'
@@ -496,6 +520,7 @@ export interface FileRouteTypes {
     | '/_app/tools/remove/$toolId'
     | '/_app/tools/settings/$toolId'
     | '/_app/apps/$name/'
+    | '/_app/setup/ssh-access/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -723,6 +748,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSetupRecipesRecipeIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/setup/ssh-access/': {
+      id: '/_app/setup/ssh-access/'
+      path: '/setup/ssh-access'
+      fullPath: '/setup/ssh-access/'
+      preLoaderRoute: typeof AppSetupSshAccessIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/setup/ssh-access/$recipeId': {
+      id: '/_app/setup/ssh-access/$recipeId'
+      path: '/setup/ssh-access/$recipeId'
+      fullPath: '/setup/ssh-access/$recipeId'
+      preLoaderRoute: typeof AppSetupSshAccessRecipeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/sites/delete/$domain': {
       id: '/_app/sites/delete/$domain'
       path: '/sites/delete/$domain'
@@ -816,6 +855,7 @@ interface AppRouteChildren {
   AppSettingsTerminalRecipeIdRoute: typeof AppSettingsTerminalRecipeIdRoute
   AppSetupJobsJobIdRoute: typeof AppSetupJobsJobIdRoute
   AppSetupRecipesRecipeIdRoute: typeof AppSetupRecipesRecipeIdRoute
+  AppSetupSshAccessRecipeIdRoute: typeof AppSetupSshAccessRecipeIdRoute
   AppSitesDeleteDomainRoute: typeof AppSitesDeleteDomainRoute
   AppSitesEditDomainRoute: typeof AppSitesEditDomainRoute
   AppSitesLogsDomainRoute: typeof AppSitesLogsDomainRoute
@@ -826,6 +866,7 @@ interface AppRouteChildren {
   AppToolsRemoveToolIdRoute: typeof AppToolsRemoveToolIdRoute
   AppToolsSettingsToolIdRoute: typeof AppToolsSettingsToolIdRoute
   AppAppsNameIndexRoute: typeof AppAppsNameIndexRoute
+  AppSetupSshAccessIndexRoute: typeof AppSetupSshAccessIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -855,6 +896,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsTerminalRecipeIdRoute: AppSettingsTerminalRecipeIdRoute,
   AppSetupJobsJobIdRoute: AppSetupJobsJobIdRoute,
   AppSetupRecipesRecipeIdRoute: AppSetupRecipesRecipeIdRoute,
+  AppSetupSshAccessRecipeIdRoute: AppSetupSshAccessRecipeIdRoute,
   AppSitesDeleteDomainRoute: AppSitesDeleteDomainRoute,
   AppSitesEditDomainRoute: AppSitesEditDomainRoute,
   AppSitesLogsDomainRoute: AppSitesLogsDomainRoute,
@@ -865,6 +907,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppToolsRemoveToolIdRoute: AppToolsRemoveToolIdRoute,
   AppToolsSettingsToolIdRoute: AppToolsSettingsToolIdRoute,
   AppAppsNameIndexRoute: AppAppsNameIndexRoute,
+  AppSetupSshAccessIndexRoute: AppSetupSshAccessIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

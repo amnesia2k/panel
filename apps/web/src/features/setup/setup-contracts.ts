@@ -31,6 +31,8 @@ export const RECIPE_INPUT_TYPES = [
   "paths",
   "filename",
   "nginxconf",
+  "fingerprint",
+  "confirm",
 ] as const;
 export type RecipeInputType = (typeof RECIPE_INPUT_TYPES)[number];
 

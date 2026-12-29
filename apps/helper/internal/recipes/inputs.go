@@ -430,6 +430,9 @@ func (in *Input) Coerce(raw any) (any, error) {
 	if v, ok, err := in.coerceSite(raw); ok {
 		return v, err
 	}
+	if v, ok, err := in.coerceSSHAccess(raw); ok {
+		return v, err
+	}
 	return nil, fmt.Errorf("unknown input type %q", in.Type)
 }
 
