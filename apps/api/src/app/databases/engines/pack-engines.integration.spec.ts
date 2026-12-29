@@ -107,6 +107,31 @@ interface RelationalCase {
   schema: string;
   sleep: string;
   countSql: string;
+  /**
+   * Waits after setup until a read-only read of the new table works.
+   * Oracle answers ORA-01466 to a read-only transaction whose snapshot is
+   * older than the table (SCNs are mapped to time in steps of seconds), so
+   * the cases would race the fixture without it.
+   */
+  awaitReadOnly?: boolean;
+}
+
+/** How long a fixture may take to become readable before the suite fails. */
+const READY_CAP_MS = 30_000;
+const READY_RETRY_MS = 1_000;
+
+/** Retries `probe` until it resolves, up to READY_CAP_MS, then rethrows. */
+async function untilReady(probe: () => Promise<unknown>): Promise<void> {
+  const deadline = Date.now() + READY_CAP_MS;
+  for (;;) {
+    try {
+      await probe();
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, READY_RETRY_MS));
+    }
+  }
 }
 
 const relational: RelationalCase[] = [
@@ -143,6 +168,7 @@ const relational: RelationalCase[] = [
     // A cross join big enough to outlast the time limit.
     sleep: 'SELECT COUNT(*) FROM all_objects a, all_objects b, all_objects c',
     countSql: 'SELECT COUNT(*) FROM panel_users',
+    awaitReadOnly: true,
   },
 ];
 
@@ -165,6 +191,8 @@ for (const c of relational) {
           await engine.close(setupPool);
         }
         pool = await engine.open(target);
+        if (c.awaitReadOnly)
+          await untilReady(() => engine.query(pool, ctx, read(c.countSql)));
       });
       afterAll(async () => {
         if (pool !== undefined) await engine.close(pool);

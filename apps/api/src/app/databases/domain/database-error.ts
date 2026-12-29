@@ -142,6 +142,10 @@ const ORACLE_ERRORS: Record<number, DatabaseErrorKind> = {
   1456: 'read_only', // a change inside a READ ONLY transaction
 };
 
+/** ORA-01466, in words a person can act on. */
+export const ORACLE_TABLE_TOO_NEW =
+  "Oracle can't read this table in a read-only transaction yet: it was created or changed seconds ago. Try again in a few seconds.";
+
 const NEO4J_CODES: Array<[RegExp, DatabaseErrorKind]> = [
   [/^Neo\.ClientError\.Security\.(Unauthorized|AuthenticationRateLimit)/, 'wrong_password'],
   [/^Neo\.ClientError\.Statement\.AccessMode$/, 'read_only'],
@@ -229,6 +233,12 @@ export function toDatabaseError(
 
   const mongo = mongoKind(driver, raw);
   if (mongo) return new DatabaseError(mongo, FALLBACK[mongo]);
+  // Oracle's read-only transaction reads a snapshot, and a table created or
+  // altered within the last few seconds (the SCN-to-time granularity) isn't
+  // in it yet. The read-only transaction stays; the person just waits.
+  if (code === 'ORA-01466' || /^ORA-01466\b/.test(raw)) {
+    return new DatabaseError('query_failed', ORACLE_TABLE_TOO_NEW);
+  }
   const pack = packKind(driver, raw);
   // A refused change or a time limit keeps the plain sentence; a query
   // error the database wrote (below) keeps its own words.

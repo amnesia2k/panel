@@ -1,5 +1,5 @@
 import { parseConnectionString } from '../domain/connection-string';
-import { toDatabaseError } from '../domain/database-error';
+import { ORACLE_TABLE_TOO_NEW, toDatabaseError } from '../domain/database-error';
 import { classifyCypher, classifySql } from '../domain/destructive';
 import { DriverPackMissingError } from '../domain/driver-packs';
 import { buildRowsQuery } from '../domain/rows-query';
@@ -278,6 +278,16 @@ describe('Oracle', () => {
     expect(kind({ code: 'NJS-511', message: 'NJS-511: connection to listener at host 10.0.0.5 port 1521 was refused' })).toBe('unreachable');
     expect(kind({ code: 'NJS-123', message: 'NJS-123: call timeout of 1000 ms exceeded' })).toBe('timeout');
     expect(kind({ code: 'ORA-01456', errorNum: 1456, message: 'ORA-01456: may not perform insert/delete/update operation inside a READ ONLY transaction' })).toBe('read_only');
+  });
+
+  it('explains ORA-01466: a table too new for the read-only snapshot', () => {
+    const error = toDatabaseError(
+      { code: 'ORA-01466', errorNum: 1466, message: 'ORA-01466: unable to read data - table definition has changed' },
+      [],
+    );
+    expect(error.kind).toBe('query_failed');
+    expect(error.message).toBe(ORACLE_TABLE_TOO_NEW);
+    expect(error.message).toMatch(/Try again in a few seconds/);
   });
 });
 
