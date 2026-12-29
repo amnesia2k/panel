@@ -299,6 +299,37 @@ esac
 for r in $VENDOR; do
   check "$r is done" [ "$(api state admin "$r")" = done ]
 done
+
+echo "== a database in a container (7.4)"
+# Docker runs inside this box (the docker recipe above), so the recipe
+# really starts its container here. PostgreSQL 17 because it is small and
+# psql is already here; the packaged PostgreSQL has 5432, so port 0 must
+# pick 5433. The password has no spaces: .env can't hold them.
+CONTAINER_PW=Container-test-pw-8
+check "database-container plans on $DISTRO" sh -c "docker exec $NAME python3 /root/setup-api.py plan admin database-container '{\"image\":\"postgres:17\",\"name\":\"shop-pg\",\"port\":0,\"password\":\"$CONTAINER_PW\"}' | python3 -c 'import json,sys; p=json.load(sys.stdin); sys.exit(bool(p.get(\"blocked\") or p.get(\"inputErrors\")) or \"port 5433 on 127.0.0.1 only\" not in json.dumps(p))'"
+applied admin database-container "{\"image\":\"postgres:17\",\"name\":\"shop-pg\",\"port\":0,\"password\":\"$CONTAINER_PW\"}" >/dev/null
+check "the container's folder is root's alone" [ "$(box stat -c '%a %U' /srv/panel-databases/shop-pg)" = "700 root" ]
+check "its .env is 0600" [ "$(box stat -c '%a %U' /srv/panel-databases/shop-pg/.env)" = "600 root" ]
+check "compose.yaml holds no password" sh -c "! docker exec $NAME grep -q '$CONTAINER_PW' /srv/panel-databases/shop-pg/compose.yaml"
+check "the container only listens here" local_only 5433
+# Compose's --wait returns once the container runs; PostgreSQL's first
+# start (initdb) takes a few more seconds before it takes logins.
+container_login() {
+  for _ in $(seq 1 60); do
+    out=$(docker exec -e PGPASSWORD="$1" "$NAME" psql -h 127.0.0.1 -p 5433 -U postgres -tAc 'select 1' 2>&1 || true)
+    case "$out" in 1) return 0 ;; *"authentication failed"*) echo "$out" >&2; return 1 ;; esac
+    sleep 1
+  done
+  echo "$out" >&2
+  return 1
+}
+check "the container's admin logs in" container_login "$CONTAINER_PW"
+check "a wrong password is refused" sh -c "! docker exec -e PGPASSWORD=wrong-pw $NAME psql -h 127.0.0.1 -p 5433 -U postgres -tAc 'select 1' >/dev/null 2>&1"
+applied admin database-container-remove '{"name":"shop-pg","confirm_name":"shop-pg"}' >/dev/null
+check "the container is gone" sh -c "[ -z \"\$(docker exec $NAME docker ps -aq --filter label=com.docker.compose.project=panel-db-shop-pg)\" ]"
+check "its data volume is gone (the name was typed)" sh -c "! docker exec $NAME docker volume inspect panel-db-shop-pg_data >/dev/null 2>&1"
+check "its folder is gone" box test ! -e /srv/panel-databases/shop-pg
+check "no container password in a panel file" sh -c "! docker exec $NAME grep -rqs '$CONTAINER_PW' /var/lib/panel"
 check "no vendor database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'Vendor-test-pw-7' /var/lib/panel"
 check "no database password in a panel file" sh -c "! docker exec $NAME grep -rqs 'db test password' /var/lib/panel"
 # The fixture has no sshd; a real server always does. Installing it here
