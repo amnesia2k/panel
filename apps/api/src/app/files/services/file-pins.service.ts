@@ -42,6 +42,9 @@ export class FilePinsService {
 
 /** One spelling per folder: no trailing slash, no doubled ones. */
 export function normalizePinPath(path: string): string {
-  const clean = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  // Split and join rather than a regex: /\/+$/ backtracks polynomially on
+  // a long run of slashes, and the path comes from the request.
+  const parts = path.split('/').filter((part) => part !== '');
+  const clean = (path.startsWith('/') ? '/' : '') + parts.join('/');
   return clean === '' ? '/' : clean;
 }

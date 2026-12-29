@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -385,11 +386,43 @@ func (u *unpacker) next(name string) (string, error) {
 		return "", errBomb
 	}
 	rel, ok := cleanEntryName(name)
+	if ok {
+		rel, ok = insideRoot(rel)
+	}
 	if !ok {
 		return "", rpc.Errorf(protocol.RpcErrorCodeBadRequest, "The archive has an entry, %.80q, that would land outside the folder (zip slip), so it was stopped.", name)
 	}
 	u.j.done.Add(1)
 	return rel, nil
+}
+
+// extractRoot stands in for the target folder in insideRoot's check.
+const extractRoot = "/extract-root"
+
+// insideRoot repeats cleanEntryName's check in the shape code scanners
+// recognise for Zip Slip: cleaned, not absolute, no ".." part, and still
+// under the target once joined to it. Every file is also opened beneath
+// the target's handle, which refuses an escape on its own; this keeps the
+// rule visible where entries are read.
+func insideRoot(rel string) (string, bool) {
+	clean := filepath.Clean(rel)
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	for _, part := range strings.Split(clean, "/") {
+		if part == ".." {
+			return "", false
+		}
+	}
+	joined := filepath.Join(extractRoot, clean)
+	if !strings.HasPrefix(joined, extractRoot+"/") {
+		return "", false
+	}
+	inside, err := filepath.Rel(extractRoot, joined)
+	if err != nil || inside == ".." || strings.HasPrefix(inside, "../") {
+		return "", false
+	}
+	return inside, true
 }
 
 func (u *unpacker) tar(r io.Reader, gz bool) error {

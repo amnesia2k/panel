@@ -50,7 +50,11 @@ def save(name, data):
 
 def request(method, path, body=None, session=None):
     """Returns (HTTP status, response JSON, headers)."""
-    headers = {"content-type": "application/json", "origin": ORIGIN}
+    headers = {"origin": ORIGIN}
+    # Only with a body: Fastify answers 400 to a JSON content type with an
+    # empty body, which a body-less POST or DELETE would otherwise send.
+    if body is not None:
+        headers["content-type"] = "application/json"
     if session:
         headers["cookie"] = session["cookie"]
         headers["x-csrf-token"] = session["csrf"]

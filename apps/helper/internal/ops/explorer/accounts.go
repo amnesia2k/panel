@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -22,7 +23,11 @@ func (s *Service) Accounts(_ context.Context, c rpc.Caller, _ rpc.NoParams) (pro
 	if err != nil {
 		return out, rpc.Errorf(protocol.RpcErrorCodeInternal, "Couldn't look up your account: %v", err)
 	}
-	out.Me = protocol.FilesAccount{Name: me.Name, Uid: int(me.UID), Home: me.Home}
+	uid, ok := idInt(uint64(me.UID))
+	if !ok {
+		return out, rpc.Errorf(protocol.RpcErrorCodeInternal, "Your account's uid, %d, is past what the panel handles.", me.UID)
+	}
+	out.Me = protocol.FilesAccount{Name: me.Name, Uid: uid, Home: me.Home}
 	if f, err := os.Open("/etc/passwd"); err == nil {
 		out.Users = parsePasswd(f)
 		_ = f.Close()
@@ -33,6 +38,16 @@ func (s *Service) Accounts(_ context.Context, c rpc.Caller, _ rpc.NoParams) (pro
 	}
 	out.UploadMaxBytes, out.UploadKeepFreeBytes = int(s.uploadMax()), int(s.keepFree())
 	return out, nil
+}
+
+// idInt converts a uid or gid for the protocol's int fields. One past
+// MaxInt32 would wrap negative on a 32-bit build, so it is left out
+// instead; useradd never hands such ids out.
+func idInt(id uint64) (int, bool) {
+	if id > math.MaxInt32 {
+		return 0, false
+	}
+	return int(id), true
 }
 
 // maxAccounts caps the lists: a server joined to a directory can have many.
@@ -47,11 +62,15 @@ func parsePasswd(r io.Reader) []protocol.FilesAccount {
 		if len(f) < 7 || strings.HasPrefix(f[0], "#") || f[0] == "" {
 			continue
 		}
-		uid, err := strconv.ParseUint(f[2], 10, 32)
+		parsed, err := strconv.ParseUint(f[2], 10, 32)
 		if err != nil {
 			continue
 		}
-		out = append(out, protocol.FilesAccount{Name: f[0], Uid: int(uid), Home: f[5]})
+		uid, ok := idInt(parsed)
+		if !ok {
+			continue
+		}
+		out = append(out, protocol.FilesAccount{Name: f[0], Uid: uid, Home: f[5]})
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out
@@ -66,11 +85,15 @@ func parseGroup(r io.Reader) []protocol.FilesAccountsResultGroupsElem {
 		if len(f) < 3 || strings.HasPrefix(f[0], "#") || f[0] == "" {
 			continue
 		}
-		gid, err := strconv.ParseUint(f[2], 10, 32)
+		parsed, err := strconv.ParseUint(f[2], 10, 32)
 		if err != nil {
 			continue
 		}
-		out = append(out, protocol.FilesAccountsResultGroupsElem{Name: f[0], Gid: int(gid)})
+		gid, ok := idInt(parsed)
+		if !ok {
+			continue
+		}
+		out = append(out, protocol.FilesAccountsResultGroupsElem{Name: f[0], Gid: gid})
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out

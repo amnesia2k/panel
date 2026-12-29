@@ -5,6 +5,7 @@ package beneath
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"runtime"
@@ -309,11 +310,29 @@ const atSymlinkNofollow = 0x100
 
 // ChownFD changes the owner of what fd (an O_PATH handle) names.
 func ChownFD(fd int, uid, gid uint32) error {
-	return explain(syscall.Fchownat(fd, "", int(uid), int(gid), atEmptyPath))
+	u, g, err := chownIDs(uid, gid)
+	if err != nil {
+		return err
+	}
+	return explain(syscall.Fchownat(fd, "", u, g, atEmptyPath))
+}
+
+// chownIDs converts ids for syscall.Fchownat, which takes int. Ids past
+// MaxInt32 would wrap negative on a 32-bit build (and -1 means "leave it
+// alone"), so they are refused; useradd never hands them out.
+func chownIDs(uid, gid uint32) (int, int, error) {
+	if uid > math.MaxInt32 || gid > math.MaxInt32 {
+		return 0, 0, syscall.EINVAL
+	}
+	return int(uid), int(gid), nil
 }
 
 // LchownAt changes the owner of name in dirfd, a link itself rather than
 // its target (chown -R never follows links inside the tree).
 func LchownAt(dirfd int, name string, uid, gid uint32) error {
-	return explain(syscall.Fchownat(dirfd, name, int(uid), int(gid), atSymlinkNofollow))
+	u, g, err := chownIDs(uid, gid)
+	if err != nil {
+		return err
+	}
+	return explain(syscall.Fchownat(dirfd, name, u, g, atSymlinkNofollow))
 }

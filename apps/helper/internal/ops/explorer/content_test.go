@@ -206,3 +206,12 @@ func TestJobsLimitAndRecoverFromPanic(t *testing.T) {
 		t.Fatal("another account read bob's job")
 	}
 }
+
+func TestIDIntRefusesWhatWouldWrap(t *testing.T) {
+	if v, ok := idInt(1000); !ok || v != 1000 {
+		t.Fatalf("idInt(1000) = %d, %v", v, ok)
+	}
+	if _, ok := idInt(1 << 31); ok {
+		t.Fatal("an id past MaxInt32 was converted")
+	}
+}

@@ -450,3 +450,16 @@ func TestProcFilesAreReadDespiteSizeZero(t *testing.T) {
 		t.Fatalf("/proc/self/status = %+v", out)
 	}
 }
+
+func TestInsideRootRefusesEscapes(t *testing.T) {
+	for _, bad := range []string{"../x", "a/../../x", "/etc/passwd", ".."} {
+		if _, ok := insideRoot(bad); ok {
+			t.Errorf("%q was let through", bad)
+		}
+	}
+	for in, want := range map[string]string{"a/b.txt": "a/b.txt", "a/./b": "a/b", "a..b.txt": "a..b.txt"} {
+		if got, ok := insideRoot(in); !ok || got != want {
+			t.Errorf("insideRoot(%q) = %q, %v; want %q", in, got, ok, want)
+		}
+	}
+}
