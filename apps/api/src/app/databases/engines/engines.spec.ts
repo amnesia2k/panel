@@ -70,6 +70,8 @@ jest.mock('pg', () => ({
 }));
 
 const mysqlCalls: string[] = [];
+/** An error the fake connection answers SET @@tidb_snapshot with, when set. */
+let snapshotError: Error | null = null;
 let mysqlRows: unknown[][] = [];
 let mysqlVersion = '8.0.36';
 
@@ -78,13 +80,26 @@ class FakeMysqlConnection {
   query(
     sqlOrOptions: string | { sql: string; values?: unknown[] },
     values?: unknown,
-    callback?: (error: null, result: unknown) => void,
+    callback?: (error: Error | null, result: unknown) => void,
   ) {
     const sql =
       typeof sqlOrOptions === 'string' ? sqlOrOptions : sqlOrOptions.sql;
-    mysqlCalls.push(sql);
+    mysqlCalls.push(
+      Array.isArray(values) && values.length > 0
+        ? `${sql} ${values.join(', ')}`
+        : sql,
+    );
     if (typeof callback === 'function') {
-      callback(null, []);
+      if (snapshotError && sql.startsWith('SET @@tidb_snapshot = ?')) {
+        callback(snapshotError, []);
+        return undefined;
+      }
+      callback(
+        null,
+        sql.includes('DATE_FORMAT')
+          ? [{ ts: '2026-12-29 07:05:45.123456' }]
+          : [],
+      );
       return undefined;
     }
     const emitter = new EventEmitter();
@@ -97,6 +112,9 @@ class FakeMysqlConnection {
   }
   release() {
     mysqlCalls.push('release');
+  }
+  destroy() {
+    mysqlCalls.push('destroy');
   }
 }
 
@@ -185,6 +203,9 @@ describe('PostgresqlEngine', () => {
       adHoc: true,
     });
     expect(pgCalls).toEqual([
+      // The flavour (CockroachDB tracks a session, not a pid), once per pool.
+      "pool: SELECT version() AS v, current_setting('server_version') AS sv []",
+      "pool: SELECT extversion AS v FROM pg_extension WHERE extname = 'timescaledb' []",
       'SELECT pg_backend_pid() AS pid',
       'BEGIN READ ONLY',
       'SET LOCAL statement_timeout = 30000',
@@ -212,6 +233,8 @@ describe('PostgresqlEngine', () => {
       adHoc: true,
     });
     expect(pgCalls).toEqual([
+      "pool: SELECT version() AS v, current_setting('server_version') AS sv []",
+      "pool: SELECT extversion AS v FROM pg_extension WHERE extname = 'timescaledb' []",
       'BEGIN',
       'SET LOCAL statement_timeout = 1000',
       '[extended] DELETE FROM t',
@@ -297,5 +320,71 @@ describe('MySQL family engines', () => {
     });
     expect(mysqlCalls).toContain('SET SESSION max_statement_time = 3');
     await expect(engine.version(pool)).resolves.toBe('MariaDB 11.4.2');
+  });
+
+  it('reads TiDB under tidb_snapshot, where TiDB refuses writes and DDL', async () => {
+    // SELECT VERSION() as TiDB v8.5 writes it.
+    mysqlVersion = '8.0.11-TiDB-v8.5.1';
+    const engine = new MysqlEngine();
+    const pool = await engine.open(target({ engine: 'mysql' }));
+    await engine.query(pool, ctx, {
+      database: 'shop',
+      sql: 'SELECT 1',
+      readOnly: true,
+      timeoutMs: 5_000,
+      maxRows: 1,
+      adHoc: true,
+    });
+    const session = mysqlCalls.filter((call) => !call.startsWith('pool:'));
+    expect(session).toContain(
+      'SET @@tidb_snapshot = ? 2026-12-29 07:05:45.123456',
+    );
+    // No transaction: TiDB's READ ONLY is a no-op and DDL would commit it.
+    expect(session.some((call) => call.startsWith('START TRANSACTION'))).toBe(
+      false,
+    );
+    // The snapshot is cleared before the connection goes back to the pool.
+    expect(session.slice(-2)).toEqual(["SET @@tidb_snapshot = ''", 'release']);
+    mysqlCalls.length = 0;
+    await expect(
+      engine.query(pool, ctx, {
+        database: 'shop',
+        sql: 'GRANT ALL ON *.* TO someone',
+        readOnly: true,
+        timeoutMs: 5_000,
+        maxRows: 1,
+        adHoc: true,
+      }),
+    ).rejects.toMatchObject({ kind: 'read_only' });
+    expect(mysqlCalls).not.toContain('GRANT ALL ON *.* TO someone');
+    await expect(engine.version(pool)).resolves.toBe('TiDB v8.5.1');
+    await expect(engine.flavour(pool)).resolves.toMatchObject({
+      id: 'tidb',
+      compatible: true,
+    });
+  });
+
+  it('says a fresh TiDB has no GC safe point yet, and never reads without the snapshot', async () => {
+    mysqlVersion = '8.0.11-TiDB-v8.5.1';
+    const engine = new MysqlEngine();
+    const pool = await engine.open(target({ engine: 'mysql' }));
+    snapshotError = new Error("can not get 'tikv_gc_safe_point'");
+    try {
+      const error: unknown = await engine
+        .query(pool, ctx, {
+          database: 'shop',
+          sql: 'SELECT * FROM orders',
+          readOnly: true,
+          timeoutMs: 5_000,
+          maxRows: 1,
+          adHoc: true,
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ kind: 'read_only' });
+      expect((error as Error).message).toMatch(/GC safe point/);
+      expect(mysqlCalls).not.toContain('SELECT * FROM orders');
+    } finally {
+      snapshotError = null;
+    }
   });
 });

@@ -11,8 +11,16 @@ import {
   POOL_MAX_CONNECTIONS,
 } from '../databases.constants';
 import { CellCollector } from '../domain/cells';
+import { DatabaseError } from '../domain/database-error';
 import { guardRows } from './data-change';
 import { jsonPlanToTree } from '../domain/explain-tree';
+import {
+  flavourLabel,
+  mysqlFlavour,
+  tidbReadingStatement,
+  type EngineFlavour,
+} from '../domain/flavour';
+import { tidbPlanToTree, type TidbPlanRow } from '../domain/flavour-plans';
 import type {
   EndQueryMode,
   EngineActivity,
@@ -62,6 +70,21 @@ interface Running {
   pool: Pool;
   threadId: number;
 }
+
+/**
+ * TiDB's plain START TRANSACTION READ ONLY is a no-op (it errors unless
+ * tidb_enable_noop_functions is on, and then enforces nothing), and a
+ * stale-read transaction refuses DML but not DDL: CREATE TABLE commits it
+ * implicitly and runs. Under tidb_snapshot (a historical read) TiDB
+ * refuses every write and DDL before it runs, so read-only statements
+ * read this far in the past.
+ */
+const TIDB_STALE_READ_SECONDS = 1;
+/** What TiDB prints for a datetime with microseconds; anything else is not set. */
+const TIDB_SNAPSHOT_TIME =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/;
+/** Plan rows read from TiDB's row-format EXPLAIN at most. */
+const MAX_PLAN_ROWS = 1_000;
 
 function rows<T = Row>(
   target: Pool | PoolConnection,
@@ -172,10 +195,12 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
   }
 
   async version(pool: Pool): Promise<string> {
-    const version = await this.serverVersion(pool);
-    return /mariadb/i.test(version)
-      ? `MariaDB ${version.replace(/-MariaDB.*$/i, '')}`
-      : `MySQL ${version}`;
+    return flavourLabel(await this.flavour(pool));
+  }
+
+  /** MariaDB and TiDB both name themselves in VERSION(). */
+  async flavour(pool: Pool): Promise<EngineFlavour> {
+    return mysqlFlavour(await this.serverVersion(pool));
   }
 
   async tree(
@@ -338,10 +363,13 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     _ctx: CallContext,
     request: QueryRequest,
   ): Promise<QueryResult> {
-    const isMariadb = /mariadb/i.test(await this.serverVersion(pool));
+    const flavour = await this.flavour(pool);
+    const isMariadb = flavour.id === 'mariadb';
     const conn = await connection(pool);
     let killTimer: NodeJS.Timeout | undefined;
     let timedOut = false;
+    let snapshot = false;
+    let broken = false;
     try {
       if (request.queryId)
         this.running.set(request.queryId, { pool, threadId: conn.threadId });
@@ -356,27 +384,83 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
           ? `SET SESSION max_statement_time = ${seconds}`
           : `SET SESSION max_execution_time = ${Math.floor(request.timeoutMs)}`,
       );
-      await rows(
-        conn,
-        request.readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION',
-      );
+      if (flavour.id === 'tidb' && request.readOnly)
+        snapshot = await this.tidbSnapshot(conn, request.sql);
+      else await rows(conn, this.begin(request.readOnly));
       killTimer = setTimeout(() => {
         timedOut = true;
         void rows(pool, `KILL QUERY ${conn.threadId}`).catch(() => undefined);
       }, request.timeoutMs + 1_000);
       const result = await this.run(conn, request);
       guardRows(request, result);
-      await rows(conn, request.readOnly ? 'ROLLBACK' : 'COMMIT');
+      if (!snapshot) await rows(conn, request.readOnly ? 'ROLLBACK' : 'COMMIT');
       return result;
     } catch (error) {
-      await rows(conn, 'ROLLBACK').catch(() => undefined);
+      if (!snapshot) await rows(conn, 'ROLLBACK').catch(() => undefined);
       if (timedOut) throw Object.assign(new Error('timeout'), { errno: 3024 });
+      if (snapshot && /tidb_snapshot/.test((error as Error)?.message ?? ''))
+        throw new DatabaseError(
+          'read_only',
+          'This connection is read-only, and TiDB refused the change.',
+        );
       throw error;
     } finally {
       clearTimeout(killTimer);
       if (request.queryId) this.running.delete(request.queryId);
-      conn.release();
+      // The snapshot is a session setting: a pooled connection that kept it
+      // would read the past, and refuse writes, for the next caller.
+      if (snapshot)
+        broken = !(await rows(conn, "SET @@tidb_snapshot = ''").then(
+          () => true,
+          () => false,
+        ));
+      if (broken) conn.destroy();
+      else conn.release();
     }
+  }
+
+  private begin(readOnly: boolean): string {
+    return readOnly ? 'START TRANSACTION READ ONLY' : 'START TRANSACTION';
+  }
+
+  /**
+   * TiDB read-only: only a reading statement, run under tidb_snapshot,
+   * where TiDB refuses writes and DDL itself. The time comes from TiDB's
+   * clock, in the session's time zone that tidb_snapshot reads it in.
+   */
+  private async tidbSnapshot(
+    conn: PoolConnection,
+    sql: string,
+  ): Promise<boolean> {
+    if (!tidbReadingStatement(sql))
+      throw new DatabaseError(
+        'read_only',
+        'This connection is read-only. On TiDB it runs reading statements only: SELECT, WITH, SHOW, DESCRIBE and EXPLAIN (without ANALYZE).',
+      );
+    const [row] = await rows<{ ts: unknown }>(
+      conn,
+      `SELECT DATE_FORMAT(NOW(6) - INTERVAL ${TIDB_STALE_READ_SECONDS} SECOND, '%Y-%m-%d %H:%i:%s.%f') AS ts`,
+    );
+    const at = text(row?.ts);
+    if (!TIDB_SNAPSHOT_TIME.test(at))
+      throw new DatabaseError(
+        'query_failed',
+        "TiDB didn't give a time to read at, so the read-only statement was not run.",
+      );
+    try {
+      await rows(conn, 'SET @@tidb_snapshot = ?', [at]);
+    } catch (error) {
+      // A fresh TiDB has no GC safe point until its first GC run (about 10
+      // minutes), and refuses any snapshot until then. Read-only never runs
+      // without one, so say why and when it will work.
+      if (/tikv_gc_safe_point/.test((error as Error)?.message ?? ''))
+        throw new DatabaseError(
+          'read_only',
+          "TiDB hasn't recorded a GC safe point yet, so the panel can't read a snapshot safely. This connection is read-only, so nothing ran: try again in a few minutes.",
+        );
+      throw error;
+    }
+    return true;
   }
 
   /**
@@ -439,6 +523,8 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     ctx: CallContext,
     request: { database: string; sql: string; timeoutMs: number },
   ): Promise<ExplainNode[]> {
+    if ((await this.flavour(pool)).id === 'tidb')
+      return this.tidbExplain(pool, ctx, request);
     let plan: unknown;
     await this.query(pool, ctx, {
       database: request.database,
@@ -456,6 +542,39 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     return jsonPlanToTree(plan);
   }
 
+  /** TiDB has no FORMAT=JSON: its row format, whose id column draws the tree. */
+  private async tidbExplain(
+    pool: Pool,
+    ctx: CallContext,
+    request: { database: string; sql: string; timeoutMs: number },
+  ): Promise<ExplainNode[]> {
+    let columns: string[] = [];
+    const plan: TidbPlanRow[] = [];
+    await this.query(pool, ctx, {
+      database: request.database,
+      sql: `EXPLAIN ${request.sql}`,
+      readOnly: true,
+      timeoutMs: request.timeoutMs,
+      maxRows: MAX_PLAN_ROWS,
+      adHoc: true,
+      onColumns: (names) => {
+        columns = names.map((name) => name.toLowerCase());
+      },
+      onRow: (row) => {
+        const cell = (name: string) => text(row[columns.indexOf(name)]);
+        plan.push({
+          id: cell('id'),
+          estRows: cell('estrows') || cell('count'),
+          task: cell('task'),
+          accessObject: cell('access object'),
+          operatorInfo: cell('operator info'),
+        });
+        return plan.length < MAX_PLAN_ROWS;
+      },
+    });
+    return tidbPlanToTree(plan);
+  }
+
   async cancel(_pool: Pool, queryId: string): Promise<boolean> {
     const running = this.running.get(queryId);
     if (!running) return false;
@@ -463,12 +582,12 @@ abstract class MysqlFamilyEngine implements DatabaseEngine<Pool> {
     return true;
   }
 
-  overview(pool: Pool): Promise<EngineOverview> {
-    return mysqlOverview(pool);
+  async overview(pool: Pool): Promise<EngineOverview> {
+    return mysqlOverview(pool, await this.flavour(pool));
   }
 
-  activity(pool: Pool): Promise<EngineActivity> {
-    return mysqlActivity(pool);
+  async activity(pool: Pool): Promise<EngineActivity> {
+    return mysqlActivity(pool, await this.flavour(pool));
   }
 
   endQuery(

@@ -46,6 +46,9 @@ const OPAQUE_FIELDS = new Set([
   // A database administrator's login, typed once to create the panel's
   // own account (Databases › Let the panel log in).
   'adminpassword',
+  // An SSH tunnel's private key and its passphrase (Databases › connection).
+  'sshprivatekey',
+  'sshpassphrase',
 ]);
 
 /**

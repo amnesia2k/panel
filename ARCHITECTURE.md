@@ -283,6 +283,20 @@ Shared data rules:
 > record to `/var/lib/panel/engines/<id>` (no secret in it), and the plan
 > is `done` while it exists. Undo removes the record and the panel's admin
 > file and keeps the package's data.
+>
+> Compatible engines (7.5, Tier C) have no adapter of their own: an
+> adapter's optional `flavour()` reads the version string once per pool
+> (`engines/flavour-cache.ts`) and `domain/flavour.ts` names the engine and
+> the features it hides, each with a reason the page shows. The adapter
+> branches on the flavour only where the protocol's own way fails
+> (CockroachDB's catalog and `CANCEL QUERY` in `engines/cockroach.health.ts`,
+> TiDB's stale-read transaction for read-only). SSH tunnels
+> (`database-tunnels.service.ts`, `ssh2` with its native add-on removed in
+> the release build) are opened by the runner with the pool: the jump host
+> passes the network guard here, its host key is pinned, the target is
+> resolved on the jump host and checked there, and the driver connects to a
+> random port on 127.0.0.1. The pool's close closes the tunnel, and a tunnel
+> that drops closes the connection's pools.
 
 ## 4. Background work
 
