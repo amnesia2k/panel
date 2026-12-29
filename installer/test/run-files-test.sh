@@ -50,6 +50,9 @@ data() {
   call "$@" | cut -d' ' -f2- | json "$expr"
 }
 code() { call "$@" | cut -d' ' -f1; }
+# say TEXT: prints TEXT as it is. dash's echo (CI's /bin/sh) turns the
+# \n escapes inside an answer's JSON into real newlines, which split it.
+say() { printf '%s\n' "$1"; }
 # job NAME ID: waits for a file job, prints its state.
 job() {
   for _ in $(seq 1 60); do
@@ -132,10 +135,9 @@ check "and the file is put back as it was" [ "$(box sha256sum "$CONF" | cut -d' 
 check "Nginx's configuration is still valid" box nginx -t -q
 GOOD=$(box cat "$CONF" | "${PYTHON:-python3}" -c 'import json,sys; print(json.dumps({"path":"/etc/nginx/nginx.conf","mode":"root","fileContent":sys.stdin.read()+"\n# edited by the files test\n","baseSha256":sys.argv[1]}))' "$SHA")
 SAVED=$(call admin PUT /files/explorer/content "$GOOD")
-echo "  save answered: $(echo "$SAVED" | cut -c1-400)"
-check "a good change is saved" [ "$(echo "$SAVED" | cut -d' ' -f1)" = 200 ]
-check "after nginx -t passed" [ "$(echo "$SAVED" | cut -d' ' -f2- | json 'd["check"]')" = "nginx -t" ]
-BACKUP=$(echo "$SAVED" | cut -d' ' -f2- | json 'd["backup"]')
+check "a good change is saved" [ "$(say "$SAVED" | cut -d' ' -f1)" = 200 ]
+check "after nginx -t passed" [ "$(say "$SAVED" | cut -d' ' -f2- | json 'd["check"]')" = "nginx -t" ]
+BACKUP=$(say "$SAVED" | cut -d' ' -f2- | json 'd["backup"]')
 check "the old version is kept, root-only" [ "$(box stat -c '%a %U' "$BACKUP")" = "600 root" ]
 check "and is the old file" [ "$(box sha256sum "$BACKUP" | cut -d' ' -f1)" = "$BEFORE" ]
 check "saving is in the audit log" box grep -q '"files.save"' /var/lib/panel/audit.log
@@ -146,9 +148,9 @@ check "a new file" [ "$(code admin POST /files/explorer/make '{"path":"/home/adm
 SHA=$(data 'd["sha256"]' admin GET '/files/explorer/content?path=/home/admin1/old.txt')
 call admin PUT /files/explorer/content "{\"path\":\"/home/admin1/old.txt\",\"fileContent\":\"keep me\",\"baseSha256\":\"$SHA\"}" >/dev/null
 REMOVED=$(call admin POST /files/explorer/remove '{"path":"/home/admin1/old.txt"}')
-check "it is deleted (with the password)" [ "$(echo "$REMOVED" | cut -d' ' -f1)" = 200 ]
+check "it is deleted (with the password)" [ "$(say "$REMOVED" | cut -d' ' -f1)" = 200 ]
 check "it is gone" box test ! -e /home/admin1/old.txt
-BACKUP=$(echo "$REMOVED" | cut -d' ' -f2- | json 'd["backup"]')
+BACKUP=$(say "$REMOVED" | cut -d' ' -f2- | json 'd["backup"]')
 check "and its backup holds it" [ "$(box cat "$BACKUP")" = "keep me" ]
 check "a non-empty folder needs its name typed" [ "$(code admin POST /files/explorer/remove '{"path":"/home/admin1/up"}')" = 400 ]
 R=$(data 'd["jobId"]' admin POST /files/explorer/remove '{"path":"/home/admin1/up","confirm":"up"}')
