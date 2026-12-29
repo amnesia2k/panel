@@ -14,6 +14,8 @@ export type DatabaseErrorKind =
   | 'timeout'
   | 'cancelled'
   | 'read_only'
+  | 'ssh_failed'
+  | 'ssh_host_key_changed'
   | 'query_failed';
 
 export class DatabaseError extends Error {
@@ -43,6 +45,9 @@ const FALLBACK: Record<DatabaseErrorKind, string> = {
   cancelled: 'The query was stopped.',
   read_only:
     'This connection is read-only, so the database refused the change.',
+  ssh_failed: "The SSH tunnel through the jump host couldn't be opened.",
+  ssh_host_key_changed:
+    "The jump host's key isn't the one saved for this connection, so the panel didn't connect.",
   query_failed: 'The database refused the query.',
 };
 

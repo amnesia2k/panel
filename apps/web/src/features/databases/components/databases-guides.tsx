@@ -49,6 +49,11 @@ export function ConnectionGuide() {
         </Step>
         <Step title="Test, then save">Test tries to log in and shows the server&apos;s version, or why it failed.</Step>
       </Steps>
+      <p>
+        Compatible engines connect with the protocol they speak: CockroachDB, YugabyteDB and TimescaleDB as PostgreSQL, TiDB as
+        MySQL, Dragonfly and KeyDB as Redis, FerretDB as MongoDB. The panel spots which one answered and hides what it
+        doesn&apos;t support, saying why.
+      </p>
       <GuideHeading>Read-only or read-write</GuideHeading>
       <p>
         Read-only is enforced by the database itself (a read-only transaction), so a stray <code>DELETE</code> fails instead of
@@ -63,6 +68,46 @@ export function ConnectionGuide() {
         Private addresses (10.x, 192.168.x, other machines on your network) are refused unless you tick <em>Allow private
         address</em>: it stops a connection being used to probe your network. Cloud metadata addresses are always refused.
       </Warning>
+    </HelpGuide>
+  );
+}
+
+/** The SSH tunnel part of the connection dialog: a key for the jump host, and checking its fingerprint. */
+export function TunnelGuide() {
+  return (
+    <HelpGuide title="Need help? Connecting through a jump host">
+      <p>
+        Use this when the database only accepts connections from another machine (a bastion or the app server). The panel logs
+        in to that machine over SSH with a key and reaches the database from there. Fill in the database host above as{" "}
+        <em>that machine</em> sees it, such as <code>127.0.0.1</code> or <code>db.internal</code>.
+      </p>
+      <Steps>
+        <Step title="Make a key just for the panel (on any computer)">
+          <Command text={'ssh-keygen -t ed25519 -f panel_tunnel -N "" -C panel-tunnel'} />
+          Paste the contents of <code>panel_tunnel</code> (the private key) here. It is stored encrypted and never shown again.
+        </Step>
+        <Step title="Let the key in on the jump host">
+          Add the one line in <code>panel_tunnel.pub</code> to the account&apos;s <code>~/.ssh/authorized_keys</code>:
+          <Command text="cat panel_tunnel.pub >> ~/.ssh/authorized_keys" />
+          To allow only this database, start the line with{" "}
+          <code>restrict,port-forwarding,permitopen=&quot;10.0.0.5:5432&quot; </code>
+          using the database&apos;s address, not its name: the panel looks the name up there (<code>getent hosts</code>) and
+          forwards to the address it checked.
+        </Step>
+        <Step title="Test, then check the fingerprint">
+          Test shows the jump host&apos;s key fingerprint. On the jump host, compare it with:
+          <Command text="ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub" />
+          Tick <em>It matches</em> only if it is the same. The panel pins it and refuses to connect if it ever changes.
+        </Step>
+      </Steps>
+      <Warning>
+        A changed fingerprint means the jump host was reinstalled, or something is pretending to be it. Find out which before you
+        clear the tunnel and set it up again.
+      </Warning>
+      <Note>
+        The database address is checked on the jump host&apos;s side: cloud metadata addresses are always refused there, while its
+        private and loopback addresses are allowed (that is what a jump host is for).
+      </Note>
     </HelpGuide>
   );
 }

@@ -86,6 +86,17 @@ export enum ErrorCodes {
   /** The change can't be made this way (no primary key, a view, an unknown column): show why. */
   DATABASE_CHANGE_REFUSED = 4113,
   /**
+   * The SSH tunnel failed: the jump host refused the key, didn't answer,
+   * or wouldn't forward to the database. Show the message; nothing to retry.
+   */
+  DATABASE_SSH_FAILED = 4120,
+  /**
+   * The jump host's key isn't the pinned one: details.seenHostKey is the
+   * new fingerprint. Never connect; ask the admin to check it on the jump
+   * host before replacing the saved one.
+   */
+  DATABASE_SSH_HOST_KEY_CHANGED = 4121,
+  /**
    * The engine's driver comes in a driver pack that isn't installed yet:
    * details.pack names it; an admin can install it (POST
    * /databases/driver-packs/:name/install), then try again.

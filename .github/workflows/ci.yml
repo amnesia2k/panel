@@ -179,6 +179,153 @@ jobs:
           DB_TEST_CASSANDRA_URL: cassandra://127.0.0.1:9042
           DB_TEST_NEO4J_URL: bolt://neo4j:panel-test-pw@127.0.0.1:7687/neo4j
         run: bunx jest src/app/databases/engines/pack-engines.integration.spec.ts --forceExit
+
+  # Tier C flavours (Phase 7.5): each through its protocol's adapter, so a
+  # quirk the flavour code covers is checked against the real engine.
+  # CockroachDB and YugabyteDB need a start command, which a service
+  # container can't take, so they are started by docker run below.
+  database-flavours:
+    runs-on: ubuntu-24.04
+    services:
+      timescale:
+        image: timescale/timescaledb:latest-pg17
+        env:
+          POSTGRES_USER: panel
+          POSTGRES_PASSWORD: panel-test
+          POSTGRES_DB: panel_test
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U panel" --health-interval 5s --health-timeout 5s --health-retries 20
+      # Its default store (unistore) is a single process: enough to speak
+      # TiDB's SQL, plans and stale reads.
+      tidb:
+        image: pingcap/tidb:v8.5.4
+        ports: ['4000:4000']
+      # Dragonfly locks its memory; the runner's default limit is too low.
+      dragonfly:
+        image: ghcr.io/dragonflydb/dragonfly:v1.40.2
+        ports: ['6381:6379']
+        options: --ulimit memlock=-1
+      keydb:
+        image: eqalpha/keydb:x86_64_v6.3.4
+        ports: ['6382:6379']
+      # FerretDB 2 with its PostgreSQL (DocumentDB) in one image.
+      ferretdb:
+        image: ghcr.io/ferretdb/ferretdb-eval:2.7.0
+        env:
+          POSTGRES_USER: panel
+          POSTGRES_PASSWORD: panel-test
+        ports: ['27018:27017']
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Start CockroachDB and YugabyteDB
+        run: |
+          docker run -d --name cockroach -p 26257:26257 cockroachdb/cockroach:latest-v26.4 start-single-node --insecure
+          docker run -d --name yugabyte -p 5434:5433 yugabytedb/yugabyte:2024.2.12.0-b74 bin/yugabyted start --background=false
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Build the protocol package
+        working-directory: packages/protocol
+        run: bun run build
+      # Ports answer before the engines do: wait for a real handshake port
+      # on each, then the spec's own long timeout covers the first queries.
+      - name: Wait for every engine to listen
+        run: |
+          for port in 26257 5434 4000 6381 6382 27018; do
+            for _ in $(seq 1 90); do
+              if (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then break; fi
+              sleep 2
+            done
+            (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null || { echo "port $port never opened"; docker ps -a; exit 1; }
+          done
+          for _ in $(seq 1 60); do
+            docker exec yugabyte bin/ysqlsh -h "$(docker exec yugabyte hostname)" -c 'select 1' >/dev/null 2>&1 && break
+            sleep 2
+          done
+      # A fresh TiDB has no GC safe point until its GC worker first runs
+      # (about 10 minutes), and refuses tidb_snapshot, which read-only uses,
+      # until then. Seed one far in the past, in the row and time format
+      # TiDB's gcutil reads (mysql.tidb, "20060102-15:04:05 -0700"); an
+      # existing one is kept. The adapter's own answer to a missing safe
+      # point is unit-tested.
+      - name: Give TiDB a GC safe point
+        run: |
+          for _ in $(seq 1 30); do
+            mysql -h 127.0.0.1 -P 4000 -u root -e "INSERT INTO mysql.tidb (VARIABLE_NAME, VARIABLE_VALUE, COMMENT) VALUES ('tikv_gc_safe_point', '20000101-00:00:00 +0000', 'seeded by CI') ON DUPLICATE KEY UPDATE VARIABLE_NAME = VARIABLE_NAME" && break
+            sleep 2
+          done
+          mysql -h 127.0.0.1 -P 4000 -u root -N -e "SELECT VARIABLE_VALUE FROM mysql.tidb WHERE VARIABLE_NAME = 'tikv_gc_safe_point'" | grep -q .
+      - name: Adapters against CockroachDB, TimescaleDB, YugabyteDB, TiDB, Dragonfly, KeyDB and FerretDB
+        working-directory: apps/api
+        env:
+          DB_TEST_COCKROACH_URL: postgres://root@127.0.0.1:26257/defaultdb
+          DB_TEST_TIMESCALE_URL: postgres://panel:panel-test@127.0.0.1:5433/panel_test
+          DB_TEST_YUGABYTE_URL: postgres://yugabyte@127.0.0.1:5434/yugabyte
+          DB_TEST_TIDB_URL: mysql://root@127.0.0.1:4000/test
+          DB_TEST_DRAGONFLY_URL: redis://127.0.0.1:6381
+          DB_TEST_KEYDB_URL: redis://127.0.0.1:6382
+          DB_TEST_FERRETDB_URL: mongodb://panel:panel-test@127.0.0.1:27018/panel_test?authSource=admin
+        run: bunx jest src/app/databases/engines/flavours.integration.spec.ts --forceExit
+      - name: Engine logs on failure
+        if: failure()
+        run: docker logs cockroach 2>&1 | tail -50; docker logs yugabyte 2>&1 | tail -50
+
+  # SSH tunnels (Phase 7.5): OpenSSH's sshd as the jump host, PostgreSQL
+  # reachable only from inside its Docker network, by name. The client key
+  # is made here for each run and never committed.
+  database-ssh-tunnel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Start PostgreSQL and the jump host
+        run: |
+          mkdir -p "$RUNNER_TEMP/ssh"
+          ssh-keygen -q -t ed25519 -N '' -C panel-ci -f "$RUNNER_TEMP/ssh/panel_tunnel"
+          docker network create tunnelnet
+          docker run -d --name pg --network tunnelnet \
+            -e POSTGRES_USER=panel -e POSTGRES_PASSWORD=panel-test -e POSTGRES_DB=panel_test postgres:17
+          docker run -d --name jump --network tunnelnet -p 2222:22 \
+            -v "$RUNNER_TEMP/ssh/panel_tunnel.pub:/tmp/authorized_keys:ro" alpine:3.20 sh -c '
+              apk add --no-cache openssh-server musl-utils >/dev/null &&
+              ssh-keygen -A &&
+              adduser -D -s /bin/sh tunnel &&
+              sed -i "s/^tunnel:!/tunnel:*/" /etc/shadow &&
+              install -d -m 700 -o tunnel -g tunnel /home/tunnel/.ssh &&
+              install -m 600 -o tunnel -g tunnel /tmp/authorized_keys /home/tunnel/.ssh/authorized_keys &&
+              exec /usr/sbin/sshd -D -e -o AllowTcpForwarding=yes -o PasswordAuthentication=no'
+          for _ in $(seq 1 60); do
+            docker exec jump test -f /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null \
+              && docker exec pg pg_isready -U panel >/dev/null 2>&1 \
+              && (exec 3<>/dev/tcp/127.0.0.1/2222) 2>/dev/null && break
+            sleep 2
+          done
+          docker cp jump:/etc/ssh/ssh_host_ed25519_key.pub "$RUNNER_TEMP/ssh/host_ed25519.pub"
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Build the protocol package
+        working-directory: packages/protocol
+        run: bun run build
+      - name: Tunnel through OpenSSH to PostgreSQL 17
+        working-directory: apps/api
+        env:
+          DB_TEST_SSH_HOST: 127.0.0.1
+          DB_TEST_SSH_PORT: '2222'
+          DB_TEST_SSH_USER: tunnel
+          DB_TEST_SSH_KEY_FILE: ${{ runner.temp }}/ssh/panel_tunnel
+          DB_TEST_SSH_HOST_KEY_FILE: ${{ runner.temp }}/ssh/host_ed25519.pub
+          DB_TEST_SSH_TARGET: pg
+          DB_TEST_SSH_PG_USER: panel
+          DB_TEST_SSH_PG_PASSWORD: panel-test
+          DB_TEST_SSH_PG_DB: panel_test
+        run: bunx jest src/app/databases/services/ssh-tunnel.integration.spec.ts --forceExit
+      - name: Jump host log on failure
+        if: failure()
+        run: docker logs jump 2>&1 | tail -50
+
   helper:
     # One native build per architecture (cgo can't cross-compile libpam
     # cheaply), on 22.04 so the binary links the oldest supported glibc.

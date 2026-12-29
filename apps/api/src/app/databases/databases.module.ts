@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
+import { DatabaseFlavourController } from './controllers/database-flavour.controller';
 import { DatabaseHealthController } from './controllers/database-health.controller';
 import { DatabasesController } from './controllers/databases.controller';
 import { DatabasesGraphController } from './controllers/databases-graph.controller';
@@ -26,6 +27,7 @@ import { DatabaseAuditService } from './services/database-audit.service';
 import { DatabaseBrowserService } from './services/database-browser.service';
 import { DatabaseChangesService } from './services/database-changes.service';
 import { DatabaseConnectionsService } from './services/database-connections.service';
+import { DatabaseFlavourService } from './services/database-flavour.service';
 import { DatabaseHealthService } from './services/database-health.service';
 import { DatabaseDocumentsService } from './services/database-documents.service';
 import { DatabaseGraphService } from './services/database-graph.service';
@@ -42,6 +44,7 @@ import {
   DRIVER_LOADER,
   DriverPacksService,
 } from './services/driver-packs.service';
+import { DatabaseTunnelsService } from './services/database-tunnels.service';
 import { SavedDatabaseProbe } from './services/saved-database-probe.service';
 
 /**
@@ -57,6 +60,7 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     DatabasesGraphController,
     DatabaseHealthController,
     DriverPacksController,
+    DatabaseFlavourController,
   ],
   providers: [
     { provide: DATABASES_REPOSITORY, useClass: SqliteDatabasesRepository },
@@ -100,11 +104,13 @@ import { SavedDatabaseProbe } from './services/saved-database-probe.service';
     },
     DatabaseSecretsService,
     DatabasePoolsService,
+    DatabaseTunnelsService,
     DatabaseRunnerService,
     DatabaseConnectionsService,
     DatabaseBrowserService,
     DatabaseHealthService,
     DatabaseUpdatesService,
+    DatabaseFlavourService,
     SavedDatabaseProbe,
     DatabaseKeyValueService,
     DatabaseDocumentsService,

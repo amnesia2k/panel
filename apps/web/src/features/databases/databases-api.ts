@@ -20,6 +20,7 @@ import {
   docTreeSchema,
   dumpStartedSchema,
   explainNodeSchema,
+  flavourSchema,
   kvCommandRunSchema,
   kvDatabasesSchema,
   kvScanSchema,
@@ -59,6 +60,7 @@ import {
   type KvScan,
   type KvValue,
   type ExplainNode,
+  type Flavour,
   type HistoryEntry,
   type QueryRun,
   type RowFilter,
@@ -95,6 +97,11 @@ export async function deleteConnection(id: string): Promise<void> {
 
 export function testConnection(input: ConnectionInput): Promise<TestResult> {
   return requestData(api.post<unknown>("/databases/connections/test", input, { timeout: 30_000 }), testResultSchema);
+}
+
+/** Which engine answered (CockroachDB, TiDB…): connects, so it has the health reads' longer limit. */
+export function getConnectionFlavour(id: string, signal?: AbortSignal): Promise<Flavour> {
+  return requestData(api.get<unknown>(`${connectionPath(id)}/flavour`, { signal, timeout: 30_000 }), flavourSchema);
 }
 
 export function testSavedConnection(id: string): Promise<TestResult> {

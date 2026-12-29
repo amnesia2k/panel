@@ -12,13 +12,14 @@ import { TLS_MODES, type Connection, type ConnectionInput, type DatabasesOvervie
 import { DEFAULT_PORT, engineFromConnectionString, maskConnectionString } from "../databases-format";
 import { useSaveConnection } from "../databases-hooks";
 import { packForEngine } from "../driver-packs-format";
-import { ConnectionGuide } from "./databases-guides";
+import { ConnectionGuide, TunnelGuide } from "./databases-guides";
 import { DriverPackPrompt } from "./driver-pack-prompt";
 
 type Way = "fields" | "string";
 
 const TLS_LABEL: Record<TlsMode, string> = { disable: "Off", require: "Require (no check)", verify: "Verify certificate" };
 const SECONDS = 1000;
+const DEFAULT_SSH_PORT = 22;
 
 /** Where each engine usually keeps its socket on a Linux server. */
 const SOCKET_PLACEHOLDER: Partial<Record<Engine, string>> = {
@@ -63,6 +64,14 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
   const [allowPrivate, setAllowPrivate] = useState(connection?.allowPrivate ?? false);
   const [authSource, setAuthSource] = useState(connection?.authSource ?? "");
   const [timeoutSeconds, setTimeoutSeconds] = useState(String((connection?.statementTimeoutMs ?? 30 * SECONDS) / SECONDS));
+  const [useTunnel, setUseTunnel] = useState(connection?.ssh != null);
+  const [sshHost, setSshHost] = useState(connection?.ssh?.host ?? "");
+  const [sshPort, setSshPort] = useState(String(connection?.ssh?.port ?? DEFAULT_SSH_PORT));
+  const [sshUser, setSshUser] = useState(connection?.ssh?.user ?? "");
+  const [sshKey, setSshKey] = useState("");
+  const [sshPassphrase, setSshPassphrase] = useState("");
+  // The fingerprint the admin confirmed; the saved one stays while the jump host does.
+  const [sshHostKey, setSshHostKey] = useState(connection?.ssh?.hostKey ?? "");
   const [formError, setFormError] = useState<string>();
   const save = useSaveConnection(connection?.id);
   const test = useMutation({ mutationFn: (input: ConnectionInput) => testConnection(input) });
@@ -70,6 +79,28 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
   // Memcached's text protocol has no login and no connection string.
   const isMemcached = engine === "memcached";
   const keyValue = engines.find((e) => e.id === engine)?.model === "key-value";
+
+  // A different jump host is a different key: confirm it again.
+  const changeJump = (nextHost: string, nextPort: string) => {
+    setSshHost(nextHost);
+    setSshPort(nextPort);
+    const saved = connection?.ssh;
+    const same = saved != null && saved.host === nextHost.trim() && String(saved.port) === nextPort.trim();
+    setSshHostKey(same ? saved.hostKey : "");
+  };
+
+  const tunnel = (): Partial<ConnectionInput> => {
+    if (isSqlite) return {};
+    if (!useTunnel) return connection?.ssh ? { clearSsh: true } : {};
+    return {
+      sshHost: sshHost.trim(),
+      sshPort: Number(sshPort) || DEFAULT_SSH_PORT,
+      sshUser: sshUser.trim(),
+      ...(sshKey.trim() ? { sshPrivateKey: sshKey } : {}),
+      ...(sshPassphrase ? { sshPassphrase } : {}),
+      ...(sshHostKey ? { sshHostKey } : {}),
+    };
+  };
 
   const pickEngine = (next: string) => {
     const id = next as Engine;
@@ -102,10 +133,11 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
       // mysql:// fits MariaDB and redis:// fits Valkey: keep the one picked.
       const picked =
         (fromString === "mysql" && engine === "mariadb") || (fromString === "redis" && engine === "valkey") ? engine : fromString;
-      return { ...common, engine: picked, connectionString: connectionString.trim() };
+      return { ...common, ...tunnel(), engine: picked, connectionString: connectionString.trim() };
     }
     return {
       ...common,
+      ...tunnel(),
       engine,
       host: socket ? "" : host.trim(),
       port: socket ? 0 : Number(port) || DEFAULT_PORT[engine],
@@ -251,6 +283,24 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
                 ) : null}
               </div>
             )}
+            <TunnelFields
+              enabled={useTunnel}
+              onEnabled={setUseTunnel}
+              host={sshHost}
+              port={sshPort}
+              onJump={changeJump}
+              user={sshUser}
+              onUser={setSshUser}
+              privateKey={sshKey}
+              onPrivateKey={setSshKey}
+              passphrase={sshPassphrase}
+              onPassphrase={setSshPassphrase}
+              saved={connection?.ssh ?? null}
+              confirmed={sshHostKey}
+              seen={test.data?.sshHostKey ?? ""}
+              onConfirm={setSshHostKey}
+              socketSet={socket !== "" && way === "fields"}
+            />
             <SelectField
               label="Encryption (TLS)"
               value={tlsMode}
@@ -308,6 +358,111 @@ export function ConnectionDialog({ engines, connection, onClose }: ConnectionDia
       </form>
     </Dialog>
   );
+}
+
+interface TunnelFieldsProps {
+  enabled: boolean;
+  onEnabled: (on: boolean) => void;
+  host: string;
+  port: string;
+  onJump: (host: string, port: string) => void;
+  user: string;
+  onUser: (user: string) => void;
+  privateKey: string;
+  onPrivateKey: (key: string) => void;
+  passphrase: string;
+  onPassphrase: (passphrase: string) => void;
+  saved: Connection["ssh"];
+  /** The fingerprint that will be pinned ('' until confirmed). */
+  confirmed: string;
+  /** The fingerprint the last Test saw. */
+  seen: string;
+  onConfirm: (fingerprint: string) => void;
+  socketSet: boolean;
+}
+
+/** Through a jump host: SSH with a key, its host key pinned after the admin checks it. */
+function TunnelFields(props: TunnelFieldsProps) {
+  const { enabled, saved, confirmed, seen } = props;
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={enabled} onChange={(e) => props.onEnabled(e.target.checked)} />
+        Connect through a jump host (SSH tunnel)
+      </label>
+      {!enabled && saved ? <p className="text-xs text-muted-foreground">Saving turns the tunnel off and forgets its key.</p> : null}
+      {enabled ? (
+        <>
+          <TunnelGuide />
+          {props.socketSet ? (
+            <InlineError>A socket is on this server. Through a jump host, give the database host and port as the jump host reaches them.</InlineError>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <TextField
+              label="Jump host"
+              value={props.host}
+              onChange={(e) => props.onJump(e.target.value, props.port)}
+              placeholder="bastion.example.com"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <TextField label="SSH port" value={props.port} onChange={(e) => props.onJump(props.host, e.target.value)} inputMode="numeric" />
+            <TextField label="SSH user" value={props.user} onChange={(e) => props.onUser(e.target.value)} placeholder="panel-tunnel" autoComplete="off" />
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="font-medium">Private key</span>
+            <textarea
+              value={props.privateKey}
+              onChange={(e) => props.onPrivateKey(e.target.value)}
+              rows={4}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={saved?.hasKey ? "A key is saved. Paste a new one to replace it." : "-----BEGIN OPENSSH PRIVATE KEY-----"}
+              className="rounded-md border border-input bg-surface px-3 py-2 font-mono text-xs"
+            />
+            <span className="text-xs text-muted-foreground">
+              Stored encrypted and never shown again. Test needs it pasted, even when editing.
+            </span>
+          </label>
+          <TextField
+            label="Key passphrase (optional)"
+            type="password"
+            value={props.passphrase}
+            onChange={(e) => props.onPassphrase(e.target.value)}
+            autoComplete="new-password"
+            hint={saved?.hasPassphrase ? "Leave empty to keep the saved one." : "Only if the key has one."}
+          />
+          <Fingerprint confirmed={confirmed} seen={seen} onConfirm={props.onConfirm} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Fingerprint({ confirmed, seen, onConfirm }: { confirmed: string; seen: string; onConfirm: (fingerprint: string) => void }) {
+  if (seen && seen !== confirmed) {
+    return (
+      <div className="flex flex-col gap-2 rounded-md bg-amber-soft px-3 py-2 text-sm">
+        <span>
+          {confirmed ? "The jump host now shows a different key:" : "The jump host's key fingerprint:"}{" "}
+          <code className="font-mono text-xs break-all">{seen}</code>
+        </span>
+        <span className="text-xs">Compare it on the jump host with ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub before you accept it.</span>
+        <label className="flex items-center gap-2 text-xs font-medium">
+          <input type="checkbox" checked={false} onChange={(e) => e.target.checked && onConfirm(seen)} />
+          It matches: pin this key
+        </label>
+      </div>
+    );
+  }
+  if (confirmed) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        Pinned key: <code className="font-mono break-all">{confirmed}</code>
+      </p>
+    );
+  }
+  return <p className="text-xs text-muted-foreground">Press Test to see the jump host&apos;s key fingerprint, then confirm it before saving.</p>;
 }
 
 function TestOutcome({ result, error }: { result?: TestResult; error?: string }) {

@@ -55,6 +55,11 @@ export const connectionSchema = z.object({
   authSource: z.string(),
   statementTimeoutMs: z.number(),
   local: z.boolean(),
+  /** Through a jump host (SSH tunnel); null for a direct connection. The key itself never comes back. */
+  ssh: z
+    .object({ host: z.string(), port: z.number(), user: z.string(), hasKey: z.boolean(), hasPassphrase: z.boolean(), hostKey: z.string() })
+    .nullable()
+    .default(null),
   capabilities: capabilitiesSchema,
   createdBy: z.string(),
   createdAt: z.number(),
@@ -94,6 +99,8 @@ export const testResultSchema = z.object({
   durationMs: z.number(),
   message: z.string(),
   code: z.number().nullable(),
+  /** The jump host's key fingerprint seen by this test ('' without a tunnel). */
+  sshHostKey: z.string().default(""),
 });
 export type TestResult = z.infer<typeof testResultSchema>;
 
@@ -191,7 +198,27 @@ export interface ConnectionInput {
   sqlitePath?: string;
   authSource?: string;
   statementTimeoutMs?: number;
+  sshHost?: string;
+  sshPort?: number;
+  sshUser?: string;
+  sshPrivateKey?: string;
+  sshPassphrase?: string;
+  /** The fingerprint the admin checked, from Test. */
+  sshHostKey?: string;
+  clearSsh?: boolean;
 }
+
+/** Which engine answered a connection: CockroachDB through the PostgreSQL adapter, TiDB through MySQL's… */
+export const flavourSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  name: z.string(),
+  speaks: z.string(),
+  compatible: z.boolean(),
+  unsupported: z.array(z.object({ feature: z.string(), reason: z.string() })),
+  notes: z.array(z.string()),
+});
+export type Flavour = z.infer<typeof flavourSchema>;
 
 // Key-value stores (Redis, Valkey, Memcached). Keys are bytes: `ref` is the
 // key in base64 (what the page sends back), `name` only its display form.

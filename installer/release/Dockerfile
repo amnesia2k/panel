@@ -89,6 +89,19 @@ RUN set -eu; \
       \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +; \
     find /src/node_modules/.bun -mindepth 5 -maxdepth 5 -type d -path '*/node_modules/@*/*/test*' \
       \( -name test -o -name tests -o -name __tests__ \) -prune -exec rm -rf {} +
+# ssh2 (SSH tunnels to databases) is pure JavaScript, but it ships the C++
+# source of an optional crypto add-on and pulls cpu-features (another
+# optional add-on, with nan and buildcheck to build it). Scripts never run
+# here, so neither is ever compiled, and ssh2 wraps both requires in
+# try/catch and falls back to its JavaScript code. Remove the sources so
+# the native check below still means "nothing native ships at all".
+RUN set -eu; \
+    rm -rf /src/node_modules/.bun/cpu-features@* /src/node_modules/.bun/nan@* /src/node_modules/.bun/buildcheck@*; \
+    for dir in /src/node_modules/.bun/ssh2@*/node_modules/ssh2/lib/protocol/crypto; do \
+      [ -d "$dir" ] && rm -rf "$dir/binding.gyp" "$dir/src"; \
+    done; \
+    find /src/node_modules/.bun -mindepth 3 -maxdepth 3 -type l -path '*/node_modules/*' \
+      \( -name cpu-features -o -name nan -o -name buildcheck \) -delete
 # Nothing may run a compiled native module on a user's server (PLAN.md 5.9.3):
 # a database driver that slips one in (pg-native, a Mongo add-on) would
 # fail on another CPU or glibc and is code nobody reviewed. Stop the build

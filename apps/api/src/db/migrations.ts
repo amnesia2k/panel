@@ -180,4 +180,19 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE database_connections ADD COLUMN auth_source TEXT NOT NULL DEFAULT '';
     `,
   },
+  {
+    id: 7,
+    name: 'database connection ssh tunnel',
+    // Reaching a database through a jump host with a key (TODO.md › 7.5).
+    // The key and its passphrase are encrypted like the password; the
+    // fingerprint pins the jump host's key, so a changed one is refused.
+    sql: `
+      ALTER TABLE database_connections ADD COLUMN ssh_host TEXT NOT NULL DEFAULT '';
+      ALTER TABLE database_connections ADD COLUMN ssh_port INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE database_connections ADD COLUMN ssh_user TEXT NOT NULL DEFAULT '';
+      ALTER TABLE database_connections ADD COLUMN ssh_key_ciphertext TEXT NOT NULL DEFAULT '';
+      ALTER TABLE database_connections ADD COLUMN ssh_passphrase_ciphertext TEXT NOT NULL DEFAULT '';
+      ALTER TABLE database_connections ADD COLUMN ssh_host_key TEXT NOT NULL DEFAULT '';
+    `,
+  },
 ];

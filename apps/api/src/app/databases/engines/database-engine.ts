@@ -1,6 +1,7 @@
 import type { SupportedEngine, TlsMode } from '../databases.constants';
 import type { Cell } from '../domain/cells';
 import type { RowFilter } from '../domain/rows-query';
+import type { EngineFlavour } from '../domain/flavour';
 import type {
   EndQueryMode,
   EngineActivity,
@@ -234,6 +235,13 @@ export interface EngineBase<Pool = unknown> extends HealthMethods<Pool> {
   open(target: ConnectionTarget): Promise<Pool>;
   close(pool: Pool): Promise<void>;
   version(pool: Pool, ctx: CallContext): Promise<string>;
+  /**
+   * Which engine answered, read from its version string after connecting
+   * (Tier C, domain/flavour.ts): CockroachDB through the PostgreSQL
+   * adapter, TiDB through MySQL's. Adapters without compatible engines
+   * (SQLite, Memcached) leave it out.
+   */
+  flavour?(pool: Pool, ctx: CallContext): Promise<EngineFlavour>;
 }
 
 /** A relational adapter: databases, schemas, tables and SQL. */

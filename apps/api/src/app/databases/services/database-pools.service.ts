@@ -6,10 +6,17 @@ import {
 } from '../databases.constants';
 import type { EngineBase } from '../engines/database-engine';
 
+/** Something to close after the pool itself (an SSH tunnel under it). */
+export type PoolCleanup = () => Promise<void>;
+
+/** Given to `open`: registers what closes with the pool. */
+export type OnPoolClose = (cleanup: PoolCleanup) => void;
+
 interface OpenPool {
   connectionId: string;
   engine: EngineBase;
   pool: unknown;
+  cleanups: PoolCleanup[];
   lastUsed: number;
   /** Requests using it right now: never closed under them. */
   inUse: number;
@@ -35,13 +42,14 @@ export class DatabasePoolsService implements OnModuleDestroy {
 
   /**
    * Runs `work` with the pool for this key, opening it with `open` when
-   * there is none. The pool can't be closed while work runs.
+   * there is none. The pool can't be closed while work runs. `open` may
+   * register cleanups (a tunnel), run after the pool closes.
    */
   async use<T>(
     key: string,
     connectionId: string,
     engine: EngineBase,
-    open: () => Promise<unknown>,
+    open: (onClose: OnPoolClose) => Promise<unknown>,
     work: (pool: unknown) => Promise<T>,
   ): Promise<T> {
     const entry = await this.get(key, connectionId, engine, open);
@@ -59,7 +67,7 @@ export class DatabasePoolsService implements OnModuleDestroy {
     key: string,
     connectionId: string,
     engine: EngineBase,
-    open: () => Promise<unknown>,
+    open: (onClose: OnPoolClose) => Promise<unknown>,
   ): Promise<OpenPool> {
     const existing = this.pools.get(key);
     if (existing) return existing;
@@ -67,10 +75,12 @@ export class DatabasePoolsService implements OnModuleDestroy {
     if (pending) return pending;
     const promise = (async () => {
       await this.makeRoom();
+      const cleanups: PoolCleanup[] = [];
       const entry: OpenPool = {
         connectionId,
         engine,
-        pool: await open(),
+        pool: await open((cleanup) => cleanups.push(cleanup)),
+        cleanups,
         lastUsed: Date.now(),
         inUse: 0,
       };
@@ -110,6 +120,13 @@ export class DatabasePoolsService implements OnModuleDestroy {
       await entry.engine.close(entry.pool);
     } catch {
       this.logger.warn(`A ${entry.engine.label} pool didn't close cleanly.`);
+    }
+    for (const cleanup of entry.cleanups) {
+      await cleanup().catch(() =>
+        this.logger.warn(
+          `A ${entry.engine.label} tunnel didn't close cleanly.`,
+        ),
+      );
     }
   }
 

@@ -1,6 +1,6 @@
 import type { DiscoveredDatabase } from '@panel/protocol';
 import { isSupportedEngine } from '../databases.constants';
-import type { SavedConnection } from './connection';
+import { isTunnelled, type SavedConnection } from './connection';
 
 /**
  * Engines that speak the same protocol match each other: a saved "mysql"
@@ -21,6 +21,8 @@ export function matchingConnections(
 ): SavedConnection[] {
   return connections.filter((c) => {
     if (family(c.engine) !== family(found.engine)) return false;
+    // localhost behind a jump host is another server's database.
+    if (isTunnelled(c)) return false;
     if (found.engine === 'sqlite')
       return c.sqlitePath !== '' && c.sqlitePath === found.path;
     if (found.socket !== '' && c.socket === found.socket) return true;
