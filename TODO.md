@@ -693,7 +693,7 @@ Built in this change (type-checked, linted, logic unit-tested), but not yet clic
 
 #### Tests
 - [x] Helper: as-account listing matches `sudo -u`; never-shown paths refused as root; protected paths; devices and FIFOs never opened; magic links not followed; zip-slip and bomb archives refused; upload staging cleaned; credentials restored after a panic
-- [ ] Container test on the four distros: browse as a non-admin, View as root, upload, edit `/etc/nginx` with `nginx -t`, delete with backup (written: `installer/test/run-files-test.sh`, the `files` job in install-test.yml; ticked once it passes in CI)
+- [x] Container test on the four distros: browse as a non-admin, View as root, upload, edit `/etc/nginx` with `nginx -t`, delete with backup (`installer/test/run-files-test.sh`, the `files` job in install-test.yml; passes on all four in CI)
 - [x] Web: path parsing (`~`, `..`, relative), completion, octal and `rwx` conversion, terminal command text
 - [x] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
 
@@ -705,9 +705,9 @@ Your login shell in the browser, with your bash or zsh, theme, plugins, aliases 
   - Built: `internal/pty` (own openpty, no cgo), `terminal.*` with `rpc.Hijack` for the byte stream. The methods are unit-tested with a fake PTY; the real PTY test (`pty_linux_test.go`) passes in CI on Linux amd64 and arm64
 - [x] Login shell from `/etc/passwd` with `argv[0]` `-zsh`/`-bash`, starting in `/` by default (the start folder when one is passed; a per-person setting switches to the home folder; `HOME` stays the account's home so `cd ~` works); environment built from scratch (`HOME`, `USER`, `LOGNAME`, `SHELL`, `PATH` from `login.defs`, `LANG` from `/etc/default/locale`, `TERM=xterm-256color`, `COLORTERM=truecolor`)
   - Shell, `login.defs` `ENV_PATH`/`ENV_SUPATH`, `/etc/default/locale` and the start folder (a folder the account can't enter falls back to `/` with a note) are unit-tested; `systemd-run` builds HOME, USER, LOGNAME and SHELL from `User=`
-- [ ] PAM session through `/etc/pam.d/panel-terminal` (`pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), installed by the installer and on the uninstaller's allowlist; shows in `who` and `loginctl`, gets `XDG_RUNTIME_DIR`
-  - Built: `installer/files/pam.d-panel-terminal` (auth always denied), written by `install.sh`, added on upgrade, on `panelctl`'s allowlist; systemd opens the session (`PAMName=`), `UtmpMode=user` writes `who`. Checked only by `run-terminal-test.sh` in CI
-- [ ] Drop to the account (`setgid`, `initgroups`, `setuid`, then a `getuid` check) before anything runs; its own transient scope so closing ends everything it started
+- [x] PAM session through `/etc/pam.d/panel-terminal` (`pam_limits`, `pam_env`, `pam_systemd`, `pam_loginuid`), installed by the installer and on the uninstaller's allowlist; shows in `who` and `loginctl`, gets `XDG_RUNTIME_DIR`
+  - Built: `installer/files/pam.d-panel-terminal` (auth always denied), written by `install.sh`, added on upgrade, on `panelctl`'s allowlist; systemd opens the session (`PAMName=`), `UtmpMode=user` writes `who`. Checked by `run-terminal-test.sh`, which passes on all four distros in CI
+- [x] Drop to the account (`setgid`, `initgroups`, `setuid`, then a `getuid` check) before anything runs; its own transient scope so closing ends everything it started
   - Built: systemd drops to the account, then `panel-helper shell-exec` checks uid, gid and that root can't be regained before it execs the shell. A transient **service**, not a scope (a scope keeps the helper's sandbox); a forced end kills the shell's session, and systemd stops the rest of the unit (`KillMode=control-group`: systemd refuses any other mode with `PAMName=`, so a tmux server started here ends with the terminal). Linux-only checks run in CI
 - [x] Detached for 15 minutes with the last 1 MiB of output kept, reattach replays it; `SIGHUP` after that, and `SIGHUP` then `SIGKILL` after 5 s on logout, session revoke or password change
   - A new attach takes the terminal over (the old tab gets close 4008); a logout ends it at once through `Tickets.OnRevoke`
@@ -744,10 +744,10 @@ Your login shell in the browser, with your bash or zsh, theme, plugins, aliases 
 - [x] What it is (the same as `ssh`), first commands, copy and paste and the browser's keys, `sudo`, tmux for long jobs, why prompt icons need the font, reading a pasted command before running it (warning before `rm -rf`, `chmod -R 777`, `curl … | sh`, root)
 
 #### Tests
-- [ ] Helper: the shell runs as the account (uid, gid, groups), login files are read (a marker in `.zprofile` and `.bash_profile`), the environment has nothing from the helper, a closed terminal leaves no processes, reattach replays output, logout ends terminals, caps enforced
-  - Written: unit tests with fakes pass on every platform; the real-shell parts (uid/gid/groups, `.bash_profile` marker, a clean environment, no processes left) are `system_integration_test.go` (root, Linux, tag `systemintegration`, run by hand); `run-terminal-test.sh` checks the same on the four distros in CI. Not run yet
-- [ ] Container test on the four distros: bash and zsh with Oh My Zsh, `nvim` opens as the default editor, resize, a root shell needs re-auth
-  - Written: `installer/test/run-terminal-test.sh` and the `terminal` job in `install-test.yml`; not run yet (CI runs it on the PR)
+- [x] Helper: the shell runs as the account (uid, gid, groups), login files are read (a marker in `.zprofile` and `.bash_profile`), the environment has nothing from the helper, a closed terminal leaves no processes, reattach replays output, logout ends terminals, caps enforced
+  - Written: unit tests with fakes pass on every platform; the real-shell parts (uid/gid/groups, `.bash_profile` marker, a clean environment, no processes left) are `system_integration_test.go` (root, Linux, tag `systemintegration`, run by hand); `run-terminal-test.sh` checks the same on the four distros in CI. `run-terminal-test.sh` passes on all four in CI
+- [x] Container test on the four distros: bash and zsh with Oh My Zsh, `nvim` opens as the default editor, resize, a root shell needs re-auth
+  - Written: `installer/test/run-terminal-test.sh` and the `terminal` job in `install-test.yml`; passes on all four distros in CI
 - [x] Web: the extra key row's sequences, paste confirmation, reconnect
 - [x] ENDPOINTS.md, ARCHITECTURE.md and the protocol schema updated in the same change
 
