@@ -1371,8 +1371,8 @@ const TIDB_SEED = [
 /** Past TiDB's one-second stale-read window (read-only reads a second ago), with room for clock steps. */
 const TIDB_SETTLE_MS = 2_500;
 
-/** Lua additions for Dragonfly's slow read: about two seconds (50 million took one on a laptop). */
-const DRAGONFLY_LOOP = 100_000_000;
+/** Lua additions for Dragonfly's slow read: about two seconds on a CI runner (100 million took half a second there). */
+const DRAGONFLY_LOOP = 400_000_000;
 
 const FLAVOUR_ENTRIES: ContractEntry[] = [
   relational(
@@ -1422,8 +1422,7 @@ const FLAVOUR_ENTRIES: ContractEntry[] = [
     ),
     // Dragonfly freezes TIME for the length of a script, so Redis's
     // two-second loop would never end and hold the server. A counted loop
-    // instead: about two seconds of Lua, over the 1 s limit, and it
-    // always ends.
+    // instead: seconds of Lua, over the 1 s limit, that always ends.
     slow: (engine, pool, _t, timeoutMs) =>
       kvCommand(
         engine as KeyValueEngine,

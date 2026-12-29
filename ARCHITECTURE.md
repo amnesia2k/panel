@@ -250,7 +250,9 @@ Shared data rules:
 > SQLite (a file, not a server) is watched.
 >
 > Every adapter passes one shared contract suite against a real engine
-> (`engines/engine-contract.integration.spec.ts`, CI job `database-engines`):
+> (`engines/engine-contract.integration.spec.ts`, CI jobs `database-engines`,
+> `database-engines-more` for OpenSearch and ScyllaDB, `database-flavours`
+> for the seven Tier C flavours):
 > connect, browse, page, query, cancel, read-only refusal, timeout and error
 > mapping over the same 250-item fixture. Each engine is one entry in
 > `CONTRACT_ENGINES`: how to reach it (an env var, skipped when unset), seed
@@ -259,8 +261,9 @@ Shared data rules:
 > that can't do a step says why in its entry instead of passing it
 > silently. SQLite runs through a stand-in for the helper that spawns the
 > real worker per statement and kills it at the limit. The 7.5 HTTP
-> engines have entries too; a new engine joins by adding an entry and a
-> service container to the CI job.
+> engines, the driver-pack engines and the Tier C flavours have entries
+> too; a new engine joins by adding an entry and a service container (or a
+> `docker run` step, for an image that needs flags) to a CI job.
 >
 > The HTTP engines (7.5) need no driver: `engines/http-transport.ts` is a
 > small pooled client on `node:http`/`node:https`, not global `fetch`,
