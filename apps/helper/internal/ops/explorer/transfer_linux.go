@@ -311,6 +311,14 @@ func (s *Service) DownloadStart(_ context.Context, c rpc.Caller, p protocol.File
 	if s.locked(p.Path) {
 		return out, fsError(errLocked, p.Path)
 	}
+	if len(p.Names) > 0 && p.Format == protocol.FilesDownloadStartParamsFormatFile {
+		return out, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "Several entries download as one archive: choose .tar.gz or .zip.")
+	}
+	for _, n := range p.Names {
+		if !validName(n) {
+			return out, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "%.80q isn't a name in the folder.", n)
+		}
+	}
 	d := &download{id: newID(), user: c.User, touched: s.now()}
 	if p.Format == protocol.FilesDownloadStartParamsFormatFile {
 		secret := false
@@ -348,7 +356,11 @@ func (s *Service) DownloadStart(_ context.Context, c rpc.Caller, p protocol.File
 		if err := s.startArchiveDownload(c, a, p, d); err != nil {
 			return out, err
 		}
-		s.record(c, "files.download", p.Path+" as ."+string(p.Format), nil)
+		detail := p.Path + " as ." + string(p.Format)
+		if len(p.Names) > 0 {
+			detail = fmt.Sprintf("%d names in %s as .%s", len(p.Names), p.Path, p.Format)
+		}
+		s.record(c, "files.download", detail, nil)
 	}
 	s.mu.Lock()
 	if s.downloads == nil {
@@ -388,10 +400,14 @@ func (s *Service) startArchiveDownload(c rpc.Caller, a actor, p protocol.FilesDo
 	}
 	format := string(p.Format)
 	d.name, d.file, d.staging = name+"."+format, r, staging
-	dir, base := path.Dir(p.Path), path.Base(p.Path)
+	// The folder itself, or only the chosen entries in it (a multi-selection).
+	dir, names := path.Dir(p.Path), []string{path.Base(p.Path)}
+	if len(p.Names) > 0 {
+		dir, names = p.Path, p.Names
+	}
 	j, err := s.jobs.start(c.User, protocol.FilesJobResultKindDownload, jobTimeLimit, func(ctx context.Context, j *fileJob) (string, error) {
 		defer w.Close()
-		err := s.writeArchive(ctx, j, a, dir, []string{base}, format, w)
+		err := s.writeArchive(ctx, j, a, dir, names, format, w)
 		return "Archive written.", err
 	})
 	if err != nil {

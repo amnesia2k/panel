@@ -367,6 +367,8 @@ export class ExplorerController {
       path: dto.path,
       mode: dto.mode,
       format: dto.format,
+      // The DTO checks there is at least one name, as compress does.
+      ...(dto.names ? { names: dto.names as [string, ...string[]] } : {}),
     });
   }
 

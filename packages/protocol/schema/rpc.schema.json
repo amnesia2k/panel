@@ -4267,7 +4267,7 @@
     "FilesStatResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "realPath", "kind", "type", "size", "perm", "owner", "group", "uid", "gid", "modified", "accessed", "changed", "target", "broken", "description", "package", "panelId", "appFolder", "secret", "locked", "protected", "writeAs", "check"],
+      "required": ["path", "realPath", "kind", "type", "size", "perm", "owner", "group", "uid", "gid", "modified", "accessed", "changed", "target", "broken", "description", "package", "panelId", "appFolder", "sites", "secret", "locked", "protected", "writeAs", "check"],
       "properties": {
         "path": { "type": "string" },
         "realPath": { "type": "string", "description": "Where it really is, after links: a write lands there." },
@@ -4288,12 +4288,24 @@
         "package": { "type": "string", "description": "The Debian package that owns it (dpkg -S), or empty." },
         "panelId": { "type": "string", "description": "The id in Panel's marker comment (# Managed by Panel — id: ...), or empty." },
         "appFolder": { "type": "string", "description": "The app folder it is in (the Apps page), or empty." },
+        "sites": { "type": "array", "items": { "$ref": "#/$defs/FilesSite" }, "description": "The Nginx sites that use it: its config file, a folder a site serves, or an app folder a site forwards to." },
         "secret": { "type": "boolean" },
         "locked": { "type": "boolean" },
         "protected": { "type": "string", "description": "Why a change here needs care (typed confirmation), or empty." },
         "writeAs": { "type": "string", "description": "The account a change here would be made as, for this caller and mode." },
         "check": { "type": "string", "description": "The test run before a save here is kept (sshd -t, nginx -t), or empty." },
         "denied": { "$ref": "#/$defs/FilesDenied" }
+      }
+    },
+    "FilesSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "file", "enabled", "uses"],
+      "properties": {
+        "name": { "type": "string", "description": "The site's first server_name, or its file name when it has none." },
+        "file": { "type": "string", "description": "The site's Nginx config file." },
+        "enabled": { "type": "boolean" },
+        "uses": { "type": "string", "enum": ["config", "serves", "forwards"], "description": "config: the path is the site's config file; serves: the site serves files from it (root or alias); forwards: it is in the folder of an app the site forwards to." }
       }
     },
     "FilesCatResult": {
@@ -4564,7 +4576,8 @@
       "properties": {
         "path": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^/" },
         "mode": { "$ref": "#/$defs/FilesMode" },
-        "format": { "type": "string", "enum": ["file", "tar.gz", "zip"], "description": "file for a file; a folder as an archive." }
+        "format": { "type": "string", "enum": ["file", "tar.gz", "zip"], "description": "file for a file; a folder as an archive." },
+        "names": { "type": "array", "minItems": 1, "maxItems": 1000, "items": { "type": "string", "minLength": 1, "maxLength": 255 }, "description": "With an archive format: only these entries of the folder at path (a multi-selection), in one archive named after the folder." }
       }
     },
     "FilesDownloadStartResult": {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ const (
 // read-only and a private /tmp), dpkg for package owners, and the apps the
 // Apps page lists so a change there is made as the folder's owner.
 func newExplorer(stateDir string, cfg config.Config, record func(audit.Event), probe recipes.Prober) *explorer.Service {
+	apps := cachedFor(appFoldersTTL, func(ctx context.Context) ([]appInfo, error) { return findApps(ctx, probe) })
 	exec := recipes.SystemExecutor{BackupDir: filepath.Join(stateDir, "job-backups"), JobID: "files-check"}
 	return &explorer.Service{
 		StateDir:  stateDir,
@@ -55,7 +57,13 @@ func newExplorer(stateDir string, cfg config.Config, record func(audit.Event), p
 			}
 			return dpkgOwner(string(res.Stdout), p)
 		},
-		AppFolders: cachedAppFolders(probe),
+		AppFolders: func(ctx context.Context) ([]string, error) {
+			found, err := apps(ctx)
+			return appDirs(found), err
+		},
+		Sites: cachedFor(sitesTTL, func(ctx context.Context) ([]explorer.SiteUse, error) {
+			return siteUses(ctx, probe, apps)
+		}),
 	}
 }
 
@@ -63,42 +71,106 @@ func newExplorer(stateDir string, cfg config.Config, record func(audit.Event), p
 // each info panel, and apps don't move from one click to the next.
 const appFoldersTTL = 30 * time.Second
 
-func cachedAppFolders(probe recipes.Prober) func(context.Context) ([]string, error) {
+// sitesTTL: reading every Nginx file for each click is wasted work, and a
+// site made on the Sites page shows here within this long.
+const sitesTTL = 30 * time.Second
+
+// cachedFor runs find at most once per ttl; an error isn't kept, so the
+// next call tries again.
+func cachedFor[T any](ttl time.Duration, find func(context.Context) (T, error)) func(context.Context) (T, error) {
 	var mu sync.Mutex
-	var dirs []string
+	var found T
 	var at time.Time
-	return func(ctx context.Context) ([]string, error) {
+	return func(ctx context.Context) (T, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if dirs != nil && time.Since(at) < appFoldersTTL {
-			return dirs, nil
+		if !at.IsZero() && time.Since(at) < ttl {
+			return found, nil
 		}
-		found, err := appFolders(ctx, probe)
+		next, err := find(ctx)
 		if err != nil {
-			return nil, err
+			return next, err
 		}
-		dirs, at = found, time.Now()
-		return dirs, nil
+		found, at = next, time.Now()
+		return found, nil
 	}
 }
 
-func appFolders(ctx context.Context, probe recipes.Prober) ([]string, error) {
+// appInfo is an app folder and the ports its app listens on.
+type appInfo struct {
+	dir   string
+	ports []int
+}
+
+func appDirs(apps []appInfo) []string {
+	dirs := []string{}
+	for _, a := range apps {
+		dirs = append(dirs, a.dir)
+	}
+	return dirs
+}
+
+func findApps(ctx context.Context, probe recipes.Prober) ([]appInfo, error) {
 	managed, err := recipes.ManagedApps(ctx, probe)
 	if err != nil {
 		return nil, err
 	}
-	dirs := []string{}
+	found := []appInfo{}
 	for _, a := range managed {
-		dirs = append(dirs, a.Dir())
+		found = append(found, appInfo{dir: a.Dir(), ports: []int{a.Port}})
 	}
 	others, err := recipes.FindOtherApps(ctx, probe, managed)
 	if err != nil {
-		return dirs, nil
+		return found, nil
 	}
 	for _, o := range others {
-		dirs = append(dirs, o.Dir)
+		found = append(found, appInfo{dir: o.Dir, ports: o.Ports})
 	}
-	return dirs, nil
+	return found, nil
+}
+
+// siteUses reads the Sites page's list and ties each site to the folders
+// it serves and the app folders whose ports it forwards to.
+func siteUses(ctx context.Context, probe recipes.Prober, apps func(context.Context) ([]appInfo, error)) ([]explorer.SiteUse, error) {
+	_, files, err := recipes.ListSites(ctx, probe)
+	if err != nil {
+		return nil, err
+	}
+	known, _ := apps(ctx) // without apps, sites still name the folders they serve
+	out := []explorer.SiteUse{}
+	for _, f := range files {
+		use := explorer.SiteUse{Name: siteName(f), File: realOr(f.File), Enabled: f.Enabled}
+		for _, root := range f.Roots {
+			use.Roots = append(use.Roots, realOr(root))
+		}
+		for _, a := range known {
+			if slices.ContainsFunc(a.ports, func(p int) bool { return slices.Contains(f.Ports, p) }) {
+				use.Apps = append(use.Apps, a.dir)
+			}
+		}
+		out = append(out, use)
+	}
+	return out, nil
+}
+
+// siteName is what the Sites page calls a site: its first server name, or
+// its file's name for a catch-all ("default").
+func siteName(f recipes.SiteFile) string {
+	for _, n := range f.Names {
+		if n != "_" && n != "" {
+			return n
+		}
+	}
+	return filepath.Base(f.File)
+}
+
+// realOr resolves links, so a path the explorer reports after links
+// (/var/www/html, really /srv/html) matches; p as it is when it can't.
+func realOr(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p
 }
 
 // dpkgOwner reads `dpkg -S` output ("nginx-common: /etc/nginx/nginx.conf",

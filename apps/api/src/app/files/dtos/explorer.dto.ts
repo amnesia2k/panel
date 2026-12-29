@@ -227,6 +227,14 @@ export class ExplorerDownloadDto extends ExplorerPathDto {
   @IsOptional()
   @IsIn(['file', 'tar.gz', 'zip'])
   format: 'file' | 'tar.gz' | 'zip' = 'file';
+
+  /** A multi-selection: these entries of the folder at path, in one archive. */
+  @IsOptional()
+  @IsString({ each: true })
+  @MaxLength(MAX_NAME_LENGTH, { each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_COMPRESS_NAMES)
+  names?: string[];
 }
 
 /** POST /files/explorer/compress */

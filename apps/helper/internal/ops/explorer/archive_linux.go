@@ -215,7 +215,7 @@ func (s *Service) Compress(ctx context.Context, c rpc.Caller, p protocol.FilesCo
 		return protocol.FilesJobStarted{}, err
 	}
 	for _, n := range append([]string{p.Name}, p.Names...) {
-		if strings.Contains(n, "/") || n == "." || n == ".." || n == "" {
+		if !validName(n) {
 			return protocol.FilesJobStarted{}, rpc.Errorf(protocol.RpcErrorCodeBadRequest, "%.80q isn't a name in the folder.", n)
 		}
 	}
