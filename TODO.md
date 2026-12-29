@@ -675,18 +675,25 @@ Grows today's read-only app-folder browser (`/files`) into an explorer for the w
 - [x] Audit every write and every secret read; plain browsing isn't audited
 
 #### Web
-Built in this change (type-checked, linted, logic unit-tested), but not yet clicked through in a browser against a real helper: ticked after that check. Not built yet: the info panel's "site using it" (it shows the app folder only), and bulk actions other than compress and download for a multi-select (move, delete and chmod work on one item at a time).
-- [ ] Address bar: absolute and relative paths, `~`, `~user`, `..`; Tab completion; Enter to go; each folder its own URL (`/files?path=`)
-- [ ] Breadcrumbs with "Copy path", Up, Back and Forward, keyboard (`/` or Ctrl+L, arrows, Enter, Backspace, Delete)
-- [ ] `ls -la` columns (name, size, `rwxr-xr-x` and octal, owner:group, modified, link target, broken links in red), show or hide dotfiles, sort, filter, folders first; paged, virtualized list for big folders
-- [ ] Side list: home, `/`, `/etc`, `/var/www`, `/var/log`, app folders, pinned folders
-- [ ] Info panel (stat, package, Panel marker, app or site using it)
-- [ ] View: text, images (SVG as an image), binary note; logs open in the Logs viewer; Edit opens the Monaco editor
-- [ ] Upload (drag and drop, folders too, progress), download, bulk select and actions, chmod dialog in sync with octal, `777` warning
-- [ ] Red bar and timer while View as root is on; the account each write runs as is shown before it runs
-- [ ] "In a terminal: …" under every action, with a copy button
-- [ ] App "Browse files" and the dashboard's disk card open the explorer (at the app folder, at folder sizes)
-- [ ] Phone layout: drawer side list, two-line entries
+Built in #54; the two missing pieces (the info panel's site, and bulk move, delete, chmod, chown and download for a multi-selection) were added in #57. Every box below was clicked through in headless Chromium (Playwright) against the dev container (`dev/compose.yaml`: the real helper as root, the API as `panel`, the built web app), logged in as alice (admin) and bob (viewer), with nginx installed in the container, two sites (one serving `/var/www/shop/public` and `/srv/assets`, one proxying to an app on port 3000 in `/var/www/api`) and test files. That check found and fixed: the Name column squeezed to nothing beside the info panel (name now second, the list scrolls sideways; the panel sits beside the list only on 2xl screens), double-click never opening a file (the selection bar appearing on the first click moved the rows), list times in UTC beside local times in the info panel, the folder-sizes panel following you to the next folder, "1 names", a nested `<main>`, and a 403 burst when View as root was switched off.
+- [x] Address bar: absolute and relative paths, `~`, `~user`, `..`; Tab completion; Enter to go; each folder its own URL (`/files?path=`)
+- [x] Breadcrumbs with "Copy path", Up, Back and Forward, keyboard (`/` or Ctrl+L, arrows, Enter, Backspace, Delete)
+- [x] `ls -la` columns (name, size, `rwxr-xr-x` and octal, owner:group, modified, link target, broken links in red), show or hide dotfiles, sort, filter, folders first; paged, virtualized list for big folders
+  - A 6,000-entry folder: the first 5,000, "Load more" for the rest, about 40 rows in the page at a time
+- [x] Side list: home, `/`, `/etc`, `/var/www`, `/var/log`, app folders, pinned folders
+- [x] Info panel (stat, package, Panel marker, app or site using it)
+  - Site: "serves its pages from here", "forwards visitors to the app here" (from the app's listening port), "this is its Nginx config", "(turned off)" for a disabled one, and an "Open Sites" link
+- [x] View: text, images (SVG as an image), binary note; logs open in the Logs viewer; Edit opens the Monaco editor
+- [x] Upload (drag and drop, folders too, progress), download, bulk select and actions, chmod dialog in sync with octal, `777` warning
+  - Bulk: move into a folder (a name already there is refused and listed, the rest move), chmod, chown as root, delete (files backed up, a non-empty folder needs `delete N` typed, protected entries left out), several entries as one `.tar.gz`/`.zip`, the Delete key on a multi-selection
+  - The password prompts weren't seen: each run started within 5 minutes of logging in, which counts as a recent password
+- [x] Red bar and timer while View as root is on; the account each write runs as is shown before it runs
+- [x] "In a terminal: …" under every action, with a copy button
+  - Upload (`scp` to the server) and download (`scp` from it) got theirs in #57; Folder sizes now says `sudo` as root
+- [x] App "Browse files" and the dashboard's disk card open the explorer (at the app folder, at folder sizes)
+  - The Apps page's "Browse files" for found apps was clicked; a deployed app's detail page uses the same link, but there was no deployed app in the container. The disk card now links with `sizes=1`, which starts Folder sizes on open (checked on `/home/alice`); the container's only filesystem is Docker's `/etc/hosts` bind mount, so its own link lands on a file
+- [x] Phone layout: drawer side list, two-line entries
+  - At 390 px: no sideways scroll, the drawer closes once a place is chosen, each tap adds a name to the selection (no Ctrl or Shift on a phone), double-tap opens
 
 #### Guides
 - [x] The map of a Linux server; permissions in plain words; why "Permission denied" and when View as root fits; before changing system files (backups, prefer the recipes, putting a backup back); big transfers with `scp`/`rsync`
