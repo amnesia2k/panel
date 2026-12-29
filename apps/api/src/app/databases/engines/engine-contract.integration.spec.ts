@@ -35,7 +35,7 @@ import type { DocumentEngine } from './document-engine';
 import type { KeyValueEngine } from './key-value-engine';
 import { MemcachedEngine } from './memcached.engine';
 import { MongodbEngine, type MongoPool } from './mongodb.engine';
-import { MariadbEngine } from './mysql.engine';
+import { MariadbEngine, MysqlEngine } from './mysql.engine';
 import { PostgresqlEngine } from './postgresql.engine';
 import { RedisEngine, ValkeyEngine, type RedisPool } from './redis.engine';
 import { SqliteEngine } from './sqlite.engine';
@@ -62,7 +62,9 @@ import { OracleEngine } from './oracle.engine';
  *
  * An entry in CONTRACT_ENGINES says how each check is done in its model.
  * An engine is skipped unless its environment variable is set (CI's
- * database-engines job sets them all); SQLite needs no server, so it
+ * database-engines job sets most, database-engines-more OpenSearch's and
+ * ScyllaDB's, database-flavours the Tier C flavours'); SQLite needs no
+ * server, so it
  * always runs, through the same path as on a server: the real worker
  * script (src/workers/sqlite-worker.ts) started per statement, behind a
  * stand-in for the helper's databases.sqliteQuery.
@@ -79,7 +81,12 @@ import { OracleEngine } from './oracle.engine';
  * DB_TEST_DRIVER_PACKS, the packs CI built: their drivers load from those
  * packs, as on a server (driver-packs.test-support.ts).
  *   DB_TEST_MSSQL_URL, DB_TEST_ORACLE_URL, DB_TEST_CASSANDRA_URL,
- *   DB_TEST_NEO4J_URL
+ *   DB_TEST_SCYLLA_URL, DB_TEST_NEO4J_URL
+ *
+ * The Tier C flavours, through their protocol's adapter:
+ *   DB_TEST_COCKROACH_URL, DB_TEST_TIMESCALE_URL, DB_TEST_YUGABYTE_URL,
+ *   DB_TEST_TIDB_URL, DB_TEST_DRAGONFLY_URL, DB_TEST_KEYDB_URL,
+ *   DB_TEST_FERRETDB_URL
  */
 
 jest.setTimeout(90_000);
@@ -589,7 +596,11 @@ function redisLike(
     // another client: it is closed, and leaves the list.
     async cancel(engine, pool, _t, openPool) {
       const other = (await openPool()) as RedisPool;
-      await kvCommand(engine, other, ['CLIENT', 'SETNAME', 'contract-victim']);
+      // Connected through the adapter, then named directly: KeyDB (Redis 6
+      // underneath) flags all of CLIENT as admin, which the console
+      // rightly refuses, and naming it is only the test's setup.
+      await kvCommand(engine, other, ['PING']);
+      await other.client?.call('CLIENT', 'SETNAME', 'contract-victim');
       const id = await waitFor(async () => {
         const activity = await engine.activity?.(pool, ctx);
         return activity?.running.find((c) =>
@@ -1193,6 +1204,14 @@ const cassandraEntry = entry<DatabaseEngine>({
   ],
 });
 
+// The same CQL protocol, adapter and driver pack. CI's database-engines-more
+// job starts it with docker run: its image needs command-line flags.
+const scyllaEntry: ContractEntry = {
+  ...cassandraEntry,
+  name: 'ScyllaDB',
+  target: packTarget(process.env.DB_TEST_SCYLLA_URL, 'cassandra'),
+};
+
 const NEO4J_PAGE = 100;
 
 function cypherRead(
@@ -1301,13 +1320,132 @@ const neo4jEntry = entry<GraphEngine>({
   ],
 });
 
-const PACK_ENTRIES = [mssqlEntry, oracleEntry, cassandraEntry, neo4jEntry];
+const PACK_ENTRIES = [
+  mssqlEntry,
+  oracleEntry,
+  cassandraEntry,
+  scyllaEntry,
+  neo4jEntry,
+];
 
 // Before any engine connects: their drivers come from the packs.
 beforeAll(async () => {
   if (PACK_ENTRIES.some((e) => e.target !== null)) await installTestPacks();
 });
 afterAll(removeTestPacks);
+
+// ─── Tier C flavours (7.5), through their protocol's adapter ───────────────
+//
+// The same checks against CockroachDB, TimescaleDB, YugabyteDB, TiDB,
+// Dragonfly, KeyDB and FerretDB (CI's database-flavours job).
+// flavours.integration.spec.ts keeps what is particular to each: the
+// flavour read from the version string, hidden schemas, plans, TiDB's own
+// refusals under tidb_snapshot.
+
+const PG_DIALECT = {
+  schema: () => 'public',
+  seed: [
+    'DROP TABLE IF EXISTS contract_items',
+    'CREATE TABLE contract_items (id int PRIMARY KEY, label text NOT NULL)',
+    `INSERT INTO contract_items SELECT g, 'item ' || g FROM generate_series(1, ${FIXTURE_ITEMS}) g`,
+  ],
+  sleep: (s: number) => `SELECT pg_sleep(${s})`,
+};
+
+/** Engines CI runs without a password (CockroachDB --insecure, YugabyteDB, TiDB) let any password in. */
+const UNREACHABLE_ONLY: ErrorCase[] = [
+  {
+    what: 'a port nothing listens on',
+    target: { host: '127.0.0.1', port: 1 },
+    kind: 'unreachable',
+  },
+];
+
+/** TiDB has no MariaDB seq_ tables; a recursive CTE counts instead. */
+const TIDB_SEED = [
+  'DROP TABLE IF EXISTS contract_items',
+  'CREATE TABLE contract_items (id int PRIMARY KEY, label varchar(50) NOT NULL)',
+  `INSERT INTO contract_items WITH RECURSIVE seq (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ${FIXTURE_ITEMS}) SELECT n, CONCAT('item ', n) FROM seq`,
+];
+
+/** Past TiDB's one-second stale-read window (read-only reads a second ago), with room for clock steps. */
+const TIDB_SETTLE_MS = 2_500;
+
+/** Lua additions for Dragonfly's slow read: about two seconds on a CI runner (100 million took half a second there). */
+const DRAGONFLY_LOOP = 400_000_000;
+
+const FLAVOUR_ENTRIES: ContractEntry[] = [
+  relational(
+    'CockroachDB',
+    targetFrom(process.env.DB_TEST_COCKROACH_URL, 'postgresql'),
+    () => new PostgresqlEngine(),
+    PG_DIALECT,
+    { errors: UNREACHABLE_ONLY },
+  ),
+  relational(
+    'TimescaleDB',
+    targetFrom(process.env.DB_TEST_TIMESCALE_URL, 'postgresql'),
+    () => new PostgresqlEngine(),
+    PG_DIALECT,
+  ),
+  relational(
+    'YugabyteDB',
+    targetFrom(process.env.DB_TEST_YUGABYTE_URL, 'postgresql'),
+    () => new PostgresqlEngine(),
+    PG_DIALECT,
+    { errors: UNREACHABLE_ONLY },
+  ),
+  relational(
+    'TiDB',
+    targetFrom(process.env.DB_TEST_TIDB_URL, 'mysql'),
+    () => new MysqlEngine(),
+    {
+      schema: (t) => t.database,
+      seed: TIDB_SEED,
+      sleep: (s) => `SELECT SLEEP(${s})`,
+    },
+    {
+      async seed(engine, pool, t) {
+        for (const statement of TIDB_SEED)
+          await sql(engine, pool, t.database, statement, false);
+        // Every read-only read is a stale read: wait until the fixture is in it.
+        await sleep(TIDB_SETTLE_MS);
+      },
+      errors: UNREACHABLE_ONLY,
+    },
+  ),
+  {
+    ...redisLike(
+      'Dragonfly',
+      targetFrom(process.env.DB_TEST_DRAGONFLY_URL, 'redis'),
+      () => new RedisEngine(),
+    ),
+    // Dragonfly freezes TIME for the length of a script, so Redis's
+    // two-second loop would never end and hold the server. A counted loop
+    // instead: seconds of Lua, over the 1 s limit, that always ends.
+    slow: (engine, pool, _t, timeoutMs) =>
+      kvCommand(
+        engine as KeyValueEngine,
+        pool,
+        ['EVAL', `local x = 0 for i = 1, ${DRAGONFLY_LOOP} do x = x + i end return 1`, '0'],
+        false,
+        timeoutMs,
+      ),
+  },
+  redisLike(
+    'KeyDB',
+    targetFrom(process.env.DB_TEST_KEYDB_URL, 'redis'),
+    () => new RedisEngine(),
+  ),
+  {
+    ...mongoEntry,
+    name: 'FerretDB',
+    target: targetFrom(process.env.DB_TEST_FERRETDB_URL, 'mongodb'),
+    slow: 'FerretDB has no $where (no server-side JavaScript), so nothing on demand outlasts a second; maxTimeMS is the limit.',
+    cancel:
+      'FerretDB has no currentOp or killOp: Activity says so and offers no Cancel (flavours.integration.spec.ts).',
+  },
+];
 
 // ─── The engines ───────────────
 
@@ -1317,15 +1455,7 @@ const CONTRACT_ENGINES: ContractEntry[] = [
     'PostgreSQL',
     targetFrom(process.env.DB_TEST_PG_URL, 'postgresql'),
     () => new PostgresqlEngine(),
-    {
-      schema: () => 'public',
-      seed: [
-        'DROP TABLE IF EXISTS contract_items',
-        'CREATE TABLE contract_items (id int PRIMARY KEY, label text NOT NULL)',
-        `INSERT INTO contract_items SELECT g, 'item ' || g FROM generate_series(1, ${FIXTURE_ITEMS}) g`,
-      ],
-      sleep: (s) => `SELECT pg_sleep(${s})`,
-    },
+    PG_DIALECT,
   ),
   relational(
     'MariaDB',
@@ -1368,6 +1498,7 @@ const CONTRACT_ENGINES: ContractEntry[] = [
   couchEntry,
   influxEntry,
   ...PACK_ENTRIES,
+  ...FLAVOUR_ENTRIES,
 ];
 
 for (const c of CONTRACT_ENGINES) {

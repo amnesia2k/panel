@@ -148,8 +148,9 @@ jobs:
         ports: ['1521:1521']
         options: >-
           --health-cmd healthcheck.sh --health-interval 10s --health-timeout 10s --health-retries 30
-      # Cassandra rather than ScyllaDB: Scylla's image needs command-line
-      # flags (--smp, --memory) that a service container can't pass.
+      # ScyllaDB, on the same driver pack, runs in database-engines-more:
+      # its image needs command-line flags (--smp, --memory) that a service
+      # container can't pass.
       cassandra:
         image: cassandra:5.0
         env:
@@ -204,7 +205,8 @@ jobs:
         run: bun installer/release/build-driver-packs.mjs 0.0.0-ci dist/packs
       # The same eight checks for every adapter (PLAN.md 5.9.8), SQLite
       # included through its worker. A 7.5 engine joins with one entry in
-      # the spec's CONTRACT_ENGINES and its service container above.
+      # the spec's CONTRACT_ENGINES and its service container above (or in
+      # database-engines-more, when this runner's memory is spoken for).
       - name: Shared adapter contract (every engine)
         working-directory: apps/api
         env:
@@ -322,9 +324,76 @@ jobs:
           DB_TEST_KEYDB_URL: redis://127.0.0.1:6382
           DB_TEST_FERRETDB_URL: mongodb://panel:panel-test@127.0.0.1:27018/panel_test?authSource=admin
         run: bunx jest src/app/databases/engines/flavours.integration.spec.ts --forceExit
+      # The same eight checks every adapter passes, on each flavour: one
+      # entry each in the contract spec's FLAVOUR_ENTRIES.
+      - name: Shared adapter contract (every flavour)
+        working-directory: apps/api
+        env:
+          DB_TEST_COCKROACH_URL: postgres://root@127.0.0.1:26257/defaultdb
+          DB_TEST_TIMESCALE_URL: postgres://panel:panel-test@127.0.0.1:5433/panel_test
+          DB_TEST_YUGABYTE_URL: postgres://yugabyte@127.0.0.1:5434/yugabyte
+          DB_TEST_TIDB_URL: mysql://root@127.0.0.1:4000/test
+          DB_TEST_DRAGONFLY_URL: redis://127.0.0.1:6381
+          DB_TEST_KEYDB_URL: redis://127.0.0.1:6382
+          DB_TEST_FERRETDB_URL: mongodb://panel:panel-test@127.0.0.1:27018/panel_test?authSource=admin
+        run: bunx jest src/app/databases/engines/engine-contract.integration.spec.ts --forceExit
       - name: Engine logs on failure
         if: failure()
         run: docker logs cockroach 2>&1 | tail -50; docker logs yugabyte 2>&1 | tail -50
+
+  # The shared contract on the engines that don't fit next to the others in
+  # database-engines (about 15 containers there already, SQL Server alone
+  # wanting 2 GB): OpenSearch, and ScyllaDB through the Cassandra driver
+  # pack. ScyllaDB's image takes its limits as command-line flags, which a
+  # service container can't pass, so docker run starts it: one core, 750 MB,
+  # and --overprovisioned so it doesn't pin a core it shares with the job.
+  database-engines-more:
+    runs-on: ubuntu-24.04
+    services:
+      # Security stays on (the login is what the adapter must send), but
+      # HTTP TLS is off so the job needs no certificate, as Elasticsearch.
+      opensearch:
+        image: opensearchproject/opensearch:3
+        env:
+          discovery.type: single-node
+          OPENSEARCH_INITIAL_ADMIN_PASSWORD: Pn4-zQ8_rW2-ks
+          plugins.security.ssl.http.enabled: 'false'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ['9200:9200']
+        options: >-
+          --health-cmd "curl -sf -u admin:Pn4-zQ8_rW2-ks http://127.0.0.1:9200/_cluster/health" --health-interval 5s --health-timeout 5s --health-retries 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Start ScyllaDB
+        run: docker run -d --name scylla -p 9042:9042 scylladb/scylla:6.2 --smp 1 --memory 750M --overprovisioned 1 --developer-mode 1
+      - uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Build the protocol package
+        working-directory: packages/protocol
+        run: bun run build
+      - name: Build the driver packs
+        run: bun installer/release/build-driver-packs.mjs 0.0.0-ci dist/packs
+      # The CQL port opens before ScyllaDB takes queries: wait for cqlsh.
+      - name: Wait for ScyllaDB to answer CQL
+        run: |
+          for _ in $(seq 1 90); do
+            docker exec scylla cqlsh -e 'DESCRIBE KEYSPACES' >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs scylla 2>&1 | tail -50
+          exit 1
+      - name: Shared adapter contract (OpenSearch 3, ScyllaDB 6.2)
+        working-directory: apps/api
+        env:
+          DB_TEST_OPENSEARCH_URL: http://admin:Pn4-zQ8_rW2-ks@127.0.0.1:9200
+          DB_TEST_DRIVER_PACKS: ${{ github.workspace }}/dist/packs
+          DB_TEST_SCYLLA_URL: cassandra://127.0.0.1:9042
+        run: bunx jest src/app/databases/engines/engine-contract.integration.spec.ts --forceExit
+      - name: ScyllaDB log on failure
+        if: failure()
+        run: docker logs scylla 2>&1 | tail -50
 
   # SSH tunnels (Phase 7.5): OpenSSH's sshd as the jump host, PostgreSQL
   # reachable only from inside its Docker network, by name. The client key
