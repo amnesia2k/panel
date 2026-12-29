@@ -1,8 +1,17 @@
 import { Button } from "@/components/ui/button";
 import { formatBytes } from "@/features/files/format";
+import { terminal } from "../terminal";
 import type { useUploads } from "../use-uploads";
+import { TerminalHint } from "./terminal-hint";
 
-export function UploadList({ uploads }: { uploads: ReturnType<typeof useUploads> }) {
+interface UploadListProps {
+  uploads: ReturnType<typeof useUploads>;
+  /** Where they go and as whom, for the scp line. */
+  dir: string;
+  account: string;
+}
+
+export function UploadList({ uploads, dir, account }: UploadListProps) {
   if (uploads.rows.length === 0) return null;
   const busy = uploads.rows.some((r) => r.state === "sending" || r.state === "waiting");
   return (
@@ -38,6 +47,7 @@ export function UploadList({ uploads }: { uploads: ReturnType<typeof useUploads>
           </li>
         ))}
       </ul>
+      <TerminalHint command={terminal.upload(uploads.rows[0]?.name ?? "file", dir, account)} />
     </section>
   );
 }

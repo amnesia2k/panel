@@ -90,3 +90,9 @@ func cleanStaging(dir string, now time.Time, keep map[string]bool) []string {
 	sort.Strings(removed)
 	return removed
 }
+
+// validName reports whether n names one entry in a folder: never a path
+// that climbs out (a/../b) or the folder itself.
+func validName(n string) bool {
+	return n != "" && n != "." && n != ".." && !strings.Contains(n, "/")
+}

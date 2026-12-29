@@ -3,8 +3,8 @@ import { useId, useState } from "react";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
 import { formatBytes } from "@/features/files/format";
-import { explorerApi, type Mode } from "../explorer-api";
-import { useInfo } from "../explorer-hooks";
+import { explorerApi } from "../explorer-api";
+import { useTarget, type Base, type ChangeContext } from "../change-context";
 import type { Accounts, Change, Entry } from "../explorer-contracts";
 import { baseName, joinPath, parentOf } from "../paths";
 import { bitFor, formatPerm, isWorldWritable, parseOctal, toggleBit, toOctal, WHAT, WHO } from "../perms";
@@ -12,7 +12,7 @@ import { terminal } from "../terminal";
 import { ActionDialog } from "./action-dialog";
 
 /** A Select with its label above, like TextField. */
-function LabeledSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: SelectOption[] }) {
+export function LabeledSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: SelectOption[] }) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
@@ -22,31 +22,6 @@ function LabeledSelect({ label, value, onChange, options }: { label: string; val
       <Select id={id} value={value} onChange={onChange} options={options} mono />
     </div>
   );
-}
-
-/** What every change dialog needs from the page. */
-export interface ChangeContext {
-  mode: Mode;
-  /** Who a change runs as (the account, the app folder's owner, or root). */
-  account: string;
-  /** The open folder. */
-  dir: string;
-  onJob: (id: string) => void;
-  onDone: () => void;
-}
-
-interface Base {
-  ctx: ChangeContext;
-  onClose: () => void;
-}
-
-/**
- * Who a change at target runs as and why it is protected, from the
- * helper's info (an app folder's owner, root, or the account).
- */
-function useTarget(ctx: ChangeContext, target: string): { account: string; protectedReason: string } {
-  const info = useInfo(target, ctx.mode).data;
-  return { account: info?.writeAs || ctx.account, protectedReason: info?.protected ?? "" };
 }
 
 function afterChange(ctx: ChangeContext, change: Change): void {
@@ -196,6 +171,41 @@ export function ChmodDialog({ ctx, onClose, entry }: Base & { entry: Entry }) {
       onClose={onClose}
       onConfirm={async (confirm) => afterChange(ctx, await explorerApi.chmod(path, ctx.mode, perm, recursive, confirm))}
     >
+      <PermissionFields perm={perm} octal={octal} owner={entry.owner} group={entry.group} onPerm={setBoth} onOctal={setOctal} onParsed={setPerm} />
+      {folder ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} className="h-4 w-4" />
+          Also everything inside (-R)
+          {recursive && count.data ? ` : ${(count.data.files + count.data.folders).toLocaleString()} entries${count.data.truncated ? " or more" : ""}` : ""}
+        </label>
+      ) : null}
+    </ActionDialog>
+  );
+}
+
+interface PermissionFieldsProps {
+  perm: number;
+  octal: string;
+  /** Shown beside Owner and Group; empty when several entries differ. */
+  owner: string;
+  group: string;
+  /** A tick box changed: both forms follow. */
+  onPerm: (perm: number) => void;
+  /** The number as typed, even half-typed. */
+  onOctal: (octal: string) => void;
+  /** The typed number once it parses. */
+  onParsed: (perm: number) => void;
+}
+
+/** The chmod tick boxes and octal number, kept in sync, with the 777 warning. */
+export function PermissionFields({ perm, octal, owner, group, onPerm, onOctal, onParsed }: PermissionFieldsProps) {
+  const label = (who: (typeof WHO)[number]) => {
+    if (who === "owner") return owner ? `Owner (${owner})` : "Owner";
+    if (who === "group") return group ? `Group (${group})` : "Group";
+    return "Everyone else";
+  };
+  return (
+    <>
       <table className="text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
@@ -210,14 +220,14 @@ export function ChmodDialog({ ctx, onClose, entry }: Base & { entry: Entry }) {
         <tbody>
           {WHO.map((who) => (
             <tr key={who}>
-              <th className="pr-4 text-left font-normal capitalize">{who === "owner" ? `Owner (${entry.owner})` : who === "group" ? `Group (${entry.group})` : "Everyone else"}</th>
+              <th className="pr-4 text-left font-normal capitalize">{label(who)}</th>
               {WHAT.map((what) => (
                 <td key={what} className="pr-4">
                   <input
                     type="checkbox"
                     aria-label={`${who} ${what}`}
                     checked={(perm & bitFor(who, what)) !== 0}
-                    onChange={() => setBoth(toggleBit(perm, who, what))}
+                    onChange={() => onPerm(toggleBit(perm, who, what))}
                     className="h-4 w-4"
                   />
                 </td>
@@ -234,9 +244,9 @@ export function ChmodDialog({ ctx, onClose, entry }: Base & { entry: Entry }) {
         error={parseOctal(octal) === undefined ? "Three or four digits from 0 to 7, like 644 or 0750." : undefined}
         hint={<span className="font-mono">{formatPerm(perm)}</span>}
         onChange={(e) => {
-          setOctal(e.target.value);
+          onOctal(e.target.value);
           const parsed = parseOctal(e.target.value);
-          if (parsed !== undefined) setPerm(parsed);
+          if (parsed !== undefined) onParsed(parsed);
         }}
       />
       {isWorldWritable(perm) ? (
@@ -245,14 +255,7 @@ export function ChmodDialog({ ctx, onClose, entry }: Base & { entry: Entry }) {
           &quot;Permission denied&quot;; give the right owner or group access instead (the guide shows how).
         </p>
       ) : null}
-      {folder ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} className="h-4 w-4" />
-          Also everything inside (-R)
-          {recursive && count.data ? ` : ${(count.data.files + count.data.folders).toLocaleString()} entries${count.data.truncated ? " or more" : ""}` : ""}
-        </label>
-      ) : null}
-    </ActionDialog>
+    </>
   );
 }
 

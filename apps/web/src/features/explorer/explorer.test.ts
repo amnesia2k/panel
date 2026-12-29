@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ApiRequestError } from "@/lib/api/request";
+import { failureMessage, failureSummary, runEach } from "./bulk";
 import { applyCompletion, splitTyped } from "./completion";
 import { baseName, crumbs, normalizePath, parentOf, resolvePath, tildePath } from "./paths";
 import { bitFor, formatPerm, isWorldWritable, kindLetter, parseOctal, toggleBit, toOctal } from "./perms";
@@ -109,5 +111,57 @@ describe("terminal commands", () => {
     expect(terminal.search("/etc", "nginx", false)).toBe("find /etc -xdev -iname '*nginx*'");
     expect(terminal.extract("/tmp/a.zip", "/srv/a", false)).toBe("unzip -n /tmp/a.zip -d /srv/a");
     expect(terminal.compress("/srv", ["app"], "app.tar.gz", "tar.gz", false)).toBe("tar -czf /srv/app.tar.gz -C /srv app");
+  });
+});
+
+describe("terminal commands for several entries", () => {
+  it("passes every name to one command", () => {
+    expect(terminal.removeMany(["/srv/a", "/srv/b c"], false, false)).toBe("rm /srv/a '/srv/b c'");
+    expect(terminal.removeMany(["/srv/a", "/srv/d"], true, true)).toBe("sudo rm -r /srv/a /srv/d");
+    expect(terminal.moveMany(["/srv/a", "/srv/b"], "/srv/old", false)).toBe("mv -n -t /srv/old /srv/a /srv/b");
+    expect(terminal.chmodMany(["/srv/a", "/srv/b"], "640", false, false)).toBe("chmod 640 /srv/a /srv/b");
+    expect(terminal.chownMany(["/srv/a", "/srv/b"], "www-data", "www-data", true)).toBe("sudo chown -R www-data:www-data /srv/a /srv/b");
+    expect(terminal.downloadMany(["/srv/a", "/srv/b c"], "alice")).toBe("scp -r alice@<server-ip>:/srv/a alice@<server-ip>:'/srv/b c' .");
+  });
+});
+
+describe("bulk actions", () => {
+  const reauth = () => new ApiRequestError(401, "Enter your password again.", { status: "error", message: "Enter your password again.", data: { statusCode: 401, code: 1006 } });
+
+  it("changes each entry on its own and lists the refusals", async () => {
+    const done = new Set<string>();
+    const seen: string[] = [];
+    const failures = await runEach(["a", "b", "c"], done, async (name) => {
+      seen.push(name);
+      if (name === "b") throw new Error("Permission denied");
+    });
+    expect(seen).toEqual(["a", "b", "c"]);
+    expect([...done]).toEqual(["a", "c"]);
+    expect(failures).toEqual([{ name: "b", message: "Permission denied" }]);
+    expect(failureSummary(3, failures)).toBe("2 of 3 done. Not changed:\nb: Permission denied");
+  });
+
+  it("stops for the password and skips what is done on the retry", async () => {
+    const done = new Set<string>();
+    let asked = false;
+    const change = async (name: string) => {
+      if (name === "b" && !asked) {
+        asked = true;
+        throw reauth();
+      }
+    };
+    await expect(runEach(["a", "b", "c"], done, change)).rejects.toBeInstanceOf(ApiRequestError);
+    expect([...done]).toEqual(["a"]);
+    const seen: string[] = [];
+    await runEach(["a", "b", "c"], done, async (name) => {
+      seen.push(name);
+      await change(name);
+    });
+    expect(seen).toEqual(["b", "c"]);
+  });
+
+  it("words a protected path's refusal for a list", () => {
+    expect(failureMessage("This path is protected. Type its name to go ahead.")).toMatch(/on its own/);
+    expect(failureMessage("Permission denied")).toBe("Permission denied");
   });
 });

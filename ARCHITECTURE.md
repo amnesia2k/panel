@@ -371,6 +371,14 @@ Shared data rules:
 > up every page. Helper messages may be up to 4 MiB, for 1 MiB upload
 > chunks in base64. Pinned folders are the only API-side state
 > (`file_pins`, migration 8, `repositories/sqlite-file-pins.repository.ts`).
+> The info panel's app folder and site come from the same lists as the
+> Apps and Sites pages (`recipes.ManagedApps`/`FindOtherApps`,
+> `recipes.ListSites` with each site's `root`/`alias` folders and proxied
+> ports), cached for 30 seconds in `cmd/panel-helper/explorer.go`; there
+> is no second store of sites. Bulk actions in the page call the
+> single-entry routes once per entry (`features/explorer/bulk.ts`), so the
+> helper checks each one on its own; only a multi-entry download is one
+> call (`files.downloadStart` with `names`).
 
 ## 4. Background work
 

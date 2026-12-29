@@ -67,8 +67,8 @@ export const explorerApi = {
     requestData(api.put<unknown>(`${BASE}/uploads/${id}/chunks/${index}`, { data }, { signal, timeout: CHUNK_TIMEOUT_MS }), chunkSchema),
   uploadFinish: (id: string) => requestData(api.post<unknown>(`${BASE}/uploads/${id}/finish`), jobStartedSchema),
   uploadCancel: (id: string) => requestData(api.delete<unknown>(`${BASE}/uploads/${id}`), cancelSchema),
-  downloadStart: (path: string, mode: Mode, format: "file" | "tar.gz" | "zip") =>
-    requestData(api.post<unknown>(`${BASE}/downloads`, { path, mode, format }), downloadStartedSchema),
+  downloadStart: (path: string, mode: Mode, format: "file" | "tar.gz" | "zip", names?: string[]) =>
+    requestData(api.post<unknown>(`${BASE}/downloads`, { path, mode, format, ...(names ? { names } : {}) }), downloadStartedSchema),
   compress: (body: { dir: string; names: string[]; name: string; format: "tar.gz" | "zip"; mode: Mode }) =>
     requestData(api.post<unknown>(`${BASE}/compress`, body), jobStartedSchema),
   extract: (path: string, dest: string, mode: Mode) => requestData(api.post<unknown>(`${BASE}/extract`, { path, dest, mode }), jobStartedSchema),

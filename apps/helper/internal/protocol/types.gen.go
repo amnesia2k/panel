@@ -1316,6 +1316,10 @@ type FilesDownloadStartParams struct {
 	// Mode corresponds to the JSON schema field "mode".
 	Mode FilesMode `json:"mode"`
 
+	// With an archive format: only these entries of the folder at path (a
+	// multi-selection), in one archive named after the folder.
+	Names []string `json:"names,omitempty"`
+
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 }
@@ -1777,6 +1781,28 @@ type FilesSearchResultResultsElem struct {
 	Path string `json:"path"`
 }
 
+type FilesSite struct {
+	// Enabled corresponds to the JSON schema field "enabled".
+	Enabled bool `json:"enabled"`
+
+	// The site's Nginx config file.
+	File string `json:"file"`
+
+	// The site's first server_name, or its file name when it has none.
+	Name string `json:"name"`
+
+	// config: the path is the site's config file; serves: the site serves files from
+	// it (root or alias); forwards: it is in the folder of an app the site forwards
+	// to.
+	Uses FilesSiteUses `json:"uses"`
+}
+
+type FilesSiteUses string
+
+const FilesSiteUsesConfig FilesSiteUses = "config"
+const FilesSiteUsesForwards FilesSiteUses = "forwards"
+const FilesSiteUsesServes FilesSiteUses = "serves"
+
 type FilesSize struct {
 	// Kind corresponds to the JSON schema field "kind".
 	Kind FilesKind `json:"kind"`
@@ -1849,6 +1875,10 @@ type FilesStatResult struct {
 
 	// Secret corresponds to the JSON schema field "secret".
 	Secret bool `json:"secret"`
+
+	// The Nginx sites that use it: its config file, a folder a site serves, or an app
+	// folder a site forwards to.
+	Sites []FilesSite `json:"sites"`
 
 	// Size corresponds to the JSON schema field "size".
 	Size int `json:"size"`

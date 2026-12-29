@@ -74,6 +74,9 @@ type Service struct {
 	// AppFolders lists the folders the Apps page shows; a change inside
 	// one is made as the folder's owner.
 	AppFolders func(ctx context.Context) ([]string, error)
+	// Sites lists the Nginx sites and the folders each one uses, for the
+	// info panel's "site using it"; nil when there is no Nginx to ask.
+	Sites func(ctx context.Context) ([]SiteUse, error)
 	// Check runs a config test (nginx -t, sshd -t) as root and returns
 	// its output; a non-nil error means the test failed.
 	Check func(ctx context.Context, argv []string) (string, error)

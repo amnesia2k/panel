@@ -30,22 +30,61 @@ type SiteFile struct {
 	// Config is a managed vhost without the panel's header lines, to edit
 	// in the site form's last step (as the person wrote it, when Custom).
 	Config string
+	// Roots are the folders it serves files from (root and alias lines),
+	// and Ports every local port it forwards to, managed or not: the file
+	// explorer's info panel names the site that uses a path from them.
+	Roots []string
+	Ports []int
 }
 
-// proxyPortPattern finds a proxy_pass to this server's own port.
-var proxyPortPattern = regexp.MustCompile(`(?m)^\s*proxy_pass\s+https?://(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})[/;]`)
+// proxyPortPattern finds a proxy_pass to this server's own port, on its
+// own line or after a brace (location /api { proxy_pass ...; }).
+var proxyPortPattern = regexp.MustCompile(`(?m)(?:^|[{;])\s*proxy_pass\s+https?://(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})[/;]`)
 
 // ProxyPort is the first local port a configuration forwards to, 0 if none.
 func ProxyPort(conf string) int {
-	m := proxyPortPattern.FindStringSubmatch(conf)
-	if m == nil {
+	ports := ProxyPorts(conf)
+	if len(ports) == 0 {
 		return 0
 	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil || n < 1 || n > 65535 {
-		return 0
+	return ports[0]
+}
+
+// ProxyPorts are the local ports a configuration forwards to, in order,
+// each once.
+func ProxyPorts(conf string) []int {
+	var out []int
+	for _, m := range proxyPortPattern.FindAllStringSubmatch(conf, -1) {
+		n, err := strconv.Atoi(m[1])
+		if err == nil && n >= 1 && n <= 65535 && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
 	}
-	return n
+	return out
+}
+
+// rootPattern finds root and alias directives with a literal absolute path.
+var rootPattern = regexp.MustCompile(`(?:^|[{;])\s*(?:root|alias)\s+"?(/[^\s;"]*)"?\s*;`)
+
+// SiteRoots are the folders a configuration serves files from, each once.
+// A path built from a variable ($host) can't be known without a request,
+// and certbot's shared challenge folder isn't any one site's, so neither
+// is listed.
+func SiteRoots(conf string) []string {
+	var out []string
+	for _, line := range strings.Split(conf, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		for _, m := range rootPattern.FindAllStringSubmatch(line, -1) {
+			if strings.Contains(m[1], "$") {
+				continue
+			}
+			dir := path.Clean(m[1])
+			if dir != acmeWebroot && dir != "/" && !slices.Contains(out, dir) {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out
 }
 
 // ListSites reads every site configuration: the panel's, with their form,
@@ -120,7 +159,7 @@ func appendSite(ctx context.Context, probe Prober, files []SiteFile, dir, full s
 	if !managed && len(names) == 0 && !strings.Contains(content, "server") {
 		return files
 	}
-	f := SiteFile{File: full, Names: slices.Compact(names), Enabled: enabled}
+	f := SiteFile{File: full, Names: slices.Compact(names), Enabled: enabled, Roots: SiteRoots(content), Ports: ProxyPorts(content)}
 	if names == nil {
 		f.Names = []string{}
 	}

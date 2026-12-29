@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { FileText, SquarePen } from "lucide-react";
+import { FileText, Globe, SquarePen } from "lucide-react";
 import type { ReactNode } from "react";
 import { linkButton } from "@/components/ui/link-styles";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { ErrorState, LoadingState } from "@/components/ui/state-panels";
 import { formatBytes } from "@/features/files/format";
 import type { Mode } from "../explorer-api";
+import type { SiteUse } from "../explorer-contracts";
 import { isLogFile, looksText } from "../explorer-format";
 import { useInfo } from "../explorer-hooks";
 import { formatPerm, kindLetter, toOctal } from "../perms";
@@ -13,7 +14,16 @@ import { terminal } from "../terminal";
 import { DeniedNote } from "./denied-note";
 import { TerminalHint } from "./terminal-hint";
 
+/** How a site uses the path, in words: a change here reaches its visitors. */
+const SITE_USES: Record<SiteUse["uses"], string> = {
+  config: "this is its Nginx config",
+  serves: "serves its pages from here",
+  forwards: "forwards visitors to the app here",
+};
 
+function siteLine(site: SiteUse): string {
+  return `${site.name}: ${SITE_USES[site.uses]}${site.enabled ? "" : " (turned off)"}`;
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -59,6 +69,15 @@ export function InfoPanel({ path, mode, isAdmin }: InfoPanelProps) {
           {i.package ? <Row label="Package">{`${i.package} (installed by apt: change it with care, an upgrade may replace it)`}</Row> : null}
           {i.panelId ? <Row label="Panel">{`Managed by Panel (${i.panelId}): the recipe that wrote it may write it again`}</Row> : null}
           {i.appFolder ? <Row label="App folder">{`${i.appFolder}: changes are made as its owner`}</Row> : null}
+          {i.sites.length > 0 ? (
+            <Row label={i.sites.length === 1 ? "Site" : "Sites"}>
+              <ul className="flex flex-col gap-0.5">
+                {i.sites.map((site) => (
+                  <li key={`${site.file}:${site.uses}`}>{siteLine(site)}</li>
+                ))}
+              </ul>
+            </Row>
+          ) : null}
           {i.protected ? <Row label="Protected">{i.protected}</Row> : null}
           {i.check ? <Row label="Checked with">{`${i.check} before a save is kept`}</Row> : null}
           {i.secret ? <Row label="Secret">may hold passwords or keys: asks for your password again, and each read is logged</Row> : null}
@@ -70,6 +89,12 @@ export function InfoPanel({ path, mode, isAdmin }: InfoPanelProps) {
             <Link to="/files/edit" search={{ path: i.path }} className={linkButton}>
               <SquarePen aria-hidden className="h-4 w-4" />
               Edit
+            </Link>
+          ) : null}
+          {i.sites.length > 0 ? (
+            <Link to="/sites" className={linkButton}>
+              <Globe aria-hidden className="h-4 w-4" />
+              Open Sites
             </Link>
           ) : null}
           {isLogFile(i.path) ? (

@@ -2721,6 +2721,10 @@ export interface FilesStatResult {
    * The app folder it is in (the Apps page), or empty.
    */
   appFolder: string;
+  /**
+   * The Nginx sites that use it: its config file, a folder a site serves, or an app folder a site forwards to.
+   */
+  sites: FilesSite[];
   secret: boolean;
   locked: boolean;
   /**
@@ -2736,6 +2740,22 @@ export interface FilesStatResult {
    */
   check: string;
   denied?: FilesDenied;
+}
+
+export interface FilesSite {
+  /**
+   * The site's first server_name, or its file name when it has none.
+   */
+  name: string;
+  /**
+   * The site's Nginx config file.
+   */
+  file: string;
+  enabled: boolean;
+  /**
+   * config: the path is the site's config file; serves: the site serves files from it (root or alias); forwards: it is in the folder of an app the site forwards to.
+   */
+  uses: "config" | "serves" | "forwards";
 }
 
 export interface FilesCatResult {
@@ -3018,6 +3038,13 @@ export interface FilesDownloadStartParams {
    * file for a file; a folder as an archive.
    */
   format: "file" | "tar.gz" | "zip";
+  /**
+   * With an archive format: only these entries of the folder at path (a multi-selection), in one archive named after the folder.
+   *
+   * @minItems 1
+   * @maxItems 1000
+   */
+  names?: [string, ...string[]];
 }
 
 export interface FilesDownloadStartResult {

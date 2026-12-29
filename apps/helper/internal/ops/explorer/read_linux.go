@@ -192,6 +192,7 @@ func (s *Service) Stat(ctx context.Context, c rpc.Caller, p protocol.FilesPathPa
 		out.Package = s.Package(ctx, real)
 	}
 	out.AppFolder = s.appFolderOf(ctx, real)
+	out.Sites = s.sitesOf(ctx, real)
 	switch {
 	case s.panelOwn(real):
 		out.Protected = "Panel's own files: change them with panelctl over SSH, never from here"
