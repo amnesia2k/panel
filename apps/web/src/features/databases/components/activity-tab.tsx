@@ -37,6 +37,9 @@ const END_EFFECT: Record<Connection["model"], Record<EndQueryMode, string>> = {
       "The operation stops with an error at its next safe point (killOp); the app keeps its connection. A multi-document write may be left half done unless it ran in a transaction.",
     terminate: "",
   },
+  // Search and time-series engines have no Activity tab yet.
+  search: { cancel: "", terminate: "" },
+  "time-series": { cancel: "", terminate: "" },
 };
 
 /** Statements running now (refreshed every 5 s), stop one, and the slowest overall. */
