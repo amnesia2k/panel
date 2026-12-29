@@ -530,7 +530,19 @@ export class RedisEngine implements KeyValueEngine<RedisPool> {
     try {
       const reply = (await client.call('COMMAND', 'INFO', name)) as unknown[];
       info = parseCommandInfo(reply[0]);
-    } catch {
+    } catch (error) {
+      // Only a server that refuses the question (an ERR reply, as some
+      // flavours give for a subcommand) means "not known". A busy server
+      // (a script still running) or a dropped connection says nothing
+      // about the command, and caching that answer reported PING as
+      // unknown for as long as the connection lived.
+      const message = error instanceof Error ? error.message : String(error);
+      if (/^BUSY/.test(message))
+        throw new DatabaseError(
+          'query_failed',
+          'The server is busy running a script. Try again when it finishes, or stop it with SCRIPT KILL from redis-cli.',
+        );
+      if (!/^ERR /.test(message)) throw error;
       info = null;
     }
     // Redis 6 describes container commands (CONFIG GET) only as a whole.

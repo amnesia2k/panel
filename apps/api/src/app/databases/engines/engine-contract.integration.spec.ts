@@ -599,7 +599,17 @@ function redisLike(
       // Connected through the adapter, then named directly: KeyDB (Redis 6
       // underneath) flags all of CLIENT as admin, which the console
       // rightly refuses, and naming it is only the test's setup.
-      await kvCommand(engine, other, ['PING']);
+      // The slow check's script may still be running (Redis answers BUSY
+      // until it ends, up to 2 s), so wait for the server to be free.
+      await waitFor(async () => {
+        try {
+          await kvCommand(engine, other, ['PING']);
+          return true;
+        } catch (error) {
+          if (/busy/i.test(String(error))) return undefined;
+          throw error;
+        }
+      });
       await other.client?.call('CLIENT', 'SETNAME', 'contract-victim');
       const id = await waitFor(async () => {
         const activity = await engine.activity?.(pool, ctx);
