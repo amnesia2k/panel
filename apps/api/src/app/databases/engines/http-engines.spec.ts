@@ -207,12 +207,41 @@ describe('ClickHouse adapter', () => {
         return;
       }
       res.writeHead(200);
-      res.end('["v"]\n["String"]\n["25.8"]\n');
+      res.end(s.body.includes('getSetting') ? '1\n' : '["v"]\n["String"]\n["25.8"]\n');
     });
     const pool = await engine.open(target(port));
     expect(await engine.version(pool)).toBe('ClickHouse 25.8');
-    expect(seen).toHaveLength(2);
+    // The refused try, the profile check, the resend.
+    expect(seen).toHaveLength(3);
     expect(pool.settingsLocked).toBe(true);
+    await engine.close(pool);
+  });
+
+  it('never resends a read-only write without readonly when the profile allows writes', async () => {
+    const { port, seen } = await start((s, res) => {
+      if (s.body.includes('getSetting')) {
+        res.writeHead(200);
+        res.end('0\n');
+        return;
+      }
+      res.writeHead(500, { 'X-ClickHouse-Exception-Code': '164' });
+      res.end("Code: 164. DB::Exception: Cannot modify 'mutations_sync' setting in readonly mode. (READONLY)");
+    });
+    const pool = await engine.open(target(port));
+    await expect(
+      engine.query(pool, ctx, {
+        database: '',
+        sql: 'DELETE FROM t',
+        readOnly: true,
+        timeoutMs: 5_000,
+        maxRows: 10,
+        adHoc: true,
+      }),
+    ).rejects.toMatchObject({ kind: 'read_only' });
+    const writes = seen.filter((r) => !r.body.includes('getSetting'));
+    expect(writes).toHaveLength(1);
+    expect(new URL(writes[0]?.url ?? '', 'http://x').searchParams.get('readonly')).toBe('2');
+    expect(pool.settingsLocked).toBe(false);
     await engine.close(pool);
   });
 

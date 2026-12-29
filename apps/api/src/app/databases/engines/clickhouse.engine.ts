@@ -204,12 +204,44 @@ export class ClickhouseEngine implements DatabaseEngine<ClickhousePool> {
       response.body,
       response.headers['x-clickhouse-exception-code'],
     );
-    if (!pool.settingsLocked && isSettingsLocked(failure)) {
-      // A read-only profile: every statement is already read-only there.
+    if (
+      !pool.settingsLocked &&
+      isSettingsLocked(failure) &&
+      (await this.profileIsReadOnly(pool, input.database))
+    ) {
+      // The login's own profile is read-only, so ClickHouse refuses our
+      // settings but also every write: sending without them is still
+      // read-only, enforced by the server.
       pool.settingsLocked = true;
       return this.send(pool, input);
     }
     throw clickhouseError(failure);
+  }
+
+  /**
+   * Asks the server, with no settings sent, whether the login's profile is
+   * read-only. Only then may statements go without our readonly setting;
+   * a refusal that merely looks like a locked profile never drops it.
+   */
+  private async profileIsReadOnly(
+    pool: ClickhousePool,
+    database: string,
+  ): Promise<boolean> {
+    const query = new URLSearchParams({
+      database: database || pool.database,
+      default_format: 'TabSeparated',
+    });
+    const response = await pool.http
+      .send({
+        method: 'POST',
+        path: `/?${query.toString()}`,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body: "SELECT getSetting('readonly')",
+        timeoutMs: HEALTH_TIMEOUT_MS,
+      })
+      .catch(() => undefined);
+    if (!response || response.status >= 300) return false;
+    return Number(response.body.trim()) > 0;
   }
 
   /** A small read for the catalog and health: whole result, read-only, short limit. */

@@ -1140,7 +1140,13 @@ for (const c of CONTRACT_ENGINES) {
           () => new Error('the change was allowed'),
           (e: unknown) => e,
         );
-        expect(toDatabaseError(error, []).kind).toBe('read_only');
+        const mapped = toDatabaseError(error, []);
+        // The message too, so a failure says what happened: the engine's own
+        // refusal text, or "the change was allowed".
+        expect({ kind: mapped.kind, message: mapped.message }).toEqual({
+          kind: 'read_only',
+          message: expect.any(String) as unknown,
+        });
         await expect(c.query(engine, pool, t)).resolves.toEqual(c.expected);
       },
     );
