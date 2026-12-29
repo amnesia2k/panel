@@ -11,10 +11,11 @@ import { useSession } from "@/features/auth/auth-hooks";
 import { cn } from "@/lib/cn";
 import { applyChange, exportResult, previewChange, type RowsRequest } from "../databases-api";
 import { FILTER_OPS, type Cell, type ChangeRequest, type Connection, type FilterOp, type RowFilter, type TableInfo } from "../databases-contracts";
-import { cutColumnsByRow, formatEstimate, resultSummary, rowKeyFor, rowsChangedText } from "../databases-format";
+import { cutColumnsByRow, formatEstimate, resultSummary, ROW_CHANGE_ENGINES, rowKeyFor, rowsChangedText } from "../databases-format";
 import { databasesKeys } from "../databases-keys";
 import { useRows, useTable, useTree } from "../databases-hooks";
 import { CellEditDialog, ChangeDialog, InsertRowDialog } from "./change-dialogs";
+import { WideColumnGuide } from "./databases-guides";
 import type { DatabaseSearch } from "./database-page";
 import { ResultsGrid } from "./results-grid";
 
@@ -154,7 +155,7 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
   const session = useSession();
   const queryClient = useQueryClient();
   // Changing rows: admins, on a read-write connection, in a table (not a view).
-  const canEdit = session.data?.role === "admin" && !connection.readOnly && info.kind === "table";
+  const canEdit = session.data?.role === "admin" && !connection.readOnly && info.kind === "table" && ROW_CHANGE_ENGINES.has(connection.engine);
   const hasKey = info.primaryKey.length > 0;
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<{ row: number; column: number }>();
@@ -233,6 +234,7 @@ function RowsView({ connection, tableRef, info }: { connection: Connection; tabl
 
   return (
     <div className="flex flex-col gap-3">
+      {info.wideColumn ? <WideColumnHint wideColumn={info.wideColumn} /> : null}
       <div className="flex flex-wrap items-end gap-2 text-sm">
         <Select
           size="sm"
@@ -482,6 +484,25 @@ function StructureView({ connection, tableRef, info }: { connection: Connection;
           <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{info.ddl}</pre>
         </section>
       ) : null}
+    </div>
+  );
+}
+
+/** Cassandra's rule, before the first filter fails: the whole partition key, then clustering columns in order. */
+function WideColumnHint({ wideColumn }: { wideColumn: { partitionKey: string[]; clustering: string[] } }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+      <p className="max-w-prose">
+        To filter, give the partition key with <strong>=</strong>: <code className="font-mono">{wideColumn.partitionKey.join(", ")}</code>.
+        {wideColumn.clustering.length > 0 ? (
+          <>
+            {" "}
+            Then narrow by <code className="font-mono">{wideColumn.clustering.join(", ")}</code>, in that order. Sorting works on{" "}
+            <code className="font-mono">{wideColumn.clustering[0]}</code> within one partition.
+          </>
+        ) : null}
+      </p>
+      <WideColumnGuide />
     </div>
   );
 }

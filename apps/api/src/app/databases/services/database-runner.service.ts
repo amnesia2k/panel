@@ -19,7 +19,14 @@ import { isIP } from 'node:net';
 import { REAUTH_WINDOW_MS } from '../databases.constants';
 import { isTunnelled, type SavedConnection } from '../domain/connection';
 import { DatabaseError, toDatabaseError } from '../domain/database-error';
-import { databaseHttpException } from '../domain/database-exception';
+import {
+  databaseHttpException,
+  driverPackHttpException,
+} from '../domain/database-exception';
+import {
+  DriverPackError,
+  DriverPackMissingError,
+} from '../domain/driver-packs';
 import {
   NetworkRefusedError,
   resolveDatabaseHost,
@@ -40,8 +47,10 @@ import {
   type DatabaseEngine,
 } from '../engines/database-engine';
 import type { DocumentEngine } from '../engines/document-engine';
+import type { GraphEngine } from '../engines/graph-engine';
 import {
   isDocument,
+  isGraph,
   isKeyValue,
   isRelational,
   type AnyEngine,
@@ -132,11 +141,18 @@ export class DatabaseRunnerService {
     return engine;
   }
 
+  graphEngine(id: string): GraphEngine {
+    const engine = this.anyEngine(id);
+    if (!isGraph(engine)) throw this.wrongModel(engine);
+    return engine;
+  }
+
   private wrongModel(engine: AnyEngine): BadRequestException {
     const what: Record<AnyEngine['model'], string> = {
       relational: 'a SQL database',
       'key-value': 'a key-value store',
       document: 'a document database',
+      graph: 'a graph database',
     };
     return new BadRequestException(
       `${engine.label} is ${what[engine.model]}; open it from its own page.`,
@@ -338,6 +354,21 @@ export class DatabaseRunnerService {
     );
   }
 
+  runGraph<T>(
+    session: RequestSession,
+    connection: SavedConnection,
+    requestedDatabase: string | undefined,
+    work: (scope: ModelScope<GraphEngine>) => Promise<T>,
+  ): Promise<T> {
+    return this.runWith(
+      this.graphEngine(connection.engine),
+      session,
+      connection,
+      requestedDatabase,
+      work,
+    );
+  }
+
   /** run, for what every model has (Test connection's version check). */
   runAny<T>(
     session: RequestSession,
@@ -453,6 +484,11 @@ export class DatabaseRunnerService {
   toHttp(error: unknown, secrets: readonly string[]): HttpException {
     if (error instanceof HttpException) return error;
     if (error instanceof HelperRpcError) return toHttpException(error);
+    if (
+      error instanceof DriverPackMissingError ||
+      error instanceof DriverPackError
+    )
+      return driverPackHttpException(error);
     if (error instanceof SshTunnelError) {
       return databaseHttpException(
         new DatabaseError(

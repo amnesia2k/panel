@@ -1,6 +1,6 @@
 import { Command, GuideHeading, HelpGuide, Note, Warning } from "@/components/help/help-guide";
 
-type Model = "relational" | "key-value" | "document";
+type Model = "relational" | "key-value" | "document" | "graph";
 
 /** Overview: reading the numbers, per data model. */
 export function OverviewGuide({ model }: { model: Model }) {
@@ -24,6 +24,12 @@ export function OverviewGuide({ model }: { model: Model }) {
             <strong>Memory and evictions</strong>: Redis and Memcached keep everything in RAM. At the memory limit they drop keys
             (evictions) or, with <code>noeviction</code>, refuse writes. Evictions are normal for a cache, a problem for data
             you need to keep.
+          </li>
+        ) : null}
+        {model === "graph" ? (
+          <li>
+            <strong>Nodes and relationships</strong>: Neo4j&apos;s own counts, read from its statistics rather than by counting.
+            A count that jumps by thousands between refreshes is usually an import or a runaway <code>MERGE</code>.
           </li>
         ) : null}
         {model === "document" ? (

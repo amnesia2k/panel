@@ -154,6 +154,26 @@ export class DatabaseBrowserService {
     const ref = this.ref(connection, dto);
     const info = await this.cachedTable(session, connection, ref);
     const engine = this.runner.engine(connection.engine);
+    const rowsPage = engine.rowsPage?.bind(engine);
+    if (rowsPage) {
+      // Wide-column engines page and filter by their own rules.
+      const started = Date.now();
+      const page = await this.runner.run(
+        session,
+        connection,
+        ref.database,
+        ({ pool, ctx }) =>
+          rowsPage(pool, ctx, info, {
+            sort: dto.sort,
+            dir: dto.dir ?? 'asc',
+            filters: dto.filters ?? [],
+            cursor: dto.cursor,
+            limit: PAGE_ROWS,
+            timeoutMs: connection.statementTimeoutMs,
+          }),
+      );
+      return { ...page, durationMs: Date.now() - started };
+    }
     let built: ReturnType<typeof buildRowsQuery>;
     try {
       built = buildRowsQuery(engine.dialect, info, {

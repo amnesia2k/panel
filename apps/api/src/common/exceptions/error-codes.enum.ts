@@ -96,6 +96,16 @@ export enum ErrorCodes {
    * host before replacing the saved one.
    */
   DATABASE_SSH_HOST_KEY_CHANGED = 4121,
+  /**
+   * The engine's driver comes in a driver pack that isn't installed yet:
+   * details.pack names it; an admin can install it (POST
+   * /databases/driver-packs/:name/install), then try again.
+   */
+  DRIVER_PACK_REQUIRED = 4130,
+  /** A driver pack's signature or checksum didn't match, or it was malformed: nothing was installed. */
+  DRIVER_PACK_REFUSED = 4131,
+  /** A driver pack couldn't be fetched (no release for this build, offline): say why. */
+  DRIVER_PACK_UNAVAILABLE = 4132,
 
   // ─── 8xxx Idempotency ────────────────────────────────────
   IDEMPOTENCY_KEY_REQUIRED = 8001,

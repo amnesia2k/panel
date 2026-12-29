@@ -63,6 +63,11 @@ const panelConfigSchema = z
          * /var/lib/panel belongs to the root helper.
          */
         data_dir: z.string().default('/var/lib/panel/api'),
+        /**
+         * Where driver packs are unpacked (PLAN.md 5.9.3): owned by the
+         * panel user, made by the installer. Unset: /var/lib/panel/driver-packs.
+         */
+        driver_packs_dir: z.string().optional(),
       })
       .strict()
       .default({ data_dir: '/var/lib/panel/api' }),
@@ -206,7 +211,12 @@ export function loadPanelConfig(
     value && !isAbsolute(value) ? resolve(dirname(path), value) : value;
   return Object.freeze({
     ...config,
-    storage: { data_dir: fromConfigDir(config.storage.data_dir) },
+    storage: {
+      data_dir: fromConfigDir(config.storage.data_dir),
+      ...(config.storage.driver_packs_dir
+        ? { driver_packs_dir: fromConfigDir(config.storage.driver_packs_dir) }
+        : {}),
+    },
     web: { static_dir: fromConfigDir(config.web.static_dir) },
   });
 }

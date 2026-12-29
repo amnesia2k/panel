@@ -27,7 +27,8 @@ IOSchedulingClass=idle
 # Sandbox. MemoryDenyWriteExecute is left off: V8's JIT needs W^X pages.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/panel/api
+# The driver packs folder is optional ("-"): installs from before it existed still start.
+ReadWritePaths=/var/lib/panel/api -/var/lib/panel/driver-packs
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

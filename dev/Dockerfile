@@ -21,6 +21,12 @@ WORKDIR /src
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY packages/protocol/package.json packages/protocol/
 COPY packages/language-servers/package.json packages/language-servers/
+# The driver packs are workspace members, so the frozen lockfile needs their
+# manifests; their drivers ship as separate signed packs, never in here.
+COPY packages/driver-packs/cassandra/package.json packages/driver-packs/cassandra/
+COPY packages/driver-packs/neo4j/package.json packages/driver-packs/neo4j/
+COPY packages/driver-packs/oracle/package.json packages/driver-packs/oracle/
+COPY packages/driver-packs/sqlserver/package.json packages/driver-packs/sqlserver/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/helper/package.json apps/helper/
