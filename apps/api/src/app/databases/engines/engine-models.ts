@@ -1,5 +1,6 @@
 import type { DatabaseEngine } from './database-engine';
 import type { DocumentEngine } from './document-engine';
+import type { GraphEngine } from './graph-engine';
 import type { KeyValueEngine } from './key-value-engine';
 import type { SearchEngine } from './search-engine';
 import type { TimeSeriesEngine } from './time-series-engine';
@@ -10,7 +11,8 @@ export type AnyEngine =
   | KeyValueEngine
   | DocumentEngine
   | SearchEngine
-  | TimeSeriesEngine;
+  | TimeSeriesEngine
+  | GraphEngine;
 
 export function isRelational(engine: AnyEngine): engine is DatabaseEngine {
   return engine.model === 'relational';
@@ -30,4 +32,8 @@ export function isSearch(engine: AnyEngine): engine is SearchEngine {
 
 export function isTimeSeries(engine: AnyEngine): engine is TimeSeriesEngine {
   return engine.model === 'time-series';
+}
+
+export function isGraph(engine: AnyEngine): engine is GraphEngine {
+  return engine.model === 'graph';
 }

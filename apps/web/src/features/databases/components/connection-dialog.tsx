@@ -5,12 +5,15 @@ import { Dialog } from "@/components/ui/dialog";
 import { InlineError } from "@/components/ui/inline-error";
 import { SelectField } from "@/components/ui/select";
 import { TextField } from "@/components/ui/text-field";
+import { API_ERROR_CODES } from "@/lib/api/error-codes";
 import { cn } from "@/lib/cn";
 import { testConnection } from "../databases-api";
 import { TLS_MODES, type Connection, type ConnectionInput, type DatabasesOverview, type Engine, type TestResult, type TlsMode } from "../databases-contracts";
 import { DEFAULT_PORT, engineFromConnectionString, HTTP_ENGINES, maskConnectionString } from "../databases-format";
 import { useSaveConnection } from "../databases-hooks";
+import { packForEngine } from "../driver-packs-format";
 import { ConnectionGuide, TunnelGuide } from "./databases-guides";
+import { DriverPackPrompt } from "./driver-pack-prompt";
 
 type Way = "fields" | "string";
 
@@ -57,6 +60,14 @@ export interface ConnectionPrefill {
   username?: string;
   database?: string;
 }
+
+/** A connection string for each driver-pack engine, as its own tools write it. */
+const STRING_PLACEHOLDER: Partial<Record<Engine, string>> = {
+  mssql: "sqlserver://app:password@db.example.com:1433/shop?encrypt=true",
+  oracle: "oracle://app:password@db.example.com:1521/FREEPDB1",
+  cassandra: "cassandra://app:password@10.0.0.5:9042/shop",
+  neo4j: "neo4j://neo4j:password@db.example.com:7687/neo4j",
+};
 
 interface ConnectionDialogProps {
   engines: DatabasesOverview["engines"];
@@ -155,7 +166,7 @@ export function ConnectionDialog({ engines, connection, prefill, onClose }: Conn
         setFormError(
           http
             ? "Paste the http:// or https:// address, with the login in it if there is one."
-            : "Paste a postgres://, mysql://, mariadb://, redis:// or mongodb:// connection string (or pick an HTTP engine for an http:// one).",
+            : "Paste a postgres://, mysql://, mariadb://, redis://, mongodb://, sqlserver://, oracle://, cassandra:// or neo4j:// connection string (or pick an HTTP engine for an http:// one).",
         );
         return undefined;
       }
@@ -254,9 +265,9 @@ export function ConnectionDialog({ engines, connection, prefill, onClose }: Conn
                   HTTP_PLACEHOLDER[engine] ??
                   (engine === "mongodb"
                     ? "mongodb://app:password@127.0.0.1:27017/shop?authSource=admin"
-                    : keyValue
+                    : (STRING_PLACEHOLDER[engine] ?? (keyValue
                       ? "redis://default:password@127.0.0.1:6379/0"
-                      : "postgres://app:password@db.example.com:5432/shop")
+                      : "postgres://app:password@db.example.com:5432/shop")))
                 }
                 autoComplete="off"
                 spellCheck={false}
@@ -385,6 +396,9 @@ export function ConnectionDialog({ engines, connection, prefill, onClose }: Conn
           </p>
         ) : null}
         <TestOutcome result={test.data} error={test.error?.message} />
+        {test.data?.code === API_ERROR_CODES.driverPackRequired && packForEngine(engine) ? (
+          <DriverPackPrompt pack={packForEngine(engine) ?? "sqlserver"} compact />
+        ) : null}
         {formError ? <InlineError>{formError}</InlineError> : null}
         {save.isError ? <InlineError>{save.error.message}</InlineError> : null}
       </form>

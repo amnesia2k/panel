@@ -8,6 +8,8 @@ export function sqlFlavour(engine: SavedConnection['engine']): SqlFlavour {
   // ClickHouse quotes names with backticks and escapes with backslashes, as MySQL does.
   if (engine === 'mysql' || engine === 'mariadb' || engine === 'clickhouse')
     return 'mysql';
+  if (engine === 'mssql' || engine === 'oracle') return engine;
+  if (engine === 'cassandra') return 'cql';
   return engine === 'sqlite' ? 'sqlite' : 'postgresql';
 }
 

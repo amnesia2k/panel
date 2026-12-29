@@ -34,8 +34,14 @@ const SCHEMES: Record<string, string> = {
   mssql: 'mssql',
   neo4j: 'neo4j',
   'neo4j+s': 'neo4j',
+  'neo4j+ssc': 'neo4j',
   bolt: 'neo4j',
   'bolt+s': 'neo4j',
+  'bolt+ssc': 'neo4j',
+  oracle: 'oracle',
+  cassandra: 'cassandra',
+  scylla: 'cassandra',
+  scylladb: 'cassandra',
 };
 
 export class ConnectionStringError extends Error {
@@ -47,6 +53,8 @@ function tlsFrom(
   params: URLSearchParams,
 ): ParsedConnectionString['tls'] {
   if (scheme === 'rediss' || scheme.endsWith('+s')) return 'verify';
+  // Neo4j's +ssc: encrypted, self-signed certificates accepted.
+  if (scheme.endsWith('+ssc')) return 'require';
   if (scheme === 'mongodb+srv') return 'verify';
   const mode = (
     params.get('sslmode') ??
@@ -91,6 +99,9 @@ export function parseConnectionString(input: string): ParsedConnectionString {
     throw new ConnectionStringError(
       `The panel doesn't know ${scheme}:// connection strings.`,
     );
+  }
+  if (engine === 'mssql' && text.slice(match[0].length).includes(';')) {
+    return parseJdbcSqlServer(text.slice(match[0].length));
   }
   // MongoDB allows several hosts (a replica set): keep the first for the
   // fields and the rest as an option, since WHATWG URL rejects commas.
@@ -145,5 +156,45 @@ export function parseConnectionString(input: string): ParsedConnectionString {
     password,
     tls: tlsFrom(scheme, params),
     options,
+  };
+}
+
+/**
+ * SQL Server's own form, as JDBC and Azure show it:
+ * sqlserver://host:1433;databaseName=app;user=me;password=…;encrypt=true
+ */
+function parseJdbcSqlServer(rest: string): ParsedConnectionString {
+  const [address = '', ...pairs] = rest.split(';');
+  // A Map, not an object: the keys come from the pasted text.
+  const options = new Map<string, string>();
+  for (const pair of pairs) {
+    const eq = pair.indexOf('=');
+    if (eq <= 0) continue;
+    options.set(pair.slice(0, eq).trim().toLowerCase(), pair.slice(eq + 1).trim());
+  }
+  const option = (key: string) => options.get(key) ?? '';
+  // host, host:port, or host\instance (named instances use the Browser
+  // service on UDP 1434, which the panel doesn't ask: give the port).
+  const match = /^\[?([^\]\\:]+)\]?(?::(\d+))?/.exec(address);
+  if (!match?.[1]) throw new ConnectionStringError('The connection string has no host.');
+  const encrypt = option('encrypt').toLowerCase();
+  const trust = option('trustservercertificate').toLowerCase() === 'true';
+  return {
+    engine: 'mssql',
+    host: match[1],
+    port: match[2] ? Number(match[2]) : null,
+    database: option('databasename') || option('database'),
+    username: option('user') || option('username'),
+    password: option('password'),
+    tls:
+      encrypt === 'false'
+        ? 'disable'
+        : encrypt === ''
+          ? undefined
+          : trust
+            ? 'require'
+            : 'verify',
+    // Nothing else in the string is used; the password never goes in here.
+    options: {},
   };
 }

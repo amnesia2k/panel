@@ -27,6 +27,12 @@ export function OverviewGuide({ model }: { model: Model }) {
             you need to keep.
           </li>
         ) : null}
+        {model === "graph" ? (
+          <li>
+            <strong>Nodes and relationships</strong>: Neo4j&apos;s own counts, read from its statistics rather than by counting.
+            A count that jumps by thousands between refreshes is usually an import or a runaway <code>MERGE</code>.
+          </li>
+        ) : null}
         {model === "document" ? (
           <li>
             <strong>Operation counts</strong>: reads, writes and commands since MongoDB started. Look twice a minute apart to see

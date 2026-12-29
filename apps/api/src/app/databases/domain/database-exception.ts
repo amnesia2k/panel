@@ -1,6 +1,11 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { ErrorCodes } from '../../../common/exceptions/error-codes.enum';
 import type { DatabaseError, DatabaseErrorKind } from './database-error';
+import {
+  DRIVER_PACKS,
+  DriverPackError,
+  DriverPackMissingError,
+} from './driver-packs';
 
 const CODES: Record<
   DatabaseErrorKind,
@@ -66,5 +71,37 @@ export function databaseHttpException(
   return new HttpException(
     { message: error.message, code, details: { kind: error.kind, ...extra } },
     status,
+  );
+}
+
+/**
+ * The HTTP error for a driver pack: missing (the page offers to install
+ * it), refused (signature, checksum, a malformed pack) or unavailable.
+ */
+export function driverPackHttpException(
+  error: DriverPackError | DriverPackMissingError,
+): HttpException {
+  if (error instanceof DriverPackMissingError) {
+    return new HttpException(
+      {
+        message: error.message,
+        code: ErrorCodes.DRIVER_PACK_REQUIRED,
+        details: { pack: error.pack, label: DRIVER_PACKS[error.pack].label },
+      },
+      HttpStatus.CONFLICT,
+    );
+  }
+  return new HttpException(
+    {
+      message: error.message,
+      code:
+        error.kind === 'refused'
+          ? ErrorCodes.DRIVER_PACK_REFUSED
+          : ErrorCodes.DRIVER_PACK_UNAVAILABLE,
+    },
+    // Not 502: Cloudflare in front of the panel replaces 502 pages.
+    error.kind === 'refused'
+      ? HttpStatus.UNPROCESSABLE_ENTITY
+      : HttpStatus.SERVICE_UNAVAILABLE,
   );
 }

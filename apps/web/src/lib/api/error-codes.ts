@@ -20,5 +20,7 @@ export const API_ERROR_CODES = {
   databaseConfirmRequired: 4111,
   /** A change would have touched more rows than it named, so it was rolled back. */
   databaseChangeGuard: 4112,
+  /** The engine's driver pack isn't installed: details.pack names it, and an admin can install it. */
+  driverPackRequired: 4130,
   rateLimited: 9001,
 } as const;

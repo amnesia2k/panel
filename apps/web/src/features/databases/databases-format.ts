@@ -19,6 +19,7 @@ export const ENGINE_LABEL: Record<string, string> = {
   neo4j: "Neo4j",
   cassandra: "Cassandra",
   mssql: "SQL Server",
+  oracle: "Oracle",
 };
 
 export const DEFAULT_PORT: Record<Engine, number> = {
@@ -35,10 +36,17 @@ export const DEFAULT_PORT: Record<Engine, number> = {
   opensearch: 9200,
   couchdb: 5984,
   influxdb: 8086,
+  mssql: 1433,
+  oracle: 1521,
+  cassandra: 9042,
+  neo4j: 7687,
 };
 
 /** Engines spoken to over HTTP: an http(s):// string fits any of them, so the one picked is kept. */
 export const HTTP_ENGINES: readonly Engine[] = ["clickhouse", "elasticsearch", "opensearch", "couchdb", "influxdb"];
+
+/** Engines whose rows Browse can change one by one (the API builds the statement); the rest change from Query. */
+export const ROW_CHANGE_ENGINES: ReadonlySet<string> = new Set(["postgresql", "mysql", "mariadb", "sqlite"]);
 
 export function engineLabel(engine: string): string {
   return ENGINE_LABEL[engine] ?? engine;
@@ -105,6 +113,10 @@ export function engineFromConnectionString(text: string, picked?: Engine): Engin
   if (scheme === "redis" || scheme === "rediss") return "redis";
   // mongodb+srv too: the API answers it with what to paste instead.
   if (scheme === "mongodb" || scheme === "mongodb+srv") return "mongodb";
+  if (scheme === "sqlserver" || scheme === "mssql") return "mssql";
+  if (scheme === "oracle") return "oracle";
+  if (scheme === "cassandra" || scheme === "scylla" || scheme === "scylladb") return "cassandra";
+  if (scheme === "neo4j" || scheme === "bolt" || scheme?.startsWith("neo4j+") || scheme?.startsWith("bolt+")) return "neo4j";
   return undefined;
 }
 

@@ -1,0 +1,10 @@
+{
+  "name": "@panel/driver-pack-oracle",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Driver pack for Oracle Database: node-oracledb in thin mode (pure JavaScript), with its prebuilt thick-mode binaries stripped by installer/release/build-driver-packs.mjs.",
+  "dependencies": {
+    "oracledb": "26.1.0"
+  }
+}

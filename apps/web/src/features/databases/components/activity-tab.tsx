@@ -40,6 +40,11 @@ const END_EFFECT: Record<Connection["model"], Record<EndQueryMode, string>> = {
   // Search and time-series engines have no Activity tab yet.
   search: { cancel: "", terminate: "" },
   "time-series": { cancel: "", terminate: "" },
+  // Neo4j has no Activity tab (no endQuery); listed so every model has its words.
+  graph: {
+    cancel: "The transaction stops with an error and is rolled back; the app keeps its connection.",
+    terminate: "",
+  },
 };
 
 /** Statements running now (refreshed every 5 s), stop one, and the slowest overall. */

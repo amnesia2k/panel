@@ -8,6 +8,10 @@ export function DatabasesGuide() {
         Browse and query PostgreSQL, MySQL, MariaDB, SQLite and ClickHouse, plus Redis, Valkey, Memcached, MongoDB, CouchDB,
         Elasticsearch, OpenSearch and InfluxDB 2, on this server or anywhere the server can reach. Every connection opens <strong>read-only</strong> unless you say otherwise.
       </p>
+      <p>
+        SQL Server, Oracle, Cassandra/ScyllaDB and Neo4j work too: their driver is downloaded the first time an admin opens one
+        (a few MB, checked against the release signature).
+      </p>
       <GuideHeading>Two ways in</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
@@ -34,8 +38,10 @@ export function ConnectionGuide() {
       <Steps>
         <Step title="Pick the engine and where it is">
           A database on this server is usually <code>127.0.0.1</code> (PostgreSQL port 5432, MySQL/MariaDB 3306, Redis/Valkey
-          6379, MongoDB 27017, Memcached 11211, ClickHouse 8123, Elasticsearch/OpenSearch 9200, CouchDB 5984, InfluxDB 8086), or
-          a socket such as <code>/run/mysqld/mysqld.sock</code>.
+          6379, MongoDB 27017, Memcached 11211, ClickHouse 8123, Elasticsearch/OpenSearch 9200, CouchDB 5984, InfluxDB 8086,
+          SQL Server 1433, Oracle 1521, Cassandra 9042, Neo4j 7687), or a socket such as{" "}
+          <code>/run/mysqld/mysqld.sock</code>. For Oracle, the database is the service name (<code>FREEPDB1</code>,{" "}
+          <code>ORCLPDB1</code>); for Cassandra, the keyspace.
         </Step>
         <Step title="Or paste a connection string">
           Your app&apos;s <code>DATABASE_URL</code> (or <code>REDIS_URL</code>, <code>MONGODB_URI</code>) works as is. The
@@ -437,6 +443,33 @@ export function SearchGuide({ engine, port }: { engine: string; port: number }) 
   );
 }
 
+/** The prompt to install an engine's driver pack. */
+export function DriverPackGuide() {
+  return (
+    <HelpGuide title="Need help? Database drivers">
+      <p>
+        SQL Server, Oracle, Cassandra/ScyllaDB and Neo4j need a driver the panel doesn&apos;t ship with, so the install stays small
+        for the servers that never use them. Installing one downloads a few MB from this panel&apos;s own GitHub release.
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          It is checked against the release&apos;s signed checksum list with the key built into the panel, the same check as an
+          update. A download that doesn&apos;t match is refused and nothing is kept.
+        </li>
+        <li>
+          Drivers are plain JavaScript: nothing is compiled on your server and no install script runs. They are kept in{" "}
+          <code>/var/lib/panel/driver-packs</code>.
+        </li>
+        <li>After a panel update the driver is downloaded again for the new version the first time it is needed.</li>
+      </ul>
+      <Note>
+        The server needs to reach <code>github.com</code> (HTTPS). A panel set up with its own release mirror downloads from
+        there instead.
+      </Note>
+    </HelpGuide>
+  );
+}
+
 /** A CouchDB connection: the document screens with Mango and _rev. */
 export function CouchGuide({ port }: { port: number }) {
   const where = port || 5984;
@@ -469,6 +502,35 @@ export function CouchGuide({ port }: { port: number }) {
         Run this and leave it open, then go to <code>http://127.0.0.1:{where}/_utils</code>:
       </p>
       <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** Browse for graph databases (Neo4j). */
+export function GraphGuide() {
+  return (
+    <HelpGuide title="Need help? Browsing a graph">
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          <strong>Labels</strong> group nodes (<code>Person</code>, <code>Order</code>); <strong>relationship types</strong>{" "}
+          name the links between them (<code>BOUGHT</code>). Pick one on the left to list its nodes or relationships, 100 at a
+          time. The counts come from Neo4j&apos;s own statistics, so they are instant.
+        </li>
+        <li>Click a node to see its neighbours drawn around it; click a neighbour to move there.</li>
+        <li>
+          Everything here runs in a <strong>read</strong> transaction, which Neo4j itself enforces: browsing can never change
+          the graph.
+        </li>
+      </ul>
+      <GuideHeading>Connecting</GuideHeading>
+      <p>
+        Use the Bolt port (7687), not the browser port (7474). The panel connects straight to the address you give, never
+        through cluster routing, so point it at the server that holds the database.
+      </p>
+      <Note>
+        TLS <strong>Verify</strong> needs a certificate that names the server&apos;s IP address. For a certificate issued for a
+        name only, use <strong>Require</strong> (encrypted, not checked) or connect through an SSH tunnel.
+      </Note>
     </HelpGuide>
   );
 }
@@ -512,6 +574,57 @@ export function TimeSeriesGuide({ port }: { port: number }) {
         Run this and leave it open, then go to <code>http://127.0.0.1:{where}</code>:
       </p>
       <TunnelCommand port={where} />
+    </HelpGuide>
+  );
+}
+
+/** The Cypher editor. */
+export function CypherGuide() {
+  return (
+    <HelpGuide title="Need help? Cypher">
+      <p>
+        Write Cypher and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. Rows show as a table; nodes and relationships in the result can
+        also be shown as a graph. Add a <code>LIMIT</code>: only the first rows are kept.
+      </p>
+      <Command text={"MATCH (p:Person)-[r:KNOWS]->(q) RETURN p, r, q LIMIT 25"} />
+      <GuideHeading>Changing data</GuideHeading>
+      <p>
+        On a <strong>read-write</strong> connection, admins can tick <em>Allow writes</em> to run <code>CREATE</code>,{" "}
+        <code>MERGE</code>, <code>SET</code> or <code>DELETE</code>, after typing their password. Without it, Neo4j refuses
+        any write.
+      </p>
+      <Warning>
+        <code>DETACH DELETE</code> or <code>DELETE</code> without a <code>WHERE</code>, and <code>DROP</code>, ask you to type
+        the database&apos;s name first. There is no undo: run the same <code>MATCH</code> with <code>RETURN count(*)</code>{" "}
+        first to see how much it would touch.
+      </Warning>
+    </HelpGuide>
+  );
+}
+
+/** Browse rules for wide-column tables (Cassandra, ScyllaDB). */
+export function WideColumnGuide() {
+  return (
+    <HelpGuide title="Need help? Cassandra tables">
+      <p>
+        Cassandra keeps each table&apos;s rows grouped by its <strong>partition key</strong> and can only find rows quickly
+        when it knows which partition to read. So Browse asks you to:
+      </p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        <li>
+          Give every partition-key column with <strong>=</strong> before filtering. With no filter it lists the first rows it
+          finds, page by page.
+        </li>
+        <li>
+          Then narrow by the clustering columns in order, left to right; only the last one you give may use{" "}
+          <code>&lt;</code> or <code>&gt;</code>.
+        </li>
+        <li>Sort only by the first clustering column, within one partition. Other columns can&apos;t be filtered here.</li>
+      </ul>
+      <Note>
+        The panel never adds <code>ALLOW FILTERING</code>: on a big table it reads every node in the cluster. For other
+        searches, write CQL in the Query tab.
+      </Note>
     </HelpGuide>
   );
 }

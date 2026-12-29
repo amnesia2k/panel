@@ -14,11 +14,15 @@ import { databaseTabLabel, visibleDatabaseTabs, type DatabaseTab, type TableView
 import { useHealthTabs } from "../database-health-hooks";
 import type { Connection } from "../databases-contracts";
 import { connectionWhere, engineLabel } from "../databases-format";
-import { useConnection } from "../databases-hooks";
+import { useConnection, useDriverPacks } from "../databases-hooks";
+import { packForEngine } from "../driver-packs-format";
 import { BrowseTab } from "./browse-tab";
 import { AccessBadge } from "./databases-page";
 import { ActivityTab } from "./activity-tab";
-import { CouchGuide, DatabaseGuide, DocumentDatabaseGuide, KeyValueGuide, SearchGuide, TimeSeriesGuide } from "./databases-guides";
+import { CouchGuide, DatabaseGuide, DocumentDatabaseGuide, GraphGuide, KeyValueGuide, SearchGuide, TimeSeriesGuide, WideColumnGuide } from "./databases-guides";
+import { DriverPackPrompt } from "./driver-pack-prompt";
+import { GraphBrowse } from "./graph-browse";
+import { GraphQuery } from "./graph-query";
 import { DocumentBrowse } from "./document-browse";
 import { FlavourNote } from "./flavour-note";
 import { DocumentQuery } from "./document-query";
@@ -60,6 +64,8 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   const [dumpError, setDumpError] = useState<string>();
   const [dumping, setDumping] = useState(false);
   const password = useWithPassword(setDumpError);
+  const pack = packForEngine(connection.data?.engine);
+  const packs = useDriverPacks(pack !== undefined);
 
   if (connection.isPending) return <LoadingState label="Opening the connection…" />;
   if (connection.isError) return <ErrorState message={connection.error.message} />;
@@ -68,6 +74,8 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
   // A tab the engine or role doesn't offer (an old link) falls back to Browse.
   const tab: DatabaseTab = tabs.includes(search.tab) || healthTabs.isPending || session.isPending ? search.tab : "browse";
   const canDump = isAdmin && c.local && DUMP_ENGINES.has(c.engine);
+  // Until its driver is installed, the engine's screens would only fail.
+  const needsPack = pack !== undefined && packs.data?.packs.find((p) => p.name === pack)?.installed === false;
 
   const downloadDump = () => {
     setDumpError(undefined);
@@ -156,12 +164,13 @@ export function DatabasePage({ id, search }: { id: string; search: DatabaseSearc
           </Link>
         ))}
       </nav>
-      {tab === "browse" || tab === "query" ? <ModelTab connection={c} search={{ ...search, tab }} /> : null}
-      {tab === "overview" && tabs.includes("overview") ? <OverviewTab connection={c} isAdmin={isAdmin} /> : null}
-      {tab === "activity" && tabs.includes("activity") ? (
+      {needsPack ? <DriverPackPrompt pack={pack} /> : null}
+      {!needsPack && (tab === "browse" || tab === "query") ? <ModelTab connection={c} search={{ ...search, tab }} /> : null}
+      {!needsPack && tab === "overview" && tabs.includes("overview") ? <OverviewTab connection={c} isAdmin={isAdmin} /> : null}
+      {!needsPack && tab === "activity" && tabs.includes("activity") ? (
         <ActivityTab connection={c} endModes={healthTabs.data?.endModes ?? []} />
       ) : null}
-      {tab === "users" && tabs.includes("users") ? <UsersTab connection={c} /> : null}
+      {!needsPack && tab === "users" && tabs.includes("users") ? <UsersTab connection={c} /> : null}
       <ReauthDialog open={password.asking} action="download a copy of this database" onCancel={password.cancel} onConfirmed={() => void password.retry()} />
     </div>
   );
@@ -182,6 +191,8 @@ function ModelTab({ connection, search }: { connection: Connection; search: Data
       return browse ? <SearchBrowse connection={connection} search={search} /> : <SearchQuery connection={connection} index={search.collection} />;
     case "time-series":
       return browse ? <TimeSeriesBrowse connection={connection} search={search} /> : <TimeSeriesQuery connection={connection} bucket={search.database} />;
+    case "graph":
+      return browse ? <GraphBrowse connection={connection} search={search} /> : <GraphQuery connection={connection} database={search.database} />;
     default:
       return browse ? <BrowseTab connection={connection} search={search} /> : <QueryTab connection={connection} database={search.database} />;
   }
@@ -193,5 +204,7 @@ function ModelGuide({ connection }: { connection: Connection }) {
   if (connection.model === "document") return <DocumentDatabaseGuide port={connection.port} />;
   if (connection.model === "search") return <SearchGuide engine={connection.engine} port={connection.port} />;
   if (connection.model === "time-series") return <TimeSeriesGuide port={connection.port} />;
+  if (connection.model === "graph") return <GraphGuide />;
+  if (connection.capabilities.partitionKeyFilters) return <WideColumnGuide />;
   return <DatabaseGuide engine={connection.engine} />;
 }

@@ -24,4 +24,8 @@ export const databasesKeys = {
   tsMeasurement: (id: string, bucket: string, measurement: string) =>
     [...databasesKeys.connection(id), "ts-measurement", bucket, measurement] as const,
   tsLatest: (id: string, request: unknown) => [...databasesKeys.connection(id), "ts-latest", request] as const,
+  driverPacks: () => [...databasesKeys.all, "driver-packs"] as const,
+  graphSchema: (id: string, database: string) => [...databasesKeys.connection(id), "graph-schema", database] as const,
+  graphItems: (id: string, request: unknown) => [...databasesKeys.connection(id), "graph-items", request] as const,
+  neighbours: (id: string, database: string, nodeId: string) => [...databasesKeys.connection(id), "neighbours", database, nodeId] as const,
 };

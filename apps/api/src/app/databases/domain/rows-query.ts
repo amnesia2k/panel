@@ -154,9 +154,14 @@ export function buildRowsQuery(
     );
   }
   // One extra row says whether there is a next page.
-  parts.push(`LIMIT ${Math.floor(request.limit) + 1}`);
+  const limit = Math.floor(request.limit) + 1;
   const offset = !keyset && cursor && 'o' in cursor ? cursor.o : 0;
-  if (offset > 0) parts.push(`OFFSET ${offset}`);
+  if (dialect.page) {
+    parts.push(dialect.page(limit, offset, sort !== undefined));
+  } else {
+    parts.push(`LIMIT ${limit}`);
+    if (offset > 0) parts.push(`OFFSET ${offset}`);
+  }
 
   return {
     sql: parts.join(' '),

@@ -281,6 +281,31 @@ Shared data rules:
 > engine's own concurrency check (`if_seq_no`/`if_primary_term`, `_rev`),
 > so a document changed since it was read is refused, not overwritten.
 >
+> Driver packs (7.5): SQL Server (`tedious`), Oracle (`oracledb` thin),
+> Cassandra/ScyllaDB (`cassandra-driver`) and Neo4j (`neo4j-driver`) are not
+> in the release. `installer/release/build-driver-packs.mjs` builds each
+> from `packages/driver-packs/<name>` (a workspace member with one pinned
+> dependency, installed hoisted with `--ignore-scripts`), strips what never
+> runs (oracledb's thick-mode binaries included) and fails on any `.node`
+> file, `binding.gyp` or link. The packs and `driver-packs.json` are listed
+> in the release's signed `SHA256SUMS`. `DriverPacksService` fetches them
+> through the `DRIVER_PACK_SOURCE` token (HTTP from the release; a folder in
+> CI), verifies the Ed25519 signature with the key in
+> `config/release-key.ts` (a test keeps it equal to `install.sh`'s), checks
+> the checksum, reads the tar itself (plain files under `node_modules/`
+> only) and unpacks to `/var/lib/panel/driver-packs/<version>/<name>`,
+> owned by the panel user (made by the installer; the API unit may write
+> there). Engines get their driver through the `DRIVER_LOADER` token, a
+> `require` from that folder; a missing pack is `DriverPackMissingError`,
+> which the page turns into an install button for admins.
+> A fourth model, `GraphEngine` (Neo4j), has schema, items, neighbours and
+> Cypher routes (`database-graph.service.ts`); it connects with `bolt://`
+> straight to the checked address, never cluster routing, so the network
+> guard still holds. Cassandra uses the relational screens with
+> `capabilities.partitionKeyFilters` and its own `rowsPage`
+> (`domain/wide-column-rows.ts`), which pages by the driver's page state and
+> refuses filters that would need `ALLOW FILTERING`.
+>
 > The helper's `database-container` recipe starts an engine from its
 > official image (pinned by digest in `recipes/database_images.go`) under
 > `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;

@@ -35,6 +35,11 @@ describe("connection strings", () => {
     expect(engineFromConnectionString("http://127.0.0.1:8086/panel", "influxdb")).toBe("influxdb");
     expect(engineFromConnectionString("http://127.0.0.1:8123", "postgresql")).toBeUndefined();
     expect(engineFromConnectionString("http://127.0.0.1:8123")).toBeUndefined();
+    expect(engineFromConnectionString("sqlserver://h:1433;databaseName=app")).toBe("mssql");
+    expect(engineFromConnectionString("oracle://u:p@h:1521/FREEPDB1")).toBe("oracle");
+    expect(engineFromConnectionString("scylla://h/ks")).toBe("cassandra");
+    expect(engineFromConnectionString("neo4j+s://h")).toBe("neo4j");
+    expect(engineFromConnectionString("bolt://h")).toBe("neo4j");
   });
 });
 

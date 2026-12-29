@@ -1,0 +1,10 @@
+{
+  "name": "@panel/driver-pack-neo4j",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "Driver pack for Neo4j: the official neo4j-driver, pure JavaScript.",
+  "dependencies": {
+    "neo4j-driver": "6.3.2"
+  }
+}

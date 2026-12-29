@@ -16,6 +16,11 @@ export const SUPPORTED_ENGINES = [
   'opensearch',
   'couchdb',
   'influxdb',
+  // 7.5, on driver packs (domain/driver-packs.ts):
+  'mssql',
+  'oracle',
+  'cassandra',
+  'neo4j',
 ] as const;
 export type SupportedEngine = (typeof SUPPORTED_ENGINES)[number];
 
