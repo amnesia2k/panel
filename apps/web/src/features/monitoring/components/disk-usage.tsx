@@ -66,7 +66,7 @@ export function DiskUsage({ filesystems }: DiskUsageProps) {
                   {formatBytes(fs.usedBytes)} used · {formatBytes(fs.availableBytes)} free of {formatBytes(fs.totalBytes)}
                 </span>
                 {/* Files › Folder sizes answers "what is filling it?" */}
-                <Link to="/files" search={{ path: fs.mount }} className="hover:text-foreground hover:underline">
+                <Link to="/files" search={{ path: fs.mount, sizes: 1 }} className="hover:text-foreground hover:underline">
                   See what uses it
                 </Link>
               </p>

@@ -43,6 +43,15 @@ export const listingSchema = z.object({
 });
 export type Listing = z.infer<typeof listingSchema>;
 
+/** An Nginx site that uses a path: its config, a folder it serves, or an app it forwards to. */
+export const siteUseSchema = z.object({
+  name: z.string(),
+  file: z.string(),
+  enabled: z.boolean(),
+  uses: z.enum(["config", "serves", "forwards"]),
+});
+export type SiteUse = z.infer<typeof siteUseSchema>;
+
 export const infoSchema = z.object({
   path: z.string(),
   realPath: z.string(),
@@ -63,6 +72,7 @@ export const infoSchema = z.object({
   package: z.string(),
   panelId: z.string(),
   appFolder: z.string(),
+  sites: z.array(siteUseSchema),
   secret: z.boolean(),
   locked: z.boolean(),
   protected: z.string(),

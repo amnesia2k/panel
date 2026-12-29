@@ -45,5 +45,16 @@ export const terminal = {
   upload: (localName: string, dir: string, account: string) => `scp ${shellQuote(localName)} ${account}@<server-ip>:${shellQuote(dir)}/`,
   download: (path: string, account: string, folder: boolean) =>
     folder ? `scp -r ${account}@<server-ip>:${shellQuote(path)} .` : `scp ${account}@<server-ip>:${shellQuote(path)} .`,
+  /** scp takes several remote sources at once. */
+  downloadMany: (paths: string[], account: string) => `scp -r ${paths.map((p) => `${account}@<server-ip>:${shellQuote(p)}`).join(" ")} .`,
   info: (path: string, sudo: boolean) => `${cmd(sudo, "stat", path)} && ${cmd(sudo, "file", path)}`,
+  // Several chosen entries at once: the same commands take a list of names.
+  removeMany: (paths: string[], anyFolder: boolean, sudo: boolean) => (anyFolder ? cmd(sudo, "rm", "-r", ...paths) : cmd(sudo, "rm", ...paths)),
+  moveMany: (paths: string[], destDir: string, sudo: boolean) => cmd(sudo, "mv", "-n", "-t", destDir, ...paths),
+  chmodMany: (paths: string[], octal: string, recursive: boolean, sudo: boolean) =>
+    recursive ? cmd(sudo, "chmod", "-R", octal, ...paths) : cmd(sudo, "chmod", octal, ...paths),
+  chownMany: (paths: string[], owner: string, group: string, recursive: boolean) => {
+    const who = group ? `${owner}:${group}` : owner;
+    return recursive ? cmd(true, "chown", "-R", who, ...paths) : cmd(true, "chown", who, ...paths);
+  },
 };

@@ -80,8 +80,9 @@ export function AddressBar({ path, home, homes, mode, onNavigate, inputRef }: Ad
     }
   };
 
+  // A floor wide enough to read a path: on a phone the buttons after it wrap to the next line instead.
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-56 flex-1 flex-col gap-1">
       <label className="sr-only" htmlFor={`${errorId}-input`}>
         Path
       </label>

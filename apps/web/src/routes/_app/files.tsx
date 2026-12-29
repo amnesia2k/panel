@@ -16,6 +16,8 @@ const searchSchema = z.object({
   path: z.string().max(4096).optional().catch(undefined),
   dir: z.string().max(4096).optional().catch(undefined),
   file: z.string().max(4096).optional().catch(undefined),
+  // sizes=1 starts Folder sizes on open: the dashboard's disk card asks "what fills this disk?".
+  sizes: z.literal(1).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_app/files")({
@@ -34,9 +36,9 @@ export const Route = createFileRoute("/_app/files")({
 });
 
 function FilesRoute() {
-  const { dir, path, file } = Route.useSearch();
+  const { dir, path, file, sizes } = Route.useSearch();
   if (dir) return <FileBrowserPage dir={dir} path={path ?? ""} file={file} />;
-  if (path?.startsWith("/")) return <ExplorerPage path={path} />;
+  if (path?.startsWith("/")) return <ExplorerPage path={path} countSizes={sizes === 1} />;
   return <ToHome />;
 }
 

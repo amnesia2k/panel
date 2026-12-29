@@ -14,6 +14,11 @@ export function ExplorerGuide() {
           Keys: <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>L</kbd> the path, arrows to move, <kbd>Enter</kbd> to open, <kbd>Backspace</kbd> up a folder,{" "}
           <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete.
         </li>
+        <li>
+          Several at once: <kbd>Shift</kbd> or <kbd>Ctrl</kbd>+click (on a phone, tap each), then move, delete, change permissions or download them as one
+          archive. Each one is checked on its own: one refused (already there, protected) is listed and the rest still go ahead.
+        </li>
+        <li>The details panel names the site that uses a file or folder (it serves it, forwards to the app there, or it is the site&apos;s config): a change there reaches its visitors.</li>
         <li>Files that may hold passwords or keys ask for your password again, and every read of one is logged.</li>
         <li>Panel&apos;s own secrets (2FA, sessions) are never shown, even as root.</li>
       </ul>
