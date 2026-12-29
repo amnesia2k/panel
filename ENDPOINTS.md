@@ -131,7 +131,7 @@ planning never changes the server.
 | Method | Path | Auth | Body / query | Returns |
 |---|---|---|---|---|
 | GET | `/api/v1/recipes` | session | | `{ recipes: [{ id, title, description, group, state, blocked?, setUp? }] }`. `state` is `done`, `partial`, `todo`, `needs-input` (an input has no default, so there is nothing to compare) or `blocked` (it can't run on this server as it is; `blocked` says why, such as a conflicting package or no admin user yet). It is judged against the inputs of the recipe's last successful job, or the defaults if it was never applied. A recipe never applied by the panel whose software is already on the server some other way (Docker from docker.io, docker-ce or the snap; MySQL or MariaDB) is `done`, and `setUp` says what was found. `admin-user` is `done` when any admin besides root exists. Some recipes are only listed where they apply: `docker-switch` (docker.io → Docker's own packages) only on a server with docker.io |
-| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs?, setUp? }`. `lastInputs` is what the last successful job used, with passwords blank. `setUp` is set, when there is no `lastInputs`, if the software is already on the server some other way. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (10 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line), `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`), `address` (`host:port`, a hostname or IP address and a port), `slug` (an app name: 2 to 32 lower-case letters, digits and single dashes, starting with a letter), `repo` (a Git address: `git@host:path`, `ssh://` or `https://`, no credentials in it), `branch` (a Git branch name), `command` (one line of shell, at most 500 characters, run as the app's account) `secret` (a token, at most 512 printable characters; never journaled, never in the plan hash), `hostnames` (up to 10 lower-case domain names separated by spaces or commas) or `login` (a basic-auth login name: a lower-case letter, then up to 31 lower-case letters, digits, `.`, `_` or `-`). An empty `password`, `sshkey`, `address`, `command`, `secret`, `hostnames` or `login` means "not given" (for `secret`: keep the stored one) |
+| GET | `/api/v1/recipes/:id` | session | | `{ recipe: { id, title, description, group, inputs: [{ name, label, help, type, default?, options?, min?, max? }] }, lastInputs?, setUp? }`. `lastInputs` is what the last successful job used, with passwords blank. `setUp` is set, when there is no `lastInputs`, if the software is already on the server some other way. `type` is `hostname`, `username`, `timezone`, `choice`, `choices`, `port`, `integer`, `bool`, `password` (10 to 128 characters; never journaled, never in the plan hash), `sshkey` (one OpenSSH public key line), `identifier` (a database or database account name: a lower-case letter or `_`, then up to 31 lower-case letters, digits or `_`), `address` (`host:port`, a hostname or IP address and a port), `slug` (an app name: 2 to 32 lower-case letters, digits and single dashes, starting with a letter), `repo` (a Git address: `git@host:path`, `ssh://` or `https://`, no credentials in it), `branch` (a Git branch name), `command` (one line of shell, at most 500 characters, run as the app's account) `secret` (a token, at most 512 printable characters; never journaled, never in the plan hash), `hostnames` (up to 10 lower-case domain names separated by spaces or commas) `login` (a basic-auth login name: a lower-case letter, then up to 31 lower-case letters, digits, `.`, `_` or `-`), `fingerprint` (an SSH key's `SHA256:` fingerprint, as `ssh-keygen -lf` prints it) or `confirm` (a typed confirmation: the plan asks for it when it is needed). An empty `password`, `sshkey`, `address`, `command`, `secret`, `hostnames`, `login` or `confirm` means "not given" (for `secret`: keep the stored one) |
 | POST | `/api/v1/recipes/:id/plan` | admin + CSRF | `{ inputs: { <name>: string \| string[] \| integer \| boolean } }` (missing inputs take their default) | `{ id, state, changes: [{ kind, summary, packages?, path?, content?, previous?, mode?, timezone?, unit? }], unchanged: string[], warnings?: string[], inputErrors: [{ field, message }], planHash, blocked? }`. `warnings` are worth reading but don't stop the apply (a site whose app isn't running yet); they aren't part of `planHash`. Rejected inputs come back in `inputErrors` with a 200; a blocked recipe comes back with `state: "blocked"`, the reason in `blocked`, no changes and an empty `planHash` |
 | POST | `/api/v1/recipes/:id/apply` | admin + CSRF + password within 5 min (1006) | `{ inputs, planHash }` | 202 `{ job }`. The helper plans again and refuses (409, 3003) if the changes differ from the previewed `planHash` |
 | GET | `/api/v1/jobs` | admin | | `{ jobs: Job[] }`, newest first, from the helper's change journal |
@@ -276,7 +276,20 @@ connects to the checked address. Data routes answer with
 4103 TLS required, 4104 certificate not trusted, 4105 database missing,
 4106 refused by the network guard, 4107 timed out, 4108 cancelled,
 4109 refused by a read-only connection, 4110 the statement failed (with the
-engine's message, passwords scrubbed).
+engine's message, passwords scrubbed), 4120 the SSH tunnel failed (jump host
+unreachable, key refused, forward refused), 4121 the jump host's key is not
+the pinned one (`details: { seenHostKey }`).
+
+Through a jump host (Phase 7.5), a connection carries `sshHost`, `sshPort`,
+`sshUser`, `sshPrivateKey`, `sshPassphrase?` and `sshHostKey`: the key and
+passphrase are encrypted like the password and never sent back (`Connection.ssh`
+is `{ host, port, user, hasKey, hasPassphrase, hostKey }` or `null`). Test may
+go without `sshHostKey` and returns the fingerprint it saw as `sshHostKey`;
+saving needs the confirmed one (a `SHA256:` fingerprint), and a changed jump
+host or port drops the saved one. An edit that leaves `sshPrivateKey` out
+keeps the saved key; `clearSsh` turns the tunnel off. The host is the
+database as the jump host reaches it; a tunnelled connection is never
+"this server's" (no dumps, no access account).
 
 Changing data (Phase 7.3) needs an admin, a read-write connection and the
 password within 5 minutes (1006). Row changes are built on the server as
@@ -294,11 +307,12 @@ was refused (no primary key, unknown column, a view).
 |---|---|---|---|---|
 | GET | `/api/v1/databases` | viewer | | `{ canManage, engines: [{ id, label, model, defaultPort, capabilities }], connections: [Connection], discovered: [{ engine, version, host, port, socket, path, owner, source, container, installedByPanel, connectionIds, supported, canCreateAccess }], discoverError }`. Discovery (helper `databases.discover`) runs for admins only |
 | POST | `/api/v1/databases/connections` | admin | `{ name, engine, connectionString? \| host, port, socket, database, username, password?, authSource?, tlsMode?, caCert?, readOnly?, allowPrivate?, statementTimeoutMs? }` | `Connection` (never the password: `hasPassword`, `hasCaCert`; carries `model` and `authSource`). A connection string is split into fields and not stored. `authSource` is MongoDB's login database; `mongodb+srv://` is refused with the standard form to paste instead. For Redis/Valkey `database` is the database number. ClickHouse, Elasticsearch, OpenSearch, CouchDB and InfluxDB take an `http(s)://user:password@host:port/database` string for the engine picked: `https` means TLS (verified) and port 443 unless given, `http` port 80; the path (or `?database=`) is ClickHouse's database, CouchDB's database and InfluxDB's organisation. Elasticsearch/OpenSearch with no user log in with the password as an API key, InfluxDB with it as an API token |
-| POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code }`: a failed login is an answer, not an error |
+| POST | `/api/v1/databases/connections/test` | admin | same as above | `{ ok, version, durationMs, message, code, sshHostKey }`: a failed login is an answer, not an error |
 | GET | `/api/v1/databases/connections/:id` | viewer | | `Connection` |
 | PUT | `/api/v1/databases/connections/:id` | admin | same as create; an empty password keeps the saved one, `clearPassword` removes it | `Connection`. Open pools are closed |
 | DELETE | `/api/v1/databases/connections/:id` | admin | | `null`. The database is not touched |
-| POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code }` |
+| POST | `/api/v1/databases/connections/:id/test` | viewer | | `{ ok, version, durationMs, message, code, sshHostKey }` |
+| GET | `/api/v1/databases/connections/:id/flavour` | viewer | | `{ id, label, name, speaks, compatible, unsupported: [{ feature, reason }], notes }`: which engine answered (CockroachDB, YugabyteDB, TimescaleDB, TiDB, Dragonfly, KeyDB, FerretDB, or the original), read once per pool, and what the panel hides on it, with why |
 | POST | `/api/v1/databases/sqlite` | admin | `{ path }`: a file `databases.discover` returned | `Connection` (read-only; reused if already saved) |
 | GET | `/api/v1/databases/access/preview` | admin | `engine` (postgresql, mysql, mariadb, redis, valkey, mongodb), `mode` (read, write) | `{ user, statements, adminLogin }`: what the helper will run as the engine's admin. `adminLogin` is true when the server needs a login (MongoDB with authorization on, Redis with `requirepass`) |
 | POST | `/api/v1/databases/access` | admin, password within 5 min (1006) | `{ engine, mode, adminUser?, adminPassword? }`: the admin login when `adminLogin` was true, used once by the helper and never stored or logged | `Connection`: the panel's own account, saved. Grants cover the databases that exist now; run it again after creating one (it resets the password) |
@@ -412,6 +426,32 @@ opened.
 | GET | `/api/v1/tools` | viewer | | `{ tools: [{ id, name, package, command, purpose, about, examples: [{ command, what }], installed, source: apt \| release \| manual \| snap \| none, version, candidate, path, settings, release, config }] }`. `manual` and `snap` tools are on PATH without an apt package; Panel leaves them alone |
 | GET | `/api/v1/tools/config?tool=&user=&path=` | admin | | `{ user, home, path, files: [{ path, exists }], exists, content, sha256, folder, extensions }`. `path` is relative to home, empty for the tool's main file; `sha256` is `missing` for a file that doesn't exist yet. Root and system accounts are refused; files over 256 KB or not text aren't opened |
 | PUT | `/api/v1/tools/config` | admin + CSRF + password within 5 min (1006) | `{ tool, user, path, configFile, baseSha256 }` | `{ saved, sha256, backup? }`. 409 when the file changed since `baseSha256`; only the tool's own files, or a new `.lua`/`.vim` file inside its folder |
+
+### SSH access
+
+Server setup › Access › SSH access (Phase 8.1). Reads go through the routes
+below; every change is a recipe in the `access` group, applied through the
+Recipes routes (previewed, journaled, undoable, admin with the password
+within 5 minutes). Root is refused.
+
+- `ssh-key-add` (`{ username, key }`): one line added to `~/.ssh/authorized_keys` (0600, `.ssh` 0700, both owned by the account).
+- `ssh-key-remove` (`{ username, fingerprint, confirm, allow_passwords }`): backs the file up and removes only that key's lines, keeping every other byte. A key Panel didn't add needs `confirm` set to the account name. Blocked when it is the account's last key and password login is off for it, unless `allow_passwords` turns password login on in the same change; warns when the key logged in within the last 24 hours.
+- `ssh-password-login` (`{ username, mode: default | allowed | not-allowed, confirm }`): one `Match User` block per account in `/etc/ssh/sshd_config.d/99-panel-users.conf` (see ARCHITECTURE.md › SSH access). `not-allowed` needs a key; for an admin, a key login in the last 7 days. A non-admin with no key needs `confirm`. `allowed` needs a password that can log in and warns when fail2ban or a ufw `limit` rule is missing. Blocked when a Match block in another file decides the setting, and when no admin would be left able to SSH in. Applying runs `sshd -t`, reloads (never restarts) ssh and checks `sshd -T -C` for every listed account and one unlisted one; a mismatch rolls the job back.
+
+The browser reads public key files itself (at most 16 KiB; private keys,
+`.ppk` files and files with more than one key are refused before anything is
+sent) and works out the SHA256 fingerprint the same way `ssh-keygen -lf` does.
+
+| Method | Path | Auth | Body | Returns |
+|---|---|---|---|---|
+| GET | `/api/v1/ssh-access` | viewer | | `{ installed, serverDefault, ports, hostKeys: [{ type, fingerprint }], dependsOnAddress, accounts: [{ user, admin, choice, passwordLogin, otherRule?, passwordUsable, keys }] }`. `passwordLogin` is what `sshd -T -C` decides for the account; `otherRule` names a file whose Match block decides it instead of Panel's. A viewer sees only their own account |
+| GET | `/api/v1/ssh-access/keys?user=` | viewer (own account; admin for any) | | `{ user, path, keys: [{ type, comment, fingerprint, options, addedByPanel, lastUsedAt?, lastUsedFrom? }] }` from `~/.ssh/authorized_keys` and sshd's journal |
+| GET | `/api/v1/ssh-access/login-check?user=&fingerprint=&since=` | viewer (own account; admin for any) | | `{ found, at?, from? }`: the latest key login with that fingerprint in sshd's journal (the last 7 days, or since `since`, an ISO time) |
+
+Helper methods: `ssh.access`, `ssh.keys`, `ssh.keyLoginCheck` (viewer, with
+the same own-account rule). Recipe step kinds: `ssh.key`, `ssh.keyRemove`,
+`ssh.userPasswordAuth` and `ssh.accessCheck` (the `sshd -T -C` check after
+the reload).
 
 ### Your account and terminal
 

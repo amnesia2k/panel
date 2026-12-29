@@ -15,8 +15,9 @@ import {
   HELPER_RPC,
   type HelperRpc,
 } from '../../../common/helper/helper-rpc.interface';
+import { isIP } from 'node:net';
 import { REAUTH_WINDOW_MS } from '../databases.constants';
-import type { SavedConnection } from '../domain/connection';
+import { isTunnelled, type SavedConnection } from '../domain/connection';
 import { DatabaseError, toDatabaseError } from '../domain/database-error';
 import { databaseHttpException } from '../domain/database-exception';
 import {
@@ -29,6 +30,11 @@ import { InfluxQueryError } from '../domain/influx';
 import { MongoQueryError } from '../domain/mongo-query';
 import { RowsQueryError } from '../domain/rows-query';
 import { SearchRequestError } from '../domain/search-request';
+import {
+  checkTunnelTargetName,
+  DEFAULT_SSH_PORT,
+  SshTunnelError,
+} from '../domain/ssh-tunnel';
 import { ChangeGuardError, ChangeRefusedError } from '../engines/data-change';
 import {
   DATABASE_ENGINES,
@@ -53,6 +59,11 @@ import {
   DatabaseSecretsService,
   SecretsKeyError,
 } from './database-secrets.service';
+import {
+  DatabaseTunnelsService,
+  type OpenTunnel,
+  type TunnelReport,
+} from './database-tunnels.service';
 
 /** DI token for the DNS lookup the network guard uses (tests pass a fake). */
 export const DNS_LOOKUP = Symbol('DNS_LOOKUP');
@@ -70,6 +81,12 @@ export interface ModelScope<E extends AnyEngine> {
 
 export type RunScope = ModelScope<DatabaseEngine>;
 
+/** Where the driver connects, and the tunnel under it when there is one. */
+interface OpenedTarget {
+  target: ConnectionTarget;
+  tunnel?: OpenTunnel;
+}
+
 /**
  * Everything between a saved connection and a running query: the network
  * guard, decrypting the password, the pool, and turning every failure into
@@ -78,6 +95,8 @@ export type RunScope = ModelScope<DatabaseEngine>;
 @Injectable()
 export class DatabaseRunnerService {
   private readonly engines: Map<string, AnyEngine>;
+  /** Tunnels under open pools, by pool key: their forwarding errors explain a driver's "connection closed". */
+  private readonly tunnels = new Map<string, OpenTunnel>();
 
   constructor(
     @Inject(DATABASE_ENGINES) engines: AnyEngine[],
@@ -85,6 +104,8 @@ export class DatabaseRunnerService {
     @Inject(HELPER_RPC) private readonly helper: HelperRpc,
     private readonly secrets: DatabaseSecretsService,
     private readonly pools: DatabasePoolsService,
+    // Defaulted so a test that builds the runner by hand needn't pass it.
+    private readonly tunnelService: DatabaseTunnelsService = new DatabaseTunnelsService(),
   ) {
     this.engines = new Map(engines.map((engine) => [engine.id, engine]));
   }
@@ -156,16 +177,30 @@ export class DatabaseRunnerService {
     }
   }
 
-  /** Resolves and checks the host now (on save), so a refused address is said up front. */
+  /**
+   * Resolves and checks the host now (on save), so a refused address is
+   * said up front. Through a tunnel, the jump host is checked here like
+   * any host; the database behind it only by its name, since only the
+   * jump host can resolve it (when the tunnel opens).
+   */
   async checkHost(
     connection: Pick<
       SavedConnection,
-      'engine' | 'socket' | 'host' | 'allowPrivate'
+      'engine' | 'socket' | 'host' | 'allowPrivate' | 'sshHost'
     >,
   ): Promise<{ local: boolean }> {
     if (connection.engine === 'sqlite' || connection.socket !== '')
       return { local: true };
     try {
+      if (isTunnelled(connection)) {
+        checkTunnelTargetName(connection.host);
+        await resolveDatabaseHost(
+          connection.sshHost ?? '',
+          connection.allowPrivate,
+          this.lookup,
+        );
+        return { local: false };
+      }
       return await resolveDatabaseHost(
         connection.host,
         connection.allowPrivate,
@@ -179,7 +214,8 @@ export class DatabaseRunnerService {
   private async target(
     connection: SavedConnection,
     database: string,
-  ): Promise<ConnectionTarget> {
+    report?: TunnelReport,
+  ): Promise<OpenedTarget> {
     const password = this.secrets.decrypt(connection.secretCiphertext);
     const base: ConnectionTarget = {
       engine: connection.engine,
@@ -194,7 +230,10 @@ export class DatabaseRunnerService {
       sqlitePath: connection.sqlitePath,
       authSource: connection.authSource,
     };
-    if (connection.engine === 'sqlite' || connection.socket !== '') return base;
+    if (connection.engine === 'sqlite' || connection.socket !== '')
+      return { target: base };
+    if (isTunnelled(connection))
+      return this.tunnelTarget(connection, base, report);
     // Resolved on every open, and the checked address is what the driver
     // connects to: a name can't be re-pointed at an internal address
     // between the check and the connection.
@@ -203,7 +242,71 @@ export class DatabaseRunnerService {
       connection.allowPrivate,
       this.lookup,
     );
-    return { ...base, host: resolved.address, servername: resolved.servername };
+    return {
+      target: {
+        ...base,
+        host: resolved.address,
+        servername: resolved.servername,
+      },
+    };
+  }
+
+  /**
+   * Opens the SSH tunnel and points the driver at its local end. The jump
+   * host goes through the network guard here; the database behind it is
+   * checked as the jump host resolves it (DatabaseTunnelsService). TLS to
+   * the database still runs end to end, checked against its own name.
+   */
+  private async tunnelTarget(
+    connection: SavedConnection,
+    base: ConnectionTarget,
+    report?: TunnelReport,
+  ): Promise<OpenedTarget> {
+    const jumpName = connection.sshHost ?? '';
+    const jump = await resolveDatabaseHost(
+      jumpName,
+      connection.allowPrivate,
+      this.lookup,
+    );
+    const tunnel = await this.tunnelService.open(
+      {
+        jumpAddress: jump.address,
+        jumpName,
+        jumpPort: connection.sshPort || DEFAULT_SSH_PORT,
+        username: connection.sshUser ?? '',
+        privateKey: this.secrets.decrypt(connection.sshKeyCiphertext ?? ''),
+        passphrase: this.secrets.decrypt(
+          connection.sshPassphraseCiphertext ?? '',
+        ),
+        hostKey: report
+          ? (connection.sshHostKey ?? '')
+          : this.pinned(connection),
+        targetHost: connection.host,
+        targetPort: connection.port,
+      },
+      report,
+    );
+    const name = connection.host.replace(/^\[|\]$/g, '');
+    return {
+      target: {
+        ...base,
+        host: '127.0.0.1',
+        port: tunnel.port,
+        servername: isIP(name) === 0 ? name : undefined,
+      },
+      tunnel,
+    };
+  }
+
+  /** A saved tunnel always has a pinned key; one without is refused, never trusted on sight. */
+  private pinned(connection: SavedConnection): string {
+    const hostKey = connection.sshHostKey ?? '';
+    if (hostKey === '')
+      throw new SshTunnelError(
+        'host_key_changed',
+        'This connection has no confirmed fingerprint for its jump host. Edit it, press Test, check the fingerprint, and save.',
+      );
+    return hostKey;
   }
 
   /**
@@ -316,10 +419,28 @@ export class DatabaseRunnerService {
         key,
         connection.id,
         engine,
-        async () => {
-          const target = await this.target(connection, database);
+        async (onClose) => {
+          const { target, tunnel } = await this.target(connection, database);
           secrets = [target.password];
-          return engine.open(target);
+          if (!tunnel) return engine.open(target);
+          try {
+            const pool = await engine.open(target);
+            this.tunnels.set(key, tunnel);
+            onClose(() => {
+              this.tunnels.delete(key);
+              return tunnel.close();
+            });
+            // A tunnel that drops (the jump host restarted) takes its
+            // pools with it, so the next request opens a fresh one.
+            tunnel.onClosed(() => {
+              if (this.tunnels.get(key) === tunnel)
+                void this.pools.closeConnection(connection.id);
+            });
+            return pool;
+          } catch (error) {
+            await tunnel.close();
+            throw error;
+          }
         },
         (pool) =>
           work({
@@ -329,7 +450,10 @@ export class DatabaseRunnerService {
             database,
           }),
       );
-    } catch (error) {
+    } catch (caught) {
+      // A driver's "connection closed" is the jump host refusing to
+      // forward: say that instead.
+      const error: unknown = this.tunnels.get(key)?.forwardError ?? caught;
       if (secrets.length === 0 && connection.secretCiphertext !== '') {
         try {
           secrets = [this.secrets.decrypt(connection.secretCiphertext)];
@@ -341,19 +465,26 @@ export class DatabaseRunnerService {
     }
   }
 
-  /** Same as run, for a connection that isn't saved yet (Test connection). */
+  /**
+   * Same as run, for a connection that isn't saved yet (Test connection).
+   * With a tunnel, `report` learns the jump host's fingerprint, and a
+   * jump host with no pinned key yet is trusted for this one test only.
+   */
   async runUnsaved<T>(
     session: RequestSession,
     connection: SavedConnection,
     work: (scope: ModelScope<AnyEngine>) => Promise<T>,
+    report: TunnelReport = {},
   ): Promise<T> {
     const engine = this.anyEngine(connection.engine);
     let password = '';
     let pool: unknown;
+    let tunnel: OpenTunnel | undefined;
     try {
-      const target = await this.target(connection, connection.database);
-      password = target.password;
-      pool = await engine.open(target);
+      const opened = await this.target(connection, connection.database, report);
+      tunnel = opened.tunnel;
+      password = opened.target.password;
+      pool = await engine.open(opened.target);
       return await work({
         engine,
         pool,
@@ -361,15 +492,27 @@ export class DatabaseRunnerService {
         database: connection.database,
       });
     } catch (error) {
-      throw this.toHttp(error, [password]);
+      throw this.toHttp(tunnel?.forwardError ?? error, [password]);
     } finally {
       if (pool !== undefined) await engine.close(pool).catch(() => undefined);
+      await tunnel?.close();
     }
   }
 
   toHttp(error: unknown, secrets: readonly string[]): HttpException {
     if (error instanceof HttpException) return error;
     if (error instanceof HelperRpcError) return toHttpException(error);
+    if (error instanceof SshTunnelError) {
+      return databaseHttpException(
+        new DatabaseError(
+          error.failure === 'host_key_changed'
+            ? 'ssh_host_key_changed'
+            : 'ssh_failed',
+          error.message,
+        ),
+        error.seenHostKey ? { seenHostKey: error.seenHostKey } : {},
+      );
+    }
     if (error instanceof NetworkRefusedError) {
       return databaseHttpException(
         new DatabaseError('network_refused', error.message),

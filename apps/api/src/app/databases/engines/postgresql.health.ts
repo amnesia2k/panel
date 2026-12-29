@@ -1,13 +1,20 @@
 import type { Pool, PoolClient } from 'pg';
 import { DatabaseError } from '../domain/database-error';
 import {
+  flavourLabel,
+  makeFlavour,
+  type EngineFlavour,
+} from '../domain/flavour';
+import {
   HEALTH_TIMEOUT_MS,
   HIT_RATE_WARN_PERCENT,
   SLOW_QUERIES_SHOWN,
   cutQuery,
   hitRatio,
   num,
+  type DatabaseSize,
   type DatabaseUser,
+  type HealthFigure,
   type EndQueryMode,
   type EngineActivity,
   type EngineOverview,
@@ -75,9 +82,62 @@ function str(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export async function pgOverview(pool: Pool): Promise<EngineOverview> {
+/** A plain PostgreSQL, for callers that haven't read the flavour. */
+const PLAIN = makeFlavour('postgresql', '');
+
+/**
+ * pg_database_size needs CONNECT on the database (or pg_read_all_stats).
+ * Some compatible engines refuse it outright: then the names are listed
+ * without sizes.
+ */
+async function databaseSizes(
+  client: PoolClient,
+  notes: string[],
+): Promise<DatabaseSize[]> {
+  const sizes = await maybe(
+    client,
+    `SELECT datname AS name,
+            CASE WHEN has_database_privilege(datname, 'CONNECT')
+                 THEN pg_database_size(datname) END AS bytes
+       FROM pg_database WHERE NOT datistemplate ORDER BY datname`,
+  );
+  if (sizes === null) {
+    notes.push("This server doesn't report database sizes.");
+    const names = await all(
+      client,
+      'SELECT datname AS name FROM pg_database WHERE NOT datistemplate ORDER BY datname',
+    );
+    return names.map((row) => ({ name: str(row.name), bytes: null }));
+  }
+  if (sizes.some((row) => row.bytes === null))
+    notes.push("Sizes are missing for databases this login can't connect to.");
+  return sizes.map((row) => ({ name: str(row.name), bytes: num(row.bytes) }));
+}
+
+/** TimescaleDB's own number worth watching: how many hypertables there are. */
+async function hypertables(client: PoolClient): Promise<HealthFigure[]> {
+  const rows = await maybe(
+    client,
+    'SELECT count(*) AS n FROM timescaledb_information.hypertables',
+  );
+  if (rows === null) return [];
+  return [
+    {
+      label: 'Hypertables',
+      value: num(rows[0]?.n),
+      unit: 'count',
+      hint: 'Tables TimescaleDB splits into time chunks in this database. Their rows live in the chunks, under _timescaledb_internal.',
+      warn: false,
+    },
+  ];
+}
+
+export async function pgOverview(
+  pool: Pool,
+  flavour: EngineFlavour = PLAIN,
+): Promise<EngineOverview> {
   return readOnly(pool, async (client) => {
-    const notes: string[] = [];
+    const notes: string[] = [...flavour.notes.slice(0, 1)];
     const base =
       (
         await all(
@@ -91,18 +151,7 @@ export async function pgOverview(pool: Pool): Promise<EngineOverview> {
         )
       )[0] ?? {};
 
-    // pg_database_size needs CONNECT on the database (or pg_read_all_stats).
-    const sizes = await all(
-      client,
-      `SELECT datname AS name,
-              CASE WHEN has_database_privilege(datname, 'CONNECT')
-                   THEN pg_database_size(datname) END AS bytes
-         FROM pg_database WHERE NOT datistemplate ORDER BY datname`,
-    );
-    if (sizes.some((row) => row.bytes === null))
-      notes.push(
-        "Sizes are missing for databases this login can't connect to.",
-      );
+    const sizes = await databaseSizes(client, notes);
 
     const blocks =
       (
@@ -118,12 +167,12 @@ export async function pgOverview(pool: Pool): Promise<EngineOverview> {
     const max = num(base.max_conn);
 
     return {
-      version: `PostgreSQL ${str(base.version)}`,
+      version:
+        flavour.version === ''
+          ? `PostgreSQL ${str(base.version)}`
+          : flavourLabel(flavour),
       uptimeSeconds: num(base.uptime),
-      databases: sizes.map((row) => ({
-        name: str(row.name),
-        bytes: num(row.bytes),
-      })),
+      databases: sizes,
       connections: { used, max },
       health: [
         {
@@ -147,8 +196,15 @@ export async function pgOverview(pool: Pool): Promise<EngineOverview> {
           hint: `Transactions rolled back, against ${num(blocks.commits) ?? 0} committed. Errors in the app show up here.`,
           warn: false,
         },
+        ...(flavour.id === 'timescaledb' ? await hypertables(client) : []),
       ],
-      replication: await pgReplication(client, base.replica === true),
+      replication: flavour.unsupported.replication
+        ? {
+            role: 'unknown',
+            detail: flavour.unsupported.replication,
+            replicas: [],
+          }
+        : await pgReplication(client, base.replica === true),
       notes,
     };
   });
@@ -205,7 +261,10 @@ async function pgReplication(
   };
 }
 
-export async function pgActivity(pool: Pool): Promise<EngineActivity> {
+export async function pgActivity(
+  pool: Pool,
+  flavour: EngineFlavour = PLAIN,
+): Promise<EngineActivity> {
   return readOnly(pool, async (client) => {
     const notes: string[] = [];
     const running = await all(
@@ -249,7 +308,14 @@ export async function pgActivity(pool: Pool): Promise<EngineActivity> {
             ? ''
             : cutQuery(str(row.query)),
       })),
-      slow: await pgSlow(client, version),
+      slow: flavour.unsupported.slowQueries
+        ? {
+            available: false,
+            source: '',
+            howToEnable: flavour.unsupported.slowQueries,
+            queries: [],
+          }
+        : await pgSlow(client, version),
       notes,
     };
   });

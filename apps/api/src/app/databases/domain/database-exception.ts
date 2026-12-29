@@ -43,6 +43,14 @@ const CODES: Record<
     code: ErrorCodes.DATABASE_READ_ONLY,
     status: HttpStatus.UNPROCESSABLE_ENTITY,
   },
+  ssh_failed: {
+    code: ErrorCodes.DATABASE_SSH_FAILED,
+    status: HttpStatus.BAD_REQUEST,
+  },
+  ssh_host_key_changed: {
+    code: ErrorCodes.DATABASE_SSH_HOST_KEY_CHANGED,
+    status: HttpStatus.CONFLICT,
+  },
   query_failed: {
     code: ErrorCodes.DATABASE_QUERY_FAILED,
     status: HttpStatus.UNPROCESSABLE_ENTITY,
@@ -50,10 +58,13 @@ const CODES: Record<
 };
 
 /** The HTTP error for a database failure: its plain message and a numeric code. */
-export function databaseHttpException(error: DatabaseError): HttpException {
+export function databaseHttpException(
+  error: DatabaseError,
+  extra: Record<string, string> = {},
+): HttpException {
   const { code, status } = CODES[error.kind];
   return new HttpException(
-    { message: error.message, code, details: { kind: error.kind } },
+    { message: error.message, code, details: { kind: error.kind, ...extra } },
     status,
   );
 }

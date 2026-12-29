@@ -285,6 +285,20 @@ Shared data rules:
 > official image (pinned by digest in `recipes/database_images.go`) under
 > `/srv/panel-databases/<name>`, labelled `panel.managed=database-container`;
 > `databases.discover` marks those containers `installedByPanel`.
+>
+> Compatible engines (7.5, Tier C) have no adapter of their own: an
+> adapter's optional `flavour()` reads the version string once per pool
+> (`engines/flavour-cache.ts`) and `domain/flavour.ts` names the engine and
+> the features it hides, each with a reason the page shows. The adapter
+> branches on the flavour only where the protocol's own way fails
+> (CockroachDB's catalog and `CANCEL QUERY` in `engines/cockroach.health.ts`,
+> TiDB's stale-read transaction for read-only). SSH tunnels
+> (`database-tunnels.service.ts`, `ssh2` with its native add-on removed in
+> the release build) are opened by the runner with the pool: the jump host
+> passes the network guard here, its host key is pinned, the target is
+> resolved on the jump host and checked there, and the driver connects to a
+> random port on 127.0.0.1. The pool's close closes the tunnel, and a tunnel
+> that drops closes the connection's pools.
 
 ## 4. Background work
 
@@ -325,6 +339,22 @@ record must not block the rest"), idempotent on re-run.
 > Settings › Access turns root login off (`auth.allow_root`, on by default,
 > rewritten in the config file by the helper and swapped live in both). See PLAN.md §2.2
 > and §6, and ENDPOINTS.md › "Your account, sessions, access and the audit log".
+
+> **SSH access** (Phase 8.1, PLAN.md §5.10). Panel owns one sshd file for
+> per-account settings, `/etc/ssh/sshd_config.d/99-panel-users.conf`: one
+> `Match User` block per account, closed by `Match all`. It sorts last so
+> anything an admin wrote by hand in another drop-in is read first, and
+> `Match all` keeps sshd_config's own lines after the Include out of the last
+> block whatever this OpenSSH does with Match inside an included file (the
+> container test checks both cases on all four distros). The helper never
+> edits a file it didn't write: when a Match block elsewhere decides an
+> account's setting, Panel shows it read-only. The value in force always
+> comes from `sshd -T -C user=…` (address and host from the documentation
+> ranges), never from parsing files. Each change runs `sshd -t`, reloads
+> (never restarts), then asks `sshd -T -C` for every listed account and one
+> unlisted one; any mismatch rolls the job back. No change may leave no
+> admin able to SSH in, and turning an admin's password login off needs a
+> key login in the last 7 days from sshd's journal.
 
 ## 6. Clients
 

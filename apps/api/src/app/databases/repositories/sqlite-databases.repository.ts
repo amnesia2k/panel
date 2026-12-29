@@ -52,6 +52,12 @@ function toConnection(row: Row): SavedConnection | undefined {
     statementTimeoutMs: num(row, 'statement_timeout_ms'),
     authSource: text(row, 'auth_source'),
     secretCiphertext: text(row, 'secret_ciphertext'),
+    sshHost: text(row, 'ssh_host'),
+    sshPort: num(row, 'ssh_port'),
+    sshUser: text(row, 'ssh_user'),
+    sshKeyCiphertext: text(row, 'ssh_key_ciphertext'),
+    sshPassphraseCiphertext: text(row, 'ssh_passphrase_ciphertext'),
+    sshHostKey: text(row, 'ssh_host_key'),
     createdBy: text(row, 'created_by'),
     createdAt: num(row, 'created_at'),
     updatedAt: num(row, 'updated_at'),
@@ -110,8 +116,9 @@ export class SqliteDatabasesRepository implements DatabasesRepository {
         `INSERT OR REPLACE INTO database_connections
            (id, server_id, name, engine, host, port, socket, database, username, tls_mode, ca_cert,
             read_only, allow_private, sqlite_path, statement_timeout_ms, auth_source, secret_ciphertext,
+            ssh_host, ssh_port, ssh_user, ssh_key_ciphertext, ssh_passphrase_ciphertext, ssh_host_key,
             created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         c.id,
@@ -131,6 +138,12 @@ export class SqliteDatabasesRepository implements DatabasesRepository {
         c.statementTimeoutMs,
         c.authSource,
         c.secretCiphertext,
+        c.sshHost ?? '',
+        c.sshPort ?? 0,
+        c.sshUser ?? '',
+        c.sshKeyCiphertext ?? '',
+        c.sshPassphraseCiphertext ?? '',
+        c.sshHostKey ?? '',
         c.createdBy,
         c.createdAt,
         c.updatedAt,
