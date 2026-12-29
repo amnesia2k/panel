@@ -221,6 +221,12 @@ export async function mongoOverview(
   const listed = await maybe(client, 'admin', {
     listDatabases: 1,
     authorizedDatabases: true,
+  }).catch((error: unknown) => {
+    // FerretDB refuses authorizedDatabases as an unknown field; without it,
+    // it lists what the login may see.
+    if (!/authorizedDatabases/.test((error as Error)?.message ?? ''))
+      throw error;
+    return maybe(client, 'admin', { listDatabases: 1 });
   });
   const databases = (
     (Array.isArray(listed?.databases) ? listed.databases : []) as Document[]
