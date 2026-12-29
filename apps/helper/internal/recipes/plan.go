@@ -262,6 +262,9 @@ func (pl *planner) step(s Step) error {
 	if ok, err := pl.stepDatabaseEngine(s); ok {
 		return err
 	}
+	if ok, err := pl.stepSSHAccess(s); ok {
+		return err
+	}
 	return fmt.Errorf("no planner for %q", s.Kind)
 }
 
@@ -321,6 +324,11 @@ func (pl *planner) file(s Step) error {
 		if !exists {
 			pl.unchanged(path.Dir(s.Path) + " doesn't exist, so " + path.Base(s.Path) + " isn't needed")
 			return nil
+		}
+	}
+	if s.Path == sshPasswordsFile {
+		if err := pl.passwordsOffWarning(); err != nil {
+			return err
 		}
 	}
 	return planFile(pl.ctx, pl.plan, pl.recipe.ID, s, pl.values, pl.probe)

@@ -631,9 +631,11 @@
         "envvars",
         "paths",
         "filename",
-        "nginxconf"
+        "nginxconf",
+        "fingerprint",
+        "confirm"
       ],
-      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none. filename: a site's Nginx file name (lower-case letters, digits, dashes); empty means the domain's first label. nginxconf: a site's whole Nginx configuration as an admin edited it, up to 64 KiB; empty means build it from the form."
+      "description": "password: a new account's password, never stored or returned; empty means not given. sshkey: one OpenSSH public key line; empty means no key. identifier: a database or database account name. address: another machine's host:port (IPv6 in brackets); empty means not given. slug: an app name (lower-case letters, digits and dashes). repo: a Git repository URL (git@, ssh:// or https://, no credentials in it). branch: a Git branch name. command: one line of shell run as the app's account, never as root; empty means none. secret: an access token, never stored in the journal or returned; empty means keep the stored one. hostnames: domain names separated by spaces or commas; empty means none. login: a basic-auth login name; empty means none. person: a name as shown on git commits; empty means keep the current one. email: an email address; empty means keep the current one. aliases: one name=command per line. envvars: one NAME=value per line. paths: one folder per line, absolute or under ~/. All three: empty means none. filename: a site's Nginx file name (lower-case letters, digits, dashes); empty means the domain's first label. nginxconf: a site's whole Nginx configuration as an admin edited it, up to 64 KiB; empty means build it from the form. fingerprint: an SSH key's SHA256 fingerprint (SHA256: and 43 base64 characters). confirm: a typed confirmation, the account's name typed out; empty means not given."
     },
     "RecipeStepKind": {
       "type": "string",
@@ -703,7 +705,10 @@
         "motd.parts",
         "dotfiles.import",
         "htop.config",
-        "panel.domain"
+        "panel.domain",
+        "ssh.keyRemove",
+        "ssh.userPasswordAuth",
+        "ssh.accessCheck"
       ]
     },
     "RecipeSummary": {
@@ -2875,6 +2880,245 @@
           "items": {
             "$ref": "#/$defs/CronJob"
           }
+        }
+      }
+    },
+    "SshKeysParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user"
+      ],
+      "properties": {
+        "user": {
+          "type": "string",
+          "description": "The account whose keys to list. Anyone may list their own; listing another account's needs an admin."
+        }
+      }
+    },
+    "SshKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "comment",
+        "fingerprint",
+        "options",
+        "addedByPanel"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The key type, like ssh-ed25519."
+        },
+        "comment": {
+          "type": "string",
+          "description": "The label after the key, often user@computer; empty when there is none."
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "SHA256 fingerprint, as ssh-keygen -lf prints it."
+        },
+        "options": {
+          "type": "string",
+          "description": "Options before the key (command=, from=...), shown read-only; empty when there are none."
+        },
+        "addedByPanel": {
+          "type": "boolean",
+          "description": "A job of the panel added it. Removing a key the panel didn't add needs typed confirmation."
+        },
+        "lastUsedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The newest key login with it in the journal, when there is one."
+        },
+        "lastUsedFrom": {
+          "type": "string",
+          "description": "The address that login came from."
+        }
+      }
+    },
+    "SshKeysResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "path",
+        "keys"
+      ],
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "description": "The account's authorized_keys file."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SshKey"
+          }
+        }
+      }
+    },
+    "SshAccessParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+    },
+    "SshHostKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "fingerprint"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "The host key type, like ssh-ed25519."
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "SHA256 fingerprint, what ssh shows before the first connection."
+        }
+      }
+    },
+    "SshPasswordChoice": {
+      "type": "string",
+      "enum": [
+        "default",
+        "allowed",
+        "not-allowed"
+      ],
+      "description": "An account's choice in /etc/ssh/sshd_config.d/99-panel-users.conf. default: not in the file, the server's own setting applies."
+    },
+    "SshAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "admin",
+        "choice",
+        "passwordLogin",
+        "passwordUsable",
+        "keys"
+      ],
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "admin": {
+          "type": "boolean"
+        },
+        "choice": {
+          "$ref": "#/$defs/SshPasswordChoice"
+        },
+        "passwordLogin": {
+          "type": "boolean",
+          "description": "Password login in force for this account, from sshd -T -C."
+        },
+        "otherRule": {
+          "type": "string",
+          "description": "Another file's Match rule that decides password login for this account (it wins over the panel's), when there is one."
+        },
+        "passwordUsable": {
+          "type": "boolean",
+          "description": "The account has a password it can log in with (passwd -S shows P)."
+        },
+        "keys": {
+          "type": "integer",
+          "description": "How many keys its authorized_keys holds."
+        }
+      }
+    },
+    "SshAccessResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "installed",
+        "serverDefault",
+        "ports",
+        "hostKeys",
+        "dependsOnAddress",
+        "accounts"
+      ],
+      "properties": {
+        "installed": {
+          "type": "boolean",
+          "description": "The OpenSSH server is installed."
+        },
+        "serverDefault": {
+          "type": "boolean",
+          "description": "Password login for accounts the panel's file doesn't list (sshd -T)."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "hostKeys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SshHostKey"
+          }
+        },
+        "dependsOnAddress": {
+          "type": "boolean",
+          "description": "The configuration has Match Address or Match Host rules, so an answer can depend on where you connect from."
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SshAccount"
+          },
+          "description": "People's accounts; a viewer sees only their own."
+        }
+      }
+    },
+    "SshKeyLoginCheckParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user",
+        "fingerprint"
+      ],
+      "properties": {
+        "user": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "SHA256 fingerprint of the key to look for."
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Only logins after this time (when the key was added); omitted: the last 7 days."
+        }
+      }
+    },
+    "SshKeyLoginCheckResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "found"
+      ],
+      "properties": {
+        "found": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The newest matching login."
+        },
+        "from": {
+          "type": "string",
+          "description": "The address it came from."
         }
       }
     },

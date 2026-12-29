@@ -2613,9 +2613,11 @@ const RecipeInputTypeBranch RecipeInputType = "branch"
 const RecipeInputTypeChoice RecipeInputType = "choice"
 const RecipeInputTypeChoices RecipeInputType = "choices"
 const RecipeInputTypeCommand RecipeInputType = "command"
+const RecipeInputTypeConfirm RecipeInputType = "confirm"
 const RecipeInputTypeEmail RecipeInputType = "email"
 const RecipeInputTypeEnvvars RecipeInputType = "envvars"
 const RecipeInputTypeFilename RecipeInputType = "filename"
+const RecipeInputTypeFingerprint RecipeInputType = "fingerprint"
 const RecipeInputTypeHostname RecipeInputType = "hostname"
 const RecipeInputTypeHostnames RecipeInputType = "hostnames"
 const RecipeInputTypeIdentifier RecipeInputType = "identifier"
@@ -2741,9 +2743,12 @@ const RecipeStepKindServiceReload RecipeStepKind = "service.reload"
 const RecipeStepKindServiceRestart RecipeStepKind = "service.restart"
 const RecipeStepKindShellProfile RecipeStepKind = "shell.profile"
 const RecipeStepKindSiteAuth RecipeStepKind = "site.auth"
+const RecipeStepKindSshAccessCheck RecipeStepKind = "ssh.accessCheck"
 const RecipeStepKindSshKey RecipeStepKind = "ssh.key"
+const RecipeStepKindSshKeyRemove RecipeStepKind = "ssh.keyRemove"
 const RecipeStepKindSshPort RecipeStepKind = "ssh.port"
 const RecipeStepKindSshSocketRestart RecipeStepKind = "ssh.socket-restart"
+const RecipeStepKindSshUserPasswordAuth RecipeStepKind = "ssh.userPasswordAuth"
 const RecipeStepKindSwapFile RecipeStepKind = "swap.file"
 const RecipeStepKindSysctlSet RecipeStepKind = "sysctl.set"
 const RecipeStepKindTimezoneSet RecipeStepKind = "timezone.set"
@@ -3073,6 +3078,129 @@ const SitesListResultNginxSitesEnabled SitesListResultNginx = "sites-enabled"
 
 // One SQLite value. Blobs come back as a base64 string prefixed with "base64:".
 type SqliteValue interface{}
+
+type SshAccessResult struct {
+	// People's accounts; a viewer sees only their own.
+	Accounts []SshAccount `json:"accounts"`
+
+	// The configuration has Match Address or Match Host rules, so an answer can
+	// depend on where you connect from.
+	DependsOnAddress bool `json:"dependsOnAddress"`
+
+	// HostKeys corresponds to the JSON schema field "hostKeys".
+	HostKeys []SshHostKey `json:"hostKeys"`
+
+	// The OpenSSH server is installed.
+	Installed bool `json:"installed"`
+
+	// Ports corresponds to the JSON schema field "ports".
+	Ports []int `json:"ports"`
+
+	// Password login for accounts the panel's file doesn't list (sshd -T).
+	ServerDefault bool `json:"serverDefault"`
+}
+
+type SshAccount struct {
+	// Admin corresponds to the JSON schema field "admin".
+	Admin bool `json:"admin"`
+
+	// Choice corresponds to the JSON schema field "choice".
+	Choice SshPasswordChoice `json:"choice"`
+
+	// How many keys its authorized_keys holds.
+	Keys int `json:"keys"`
+
+	// Another file's Match rule that decides password login for this account (it wins
+	// over the panel's), when there is one.
+	OtherRule *string `json:"otherRule,omitempty"`
+
+	// Password login in force for this account, from sshd -T -C.
+	PasswordLogin bool `json:"passwordLogin"`
+
+	// The account has a password it can log in with (passwd -S shows P).
+	PasswordUsable bool `json:"passwordUsable"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type SshHostKey struct {
+	// SHA256 fingerprint, what ssh shows before the first connection.
+	Fingerprint string `json:"fingerprint"`
+
+	// The host key type, like ssh-ed25519.
+	Type string `json:"type"`
+}
+
+type SshKey struct {
+	// A job of the panel added it. Removing a key the panel didn't add needs typed
+	// confirmation.
+	AddedByPanel bool `json:"addedByPanel"`
+
+	// The label after the key, often user@computer; empty when there is none.
+	Comment string `json:"comment"`
+
+	// SHA256 fingerprint, as ssh-keygen -lf prints it.
+	Fingerprint string `json:"fingerprint"`
+
+	// The newest key login with it in the journal, when there is one.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+
+	// The address that login came from.
+	LastUsedFrom *string `json:"lastUsedFrom,omitempty"`
+
+	// Options before the key (command=, from=...), shown read-only; empty when there
+	// are none.
+	Options string `json:"options"`
+
+	// The key type, like ssh-ed25519.
+	Type string `json:"type"`
+}
+
+type SshKeyLoginCheckParams struct {
+	// SHA256 fingerprint of the key to look for.
+	Fingerprint string `json:"fingerprint"`
+
+	// Only logins after this time (when the key was added); omitted: the last 7 days.
+	Since *time.Time `json:"since,omitempty"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type SshKeyLoginCheckResult struct {
+	// The newest matching login.
+	At *time.Time `json:"at,omitempty"`
+
+	// Found corresponds to the JSON schema field "found".
+	Found bool `json:"found"`
+
+	// The address it came from.
+	From *string `json:"from,omitempty"`
+}
+
+type SshKeysParams struct {
+	// The account whose keys to list. Anyone may list their own; listing another
+	// account's needs an admin.
+	User string `json:"user"`
+}
+
+type SshKeysResult struct {
+	// Keys corresponds to the JSON schema field "keys".
+	Keys []SshKey `json:"keys"`
+
+	// The account's authorized_keys file.
+	Path string `json:"path"`
+
+	// User corresponds to the JSON schema field "user".
+	User string `json:"user"`
+}
+
+type SshPasswordChoice string
+
+const SshPasswordChoiceAllowed SshPasswordChoice = "allowed"
+const SshPasswordChoiceDefault SshPasswordChoice = "default"
+const SshPasswordChoiceNotAllowed SshPasswordChoice = "not-allowed"
 
 type SystemInfoResult struct {
 	// Arch corresponds to the JSON schema field "arch".

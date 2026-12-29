@@ -330,6 +330,22 @@ record must not block the rest"), idempotent on re-run.
 > rewritten in the config file by the helper and swapped live in both). See PLAN.md §2.2
 > and §6, and ENDPOINTS.md › "Your account, sessions, access and the audit log".
 
+> **SSH access** (Phase 8.1, PLAN.md §5.10). Panel owns one sshd file for
+> per-account settings, `/etc/ssh/sshd_config.d/99-panel-users.conf`: one
+> `Match User` block per account, closed by `Match all`. It sorts last so
+> anything an admin wrote by hand in another drop-in is read first, and
+> `Match all` keeps sshd_config's own lines after the Include out of the last
+> block whatever this OpenSSH does with Match inside an included file (the
+> container test checks both cases on all four distros). The helper never
+> edits a file it didn't write: when a Match block elsewhere decides an
+> account's setting, Panel shows it read-only. The value in force always
+> comes from `sshd -T -C user=…` (address and host from the documentation
+> ranges), never from parsing files. Each change runs `sshd -t`, reloads
+> (never restarts), then asks `sshd -T -C` for every listed account and one
+> unlisted one; any mismatch rolls the job back. No change may leave no
+> admin able to SSH in, and turning an admin's password login off needs a
+> key login in the last 7 days from sshd's journal.
+
 ## 6. Clients
 
 **Web (Next.js)**: the browser never calls the API origin. A same-origin BFF

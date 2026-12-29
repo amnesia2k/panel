@@ -367,7 +367,8 @@ func (pl *planner) sshKey(s Step) error {
 		}
 	}
 	pl.change(Change{Kind: StepSSHKey, User: name, Path: path, Content: content, Previous: prev, Mode: "0600",
-		Summary: "Let the key " + shortKey(key) + " log in as " + name})
+		Summary: "Let the key " + shortKey(key) + " (" + KeyLineFingerprint(key) + ") log in as " + name +
+			": one line added to " + path + " (0600, and its .ssh folder 0700, both owned by " + name + ")"})
 	return nil
 }
 
