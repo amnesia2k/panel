@@ -145,7 +145,7 @@ describe('HTTP transport', () => {
 describe('ClickHouse adapter', () => {
   const engine = new ClickhouseEngine();
 
-  it('sends readonly=1, the time limit and the login, and reads rows as cells', async () => {
+  it('sends readonly=2, the time limit and the login, and reads rows as cells', async () => {
     const { port, seen } = await start((_s, res) => {
       res.writeHead(200);
       res.end('["n","s"]\n["UInt64","String"]\n["1","a"]\n["2","b"]\n["3","c"]\n');
@@ -167,7 +167,7 @@ describe('ClickHouse adapter', () => {
     ]);
     expect(result.hasMore).toBe(true);
     const url = new URL(seen[0]?.url ?? '', 'http://x');
-    expect(url.searchParams.get('readonly')).toBe('1');
+    expect(url.searchParams.get('readonly')).toBe('2');
     expect(url.searchParams.get('database')).toBe('shop');
     expect(url.searchParams.get('max_execution_time')).toBe('30');
     expect(url.searchParams.get('param_p1')).toBe('x');

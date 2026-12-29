@@ -269,7 +269,7 @@ Shared data rules:
 > with the name as `servername` and `Host`, caps a response at 32 MiB,
 > streams line by line, and maps statuses into `DatabaseError`. ClickHouse
 > is relational (HTTP interface, `JSONCompactEachRowWithNamesAndTypes`,
-> `readonly=1` on read-only queries, cancel by `query_id` and `KILL QUERY`).
+> `readonly=2` on read-only queries, cancel by `query_id` and `KILL QUERY`).
 > Elasticsearch and OpenSearch are a `search` model (`SearchEngine`) and
 > InfluxDB 2 a `time-series` model (`TimeSeriesEngine`), each with its own
 > service, controller and change type; CouchDB is a `DocumentEngine`, so it

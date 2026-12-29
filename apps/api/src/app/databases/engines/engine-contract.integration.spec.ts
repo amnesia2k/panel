@@ -767,7 +767,7 @@ const HTTP_ERRORS: ErrorCase[] = [
 /**
  * A read ClickHouse can't finish for many minutes (hashing a trillion
  * numbers), so the limit or Cancel is what ends it. sleep() is capped at
- * 3 s, and a SETTINGS clause is refused under readonly=1.
+ * 3 s, so it can't stand in for a long read.
  */
 const CLICKHOUSE_RUNAWAY =
   'SELECT sum(sipHash64(number)) FROM numbers_mt(1000000000000)';

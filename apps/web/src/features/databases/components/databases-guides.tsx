@@ -332,7 +332,7 @@ function ClickhouseNotes() {
       <GuideHeading>ClickHouse</GuideHeading>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         <li>
-          A read-only connection sends <code>readonly=1</code> with every query, so ClickHouse itself refuses{" "}
+          A read-only connection sends <code>readonly=2</code> with every query, so ClickHouse itself refuses{" "}
           <code>INSERT</code>, <code>ALTER</code> and <code>DROP</code>.
         </li>
         <li>

@@ -559,7 +559,7 @@ This covers this server's databases and any reached by a connection string. It c
 
 ### 7.5 More engines (v0.12.0)
 - [x] HTTP adapters with no dependency (on `node:http`/`node:https`, not `fetch`: see PLAN.md 5.9 decisions):
-  - ClickHouse (relational, read-mostly): `readonly=1`, cancel by `query_id` with `KILL QUERY`, Explain, Overview, Activity and Users
+  - ClickHouse (relational, read-mostly): `readonly=2`, cancel by `query_id` with `KILL QUERY`, Explain, Overview, Activity and Users
   - Elasticsearch and OpenSearch (search model: indices with health, documents and size, mapping, query DSL, view/edit/delete a document checked by `seq_no`)
   - CouchDB (document model on the document screens: databases, docs, Mango `_find`, edits carrying `_rev`)
   - InfluxDB 2 (time-series model: buckets, measurements, Flux and InfluxQL, a chart of a result, writing points with line protocol, deleting a time range)

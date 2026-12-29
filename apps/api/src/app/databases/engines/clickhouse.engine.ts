@@ -85,7 +85,7 @@ interface Select {
 
 /**
  * ClickHouse through its HTTP interface (port 8123, 8443 with TLS), no
- * driver. Read-only connections send readonly=1 with every statement, so
+ * driver. Read-only connections send readonly=2 with every statement, so
  * ClickHouse itself refuses anything but reads; the time limit is
  * max_execution_time, and Cancel is KILL QUERY by the query_id the API
  * gave it.
@@ -147,7 +147,7 @@ export class ClickhouseEngine implements DatabaseEngine<ClickhousePool> {
   }
 
   /**
-   * Sends one statement. Settings ride in the URL: readonly=1 makes a
+   * Sends one statement. Settings ride in the URL: readonly=2 makes a
    * read-only run the server's own rule, max_execution_time its limit.
    */
   private async send(
@@ -179,7 +179,12 @@ export class ClickhouseEngine implements DatabaseEngine<ClickhousePool> {
       );
       // Closing the connection (the row cap, Cancel) stops a SELECT on the server.
       query.set('cancel_http_readonly_queries_on_client_close', '1');
-      if (input.readOnly) query.set('readonly', '1');
+      // readonly=2, not 1: under readonly=1 ClickHouse refuses every later
+      // setting in the same URL (the row cap below). That refusal looked like
+      // a read-only profile, so the pool dropped all settings, readonly
+      // included, and a DELETE on a read-only connection ran (caught by the
+      // contract suite). readonly=2 still refuses every write and DDL.
+      if (input.readOnly) query.set('readonly', '2');
       if (input.readOnly && input.maxRows !== undefined) {
         query.set('max_result_rows', str(input.maxRows + 1));
         query.set('result_overflow_mode', 'break');
